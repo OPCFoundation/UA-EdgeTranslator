@@ -1,5 +1,6 @@
 namespace Opc.Ua.Edge.Translator.Tests.Integration
 {
+    using Newtonsoft.Json;
     using Opc.Ua.Edge.Translator.Diagnostics;
     using Opc.Ua.Edge.Translator.Interfaces;
     using Opc.Ua.Edge.Translator.Models;
@@ -10,9 +11,11 @@ namespace Opc.Ua.Edge.Translator.Tests.Integration
     using System.Collections.Generic;
     using System.IO;
     using System.Linq;
+    using System.Text;
     using System.Text.RegularExpressions;
     using System.Threading;
     using System.Threading.Tasks;
+    using System.Xml.Linq;
     using Xunit;
 
     /// <summary>
@@ -154,6 +157,79 @@ namespace Opc.Ua.Edge.Translator.Tests.Integration
             // The dashboard's explorer shows the decoded fields too.
             IReadOnlyDictionary<string, string> shown = await service.ReadValuesAsync([property.ToString()]);
             Assert.StartsWith("{ Prodution_Count = 42, ", shown[property.ToString()], StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public async Task The_binary_schema_describes_every_udt_with_nested_and_array_fields()
+        {
+            // Regression: the schema was rebuilt from the dictionary's HasComponent references, which do not
+            // include the descriptions added as children, so the published BSD declared no types at all; nested
+            // UDT fields also referenced the DataType name ('XType') instead of the declared type, and array
+            // fields had no length field.
+            await using OpcUaServerFixture fixture = new();
+            StandardServer server = (StandardServer)fixture.App.Server;
+            Program.Drivers.Register(new RockwellProtocolDriver());
+
+            ThingDescription td = JsonConvert.DeserializeObject<ThingDescription>("""
+                {
+                  "name": "line",
+                  "base": "eip://127.0.0.1:1/1,0/",
+                  "properties": {
+                    "Motor": {
+                      "type": "object",
+                      "forms": [ {
+                        "href": "Motor",
+                        "op": ["readproperty"],
+                        "eipv:structureDefinition": {
+                          "eipv:typeName": "UDT_Motor",
+                          "eipv:fields": [
+                            { "eipv:name": "Speed", "eipv:type": "eipv:DINT", "eipv:byteOffset": 0 },
+                            { "eipv:name": "State", "eipv:byteOffset": 4, "eipv:structureDefinition": {
+                              "eipv:typeName": "UDT_State",
+                              "eipv:byteSize": 4,
+                              "eipv:fields": [
+                                { "eipv:name": "Running", "eipv:type": "eipv:BOOL", "eipv:byteOffset": 0, "eipv:bitOffset": 0 },
+                                { "eipv:name": "Code", "eipv:type": "eipv:INT", "eipv:byteOffset": 2 }
+                              ] } },
+                            { "eipv:name": "Setpoints", "eipv:type": "eipv:REAL", "eipv:byteOffset": 8, "eipv:dimensions": [3] }
+                          ]
+                        }
+                      } ]
+                    }
+                  }
+                }
+                """);
+
+            Assert.True(UANodeManager.Instance.RegisterOwnStructureTypes(td));
+
+            const string uri = "http://opcfoundation.org/UA/line/";
+            ushort ns = (ushort)server.CurrentInstance.NamespaceUris.GetIndex(uri);
+            BaseDataVariableState dictionary = Assert.IsType<BaseDataVariableState>(UANodeManager.Instance.Find(new NodeId(uri + ".BinarySchema", ns)));
+            Assert.True(dictionary.Value.TryGetValue(out ByteString bytes));
+
+            XNamespace opc = "http://opcfoundation.org/BinarySchema/";
+            XElement schema = XDocument.Parse(Encoding.UTF8.GetString(bytes.ToArray())).Root;
+            Assert.Equal(uri, (string)schema.Attribute("TargetNamespace"));
+
+            Dictionary<string, XElement> types = schema.Elements(opc + "StructuredType").ToDictionary(t => (string)t.Attribute("Name"));
+            Assert.Equal(["UDT_Motor", "UDT_State"], types.Keys.Order());
+
+            string Field(string type, string name) =>
+                types[type].Elements(opc + "Field").Single(f => (string)f.Attribute("Name") == name).ToString(SaveOptions.DisableFormatting);
+
+            Assert.Contains("TypeName=\"opc:Int32\"", Field("UDT_Motor", "Speed"));
+            Assert.Contains("TypeName=\"tns:UDT_State\"", Field("UDT_Motor", "State"));
+            Assert.Contains("TypeName=\"opc:Int32\"", Field("UDT_Motor", "NoOfSetpoints"));
+            Assert.Contains("LengthField=\"NoOfSetpoints\"", Field("UDT_Motor", "Setpoints"));
+            Assert.Contains("TypeName=\"opc:Float\"", Field("UDT_Motor", "Setpoints"));
+            Assert.Contains("TypeName=\"opc:Boolean\"", Field("UDT_State", "Running"));
+            Assert.Contains("TypeName=\"opc:Int16\"", Field("UDT_State", "Code"));
+
+            // every type the schema references in its own namespace is declared by it
+            foreach (string reference in schema.Descendants(opc + "Field").Select(f => (string)f.Attribute("TypeName")).Where(t => t.StartsWith("tns:", StringComparison.Ordinal)))
+            {
+                Assert.Contains(reference["tns:".Length..], types.Keys);
+            }
         }
 
         /// <summary>A driver whose asset returns a UDT as its decoded fields, as the Rockwell driver does.</summary>

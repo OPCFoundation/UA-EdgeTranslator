@@ -1,6 +1,9 @@
 {
   "@context": [
-    "https://www.w3.org/2022/wot/td/v1.1"
+    "https://www.w3.org/2022/wot/td/v1.1",
+    {
+      "adsv": "https://www.w3.org/2026/wot/ads"
+    }
   ],
   "id": "urn:Simple PLC",
   "securityDefinitions": {
@@ -15,22 +18,185 @@
     "tm:ThingModel"
   ],
   "name": "{{name}}",
-  "base": "ads://{{localAddress}}:{{address}}:{{port}}",
+  "base": "ads://{{address}}/{{amsNetId}}:{{amsPort}}/",
   "title": "Untitled1",
   "properties": {
+    "Global_Version.stLibVersion_Tc2_Standard": {
+      "type": "object",
+      "uav:mapToType": "nsu=http://opcfoundation.org/UA/{{name}}/;s=ST_LibVersionType",
+      "readOnly": true,
+      "observable": true,
+      "forms": [
+        {
+          "href": "Global_Version.stLibVersion_Tc2_Standard",
+          "op": [
+            "readproperty",
+            "observeproperty"
+          ],
+          "contentType": "application/octet-stream",
+          "adsv:structureDefinition": {
+            "adsv:typeName": "ST_LibVersion",
+            "adsv:byteSize": 36,
+            "adsv:fields": [
+              {
+                "adsv:name": "iMajor",
+                "adsv:type": "adsv:UINT",
+                "adsv:byteOffset": 0
+              },
+              {
+                "adsv:name": "iMinor",
+                "adsv:type": "adsv:UINT",
+                "adsv:byteOffset": 2
+              },
+              {
+                "adsv:name": "iBuild",
+                "adsv:type": "adsv:UINT",
+                "adsv:byteOffset": 4
+              },
+              {
+                "adsv:name": "iRevision",
+                "adsv:type": "adsv:UINT",
+                "adsv:byteOffset": 6
+              },
+              {
+                "adsv:name": "nFlags",
+                "adsv:type": "adsv:DWORD",
+                "adsv:byteOffset": 8
+              },
+              {
+                "adsv:name": "sVersion",
+                "adsv:type": "adsv:STRING",
+                "adsv:byteOffset": 12,
+                "adsv:length": 23
+              }
+            ]
+          },
+          "adsv:pollingTime": 1000
+        }
+      ]
+    },
+    "Global_Version.stLibVersion_Tc2_System": {
+      "type": "object",
+      "uav:mapToType": "nsu=http://opcfoundation.org/UA/{{name}}/;s=ST_LibVersionType",
+      "readOnly": true,
+      "observable": true,
+      "forms": [
+        {
+          "href": "Global_Version.stLibVersion_Tc2_System",
+          "op": [
+            "readproperty",
+            "observeproperty"
+          ],
+          "contentType": "application/octet-stream",
+          "adsv:structureDefinition": {
+            "adsv:typeName": "ST_LibVersion",
+            "adsv:byteSize": 36,
+            "adsv:fields": [
+              {
+                "adsv:name": "iMajor",
+                "adsv:type": "adsv:UINT",
+                "adsv:byteOffset": 0
+              },
+              {
+                "adsv:name": "iMinor",
+                "adsv:type": "adsv:UINT",
+                "adsv:byteOffset": 2
+              },
+              {
+                "adsv:name": "iBuild",
+                "adsv:type": "adsv:UINT",
+                "adsv:byteOffset": 4
+              },
+              {
+                "adsv:name": "iRevision",
+                "adsv:type": "adsv:UINT",
+                "adsv:byteOffset": 6
+              },
+              {
+                "adsv:name": "nFlags",
+                "adsv:type": "adsv:DWORD",
+                "adsv:byteOffset": 8
+              },
+              {
+                "adsv:name": "sVersion",
+                "adsv:type": "adsv:STRING",
+                "adsv:byteOffset": 12,
+                "adsv:length": 23
+              }
+            ]
+          },
+          "adsv:pollingTime": 1000
+        }
+      ]
+    },
+    "Global_Version.stLibVersion_Tc3_Module": {
+      "type": "object",
+      "uav:mapToType": "nsu=http://opcfoundation.org/UA/{{name}}/;s=ST_LibVersionType",
+      "readOnly": true,
+      "observable": true,
+      "forms": [
+        {
+          "href": "Global_Version.stLibVersion_Tc3_Module",
+          "op": [
+            "readproperty",
+            "observeproperty"
+          ],
+          "contentType": "application/octet-stream",
+          "adsv:structureDefinition": {
+            "adsv:typeName": "ST_LibVersion",
+            "adsv:byteSize": 36,
+            "adsv:fields": [
+              {
+                "adsv:name": "iMajor",
+                "adsv:type": "adsv:UINT",
+                "adsv:byteOffset": 0
+              },
+              {
+                "adsv:name": "iMinor",
+                "adsv:type": "adsv:UINT",
+                "adsv:byteOffset": 2
+              },
+              {
+                "adsv:name": "iBuild",
+                "adsv:type": "adsv:UINT",
+                "adsv:byteOffset": 4
+              },
+              {
+                "adsv:name": "iRevision",
+                "adsv:type": "adsv:UINT",
+                "adsv:byteOffset": 6
+              },
+              {
+                "adsv:name": "nFlags",
+                "adsv:type": "adsv:DWORD",
+                "adsv:byteOffset": 8
+              },
+              {
+                "adsv:name": "sVersion",
+                "adsv:type": "adsv:STRING",
+                "adsv:byteOffset": 12,
+                "adsv:length": 23
+              }
+            ]
+          },
+          "adsv:pollingTime": 1000
+        }
+      ]
+    },
     "GVL_VAR.temp": {
       "type": "number",
       "readOnly": true,
       "observable": true,
       "forms": [
         {
-          "href": "GVL_VAR.temp?4",
+          "href": "GVL_VAR.temp",
           "op": [
             "readproperty",
             "observeproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
+          "contentType": "application/octet-stream",
+          "adsv:type": "adsv:REAL",
+          "adsv:pollingTime": 1000
         }
       ]
     },
@@ -38,15 +204,213 @@
       "type": "integer",
       "readOnly": true,
       "observable": true,
+      "minimum": -32768,
+      "maximum": 32767,
       "forms": [
         {
-          "href": "MAIN.myCounter?2",
+          "href": "MAIN.myCounter",
           "op": [
             "readproperty",
             "observeproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "contentType": "application/octet-stream",
+          "adsv:type": "adsv:INT",
+          "adsv:pollingTime": 1000
+        }
+      ]
+    },
+    "TwinCAT_SystemInfoVarList._AppInfo": {
+      "type": "object",
+      "uav:mapToType": "nsu=http://opcfoundation.org/UA/{{name}}/;s=PlcAppSystemInfoType",
+      "readOnly": true,
+      "observable": true,
+      "forms": [
+        {
+          "href": "TwinCAT_SystemInfoVarList._AppInfo",
+          "op": [
+            "readproperty",
+            "observeproperty"
+          ],
+          "contentType": "application/octet-stream",
+          "adsv:structureDefinition": {
+            "adsv:typeName": "PlcAppSystemInfo",
+            "adsv:byteSize": 256,
+            "adsv:fields": [
+              {
+                "adsv:name": "ObjId",
+                "adsv:type": "adsv:UDINT",
+                "adsv:byteOffset": 0
+              },
+              {
+                "adsv:name": "TaskCnt",
+                "adsv:type": "adsv:UDINT",
+                "adsv:byteOffset": 4
+              },
+              {
+                "adsv:name": "OnlineChangeCnt",
+                "adsv:type": "adsv:UDINT",
+                "adsv:byteOffset": 8
+              },
+              {
+                "adsv:name": "Flags",
+                "adsv:type": "adsv:DWORD",
+                "adsv:byteOffset": 12
+              },
+              {
+                "adsv:name": "AdsPort",
+                "adsv:type": "adsv:UINT",
+                "adsv:byteOffset": 16
+              },
+              {
+                "adsv:name": "BootDataLoaded",
+                "adsv:type": "adsv:BOOL",
+                "adsv:byteOffset": 18
+              },
+              {
+                "adsv:name": "OldBootData",
+                "adsv:type": "adsv:BOOL",
+                "adsv:byteOffset": 19
+              },
+              {
+                "adsv:name": "AppTimestamp",
+                "adsv:type": "adsv:DT",
+                "adsv:byteOffset": 20
+              },
+              {
+                "adsv:name": "KeepOutputsOnBP",
+                "adsv:type": "adsv:BOOL",
+                "adsv:byteOffset": 24
+              },
+              {
+                "adsv:name": "ShutdownInProgress",
+                "adsv:type": "adsv:BOOL",
+                "adsv:byteOffset": 25
+              },
+              {
+                "adsv:name": "LicensesPending",
+                "adsv:type": "adsv:BOOL",
+                "adsv:byteOffset": 26
+              },
+              {
+                "adsv:name": "BSODOccured",
+                "adsv:type": "adsv:BOOL",
+                "adsv:byteOffset": 27
+              },
+              {
+                "adsv:name": "LoggedIn",
+                "adsv:type": "adsv:BOOL",
+                "adsv:byteOffset": 28
+              },
+              {
+                "adsv:name": "PersistentStatus",
+                "adsv:type": "adsv:USINT",
+                "adsv:byteOffset": 29
+              },
+              {
+                "adsv:name": "AppName",
+                "adsv:type": "adsv:STRING",
+                "adsv:byteOffset": 64,
+                "adsv:length": 63
+              },
+              {
+                "adsv:name": "ProjectName",
+                "adsv:type": "adsv:STRING",
+                "adsv:byteOffset": 128,
+                "adsv:length": 63
+              }
+            ]
+          },
+          "adsv:pollingTime": 1000
+        }
+      ]
+    },
+    "TwinCAT_SystemInfoVarList._TaskInfo": {
+      "type": "array",
+      "uav:mapToType": "nsu=http://opcfoundation.org/UA/{{name}}/;s=PlcTaskSystemInfoType",
+      "readOnly": true,
+      "observable": true,
+      "items": {
+        "type": "object"
+      },
+      "minItems": 1,
+      "maxItems": 1,
+      "forms": [
+        {
+          "href": "TwinCAT_SystemInfoVarList._TaskInfo",
+          "op": [
+            "readproperty",
+            "observeproperty"
+          ],
+          "contentType": "application/octet-stream",
+          "adsv:structureDefinition": {
+            "adsv:typeName": "PlcTaskSystemInfo",
+            "adsv:byteSize": 128,
+            "adsv:fields": [
+              {
+                "adsv:name": "ObjId",
+                "adsv:type": "adsv:UDINT",
+                "adsv:byteOffset": 0
+              },
+              {
+                "adsv:name": "CycleTime",
+                "adsv:type": "adsv:UDINT",
+                "adsv:byteOffset": 4
+              },
+              {
+                "adsv:name": "Priority",
+                "adsv:type": "adsv:UINT",
+                "adsv:byteOffset": 8
+              },
+              {
+                "adsv:name": "AdsPort",
+                "adsv:type": "adsv:UINT",
+                "adsv:byteOffset": 10
+              },
+              {
+                "adsv:name": "CycleCount",
+                "adsv:type": "adsv:UDINT",
+                "adsv:byteOffset": 12
+              },
+              {
+                "adsv:name": "DcTaskTime",
+                "adsv:type": "adsv:LINT",
+                "adsv:byteOffset": 16
+              },
+              {
+                "adsv:name": "LastExecTime",
+                "adsv:type": "adsv:UDINT",
+                "adsv:byteOffset": 24
+              },
+              {
+                "adsv:name": "FirstCycle",
+                "adsv:type": "adsv:BOOL",
+                "adsv:byteOffset": 28
+              },
+              {
+                "adsv:name": "CycleTimeExceeded",
+                "adsv:type": "adsv:BOOL",
+                "adsv:byteOffset": 29
+              },
+              {
+                "adsv:name": "InCallAfterOutputUpdate",
+                "adsv:type": "adsv:BOOL",
+                "adsv:byteOffset": 30
+              },
+              {
+                "adsv:name": "RTViolation",
+                "adsv:type": "adsv:BOOL",
+                "adsv:byteOffset": 31
+              },
+              {
+                "adsv:name": "TaskName",
+                "adsv:type": "adsv:STRING",
+                "adsv:byteOffset": 64,
+                "adsv:length": 63
+              }
+            ]
+          },
+          "adsv:pollingTime": 1000,
+          "adsv:elementCount": 1
         }
       ]
     },
@@ -54,15 +418,17 @@
       "type": "integer",
       "readOnly": true,
       "observable": true,
+      "minimum": 0,
       "forms": [
         {
-          "href": "TwinCAT_SystemInfoVarList._TaskPouOid_PlcTask?4",
+          "href": "TwinCAT_SystemInfoVarList._TaskPouOid_PlcTask",
           "op": [
             "readproperty",
             "observeproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "contentType": "application/octet-stream",
+          "adsv:type": "adsv:UDINT",
+          "adsv:pollingTime": 1000
         }
       ]
     },
@@ -70,15 +436,155 @@
       "type": "integer",
       "readOnly": true,
       "observable": true,
+      "minimum": 0,
       "forms": [
         {
-          "href": "TwinCAT_SystemInfoVarList._TaskOid_PlcTask?4",
+          "href": "TwinCAT_SystemInfoVarList._TaskOid_PlcTask",
           "op": [
             "readproperty",
             "observeproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "contentType": "application/octet-stream",
+          "adsv:type": "adsv:UDINT",
+          "adsv:pollingTime": 1000
+        }
+      ]
+    },
+    "TwinCAT_SystemInfoVarList.__PlcTask": {
+      "type": "object",
+      "uav:mapToType": "nsu=http://opcfoundation.org/UA/{{name}}/;s=_Implicit_Task_InfoType",
+      "readOnly": true,
+      "observable": true,
+      "forms": [
+        {
+          "href": "TwinCAT_SystemInfoVarList.__PlcTask",
+          "op": [
+            "readproperty",
+            "observeproperty"
+          ],
+          "contentType": "application/octet-stream",
+          "adsv:structureDefinition": {
+            "adsv:typeName": "_Implicit_Task_Info",
+            "adsv:byteSize": 112,
+            "adsv:fields": [
+              {
+                "adsv:name": "dwVersion",
+                "adsv:type": "adsv:DWORD",
+                "adsv:byteOffset": 0
+              },
+              {
+                "adsv:name": "nPriority",
+                "adsv:type": "adsv:INT",
+                "adsv:byteOffset": 16
+              },
+              {
+                "adsv:name": "KindOf",
+                "adsv:type": "adsv:INT",
+                "adsv:byteOffset": 18
+              },
+              {
+                "adsv:name": "bWatchdog",
+                "adsv:type": "adsv:BOOL",
+                "adsv:byteOffset": 20
+              },
+              {
+                "adsv:name": "bProfilingTask",
+                "adsv:type": "adsv:BOOL",
+                "adsv:byteOffset": 21
+              },
+              {
+                "adsv:name": "dwWatchdogSensitivity",
+                "adsv:type": "adsv:DWORD",
+                "adsv:byteOffset": 48
+              },
+              {
+                "adsv:name": "dwInterval",
+                "adsv:type": "adsv:DWORD",
+                "adsv:byteOffset": 52
+              },
+              {
+                "adsv:name": "dwWatchdogTime",
+                "adsv:type": "adsv:DWORD",
+                "adsv:byteOffset": 56
+              },
+              {
+                "adsv:name": "dwLastCycleTime",
+                "adsv:type": "adsv:DWORD",
+                "adsv:byteOffset": 60
+              },
+              {
+                "adsv:name": "dwAverageCycleTime",
+                "adsv:type": "adsv:DWORD",
+                "adsv:byteOffset": 64
+              },
+              {
+                "adsv:name": "dwMaxCycleTime",
+                "adsv:type": "adsv:DWORD",
+                "adsv:byteOffset": 68
+              },
+              {
+                "adsv:name": "dwMinCycleTime",
+                "adsv:type": "adsv:DWORD",
+                "adsv:byteOffset": 72
+              },
+              {
+                "adsv:name": "diJitter",
+                "adsv:type": "adsv:DINT",
+                "adsv:byteOffset": 76
+              },
+              {
+                "adsv:name": "diJitterMin",
+                "adsv:type": "adsv:DINT",
+                "adsv:byteOffset": 80
+              },
+              {
+                "adsv:name": "diJitterMax",
+                "adsv:type": "adsv:DINT",
+                "adsv:byteOffset": 84
+              },
+              {
+                "adsv:name": "dwCycleCount",
+                "adsv:type": "adsv:DWORD",
+                "adsv:byteOffset": 88
+              },
+              {
+                "adsv:name": "wTaskStatus",
+                "adsv:type": "adsv:WORD",
+                "adsv:byteOffset": 92
+              },
+              {
+                "adsv:name": "wNumOfJitterDistributions",
+                "adsv:type": "adsv:WORD",
+                "adsv:byteOffset": 94
+              },
+              {
+                "adsv:name": "bWithinSPSTimeSlicing",
+                "adsv:type": "adsv:BOOL",
+                "adsv:byteOffset": 104
+              },
+              {
+                "adsv:name": "byDummy",
+                "adsv:type": "adsv:BYTE",
+                "adsv:byteOffset": 105
+              },
+              {
+                "adsv:name": "bShouldBlock",
+                "adsv:type": "adsv:BOOL",
+                "adsv:byteOffset": 106
+              },
+              {
+                "adsv:name": "bActive",
+                "adsv:type": "adsv:BOOL",
+                "adsv:byteOffset": 107
+              },
+              {
+                "adsv:name": "dwIECCycleCount",
+                "adsv:type": "adsv:DWORD",
+                "adsv:byteOffset": 108
+              }
+            ]
+          },
+          "adsv:pollingTime": 1000
         }
       ]
     }

@@ -86,6 +86,10 @@
 
         [XmlElement(ElementName = "String")]
         public string String { get; set; }
+
+        // one entry per dimension of an array member, whose Type is the element type
+        [XmlElement(ElementName = "ArrayInfo")]
+        public List<ArrayInfo> ArrayInfo { get; set; }
     }
 
     [XmlRoot(ElementName = "DataType")]
@@ -112,6 +116,10 @@
 
         [XmlElement(ElementName = "Properties")]
         public Properties Properties { get; set; }
+
+        // one entry per dimension of an array data type, whose BaseType is the element type
+        [XmlElement(ElementName = "ArrayInfo")]
+        public List<ArrayInfo> ArrayInfo { get; set; }
     }
 
     [XmlRoot(ElementName = "BaseType")]
@@ -289,8 +297,9 @@
         [XmlElement(ElementName = "BitOffs")]
         public int BitOffs { get; set; }
 
+        // one entry per dimension of an array symbol
         [XmlElement(ElementName = "ArrayInfo")]
-        public ArrayInfo ArrayInfo { get; set; }
+        public List<ArrayInfo> ArrayInfo { get; set; }
     }
 
     [XmlRoot(ElementName = "ArrayInfo")]

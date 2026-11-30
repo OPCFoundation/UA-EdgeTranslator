@@ -126,6 +126,10 @@
     <Compile Include="..\ProtocolDrivers\ModbusTCP\ModbusProtocolBinding.cs" Link="Models\ModbusProtocolBinding.cs" />
     <Compile Include="..\ProtocolDrivers\Rockwell\EIPProtocolBinding.cs" Link="Models\EIPProtocolBinding.cs" />
     <Compile Include="..\ProtocolDrivers\Siemens\S7ProtocolBinding.cs" Link="Models\S7ProtocolBinding.cs" />
+    <Compile Include="..\ProtocolDrivers\Beckhoff\AdsProtocolBinding.cs" Link="Models\AdsProtocolBinding.cs" />
+    <Compile Include="..\ProtocolDrivers\Beckhoff\AdsTypeMapping.cs" Link="Models\AdsTypeMapping.cs" />
+    <Compile Include="..\ProtocolDrivers\Beckhoff\AdsStructureDefinition.cs" Link="Models\AdsStructureDefinition.cs" />
+    <Compile Include="..\ProtocolDrivers\Beckhoff\AdsDataTypeInfo.cs" Link="Models\AdsDataTypeInfo.cs" />
   </ItemGroup>
 
   <ItemGroup>

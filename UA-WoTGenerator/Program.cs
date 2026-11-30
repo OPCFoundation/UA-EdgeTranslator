@@ -5,6 +5,7 @@
 #endif
     using Newtonsoft.Json;
     using Opc.Ua.Edge.Translator.Models;
+    using Opc.Ua.Edge.Translator.ProtocolDrivers;
     using Opc.Ua.Export;
     using System;
     using System.Collections.Generic;
@@ -176,44 +177,42 @@
 
             ThingDescription td = new ThingDescription()
             {
-                Context = new string[1] { "https://www.w3.org/2022/wot/td/v1.1" },
+                Context = new object[2] { "https://www.w3.org/2022/wot/td/v1.1", new Dictionary<string, string> { { AdsForm.Prefix, AdsForm.BindingNamespace } } },
                 Id = "urn:" + Path.GetFileNameWithoutExtension(filename),
                 SecurityDefinitions = new SecurityDefinitions() { NosecSc = new NosecSc() { Scheme = "nosec" } },
                 Security = new string[1] { "nosec_sc" },
                 Type = new string[1] { "tm:ThingModel" },
                 Name = "{{name}}",
-                // the Beckhoff driver connects from the local AMS address (localAddress.1.1) to the PLC (address.1.1)
-                Base = "ads://{{localAddress}}:{{address}}:{{port}}",
+                // W3C WoT ADS binding: the PLC host, its AMS Net ID (usually address.1.1) and the AMS port of the PLC runtime (851)
+                Base = "ads://{{address}}/{{amsNetId}}:{{amsPort}}/",
                 Title = twinCAT.Modules.Module.Name,
                 Properties = new Dictionary<string, Property>(),
                 Actions = new Dictionary<string, TDAction>()
             };
 
+            Dictionary<string, AdsDataTypeInfo> dataTypes = AdsDataTypeInfo.ByName(DataTypesOf(twinCAT));
+
             foreach (Symbol symbol in twinCAT.Modules.Module.DataAreas.DataArea.Symbol)
             {
                 string propertyName = symbol.Name;
+                long byteSize = symbol.BitSize / 8;
 
-                if (!TryMapTwinCATType(symbol, out TypeEnum propertyType, out TypeString formType))
+                // an array carries its element type as BaseType and its dimensions as ArrayInfo
+                List<string> skipped = new List<string>();
+                Property property = null;
+                bool mapped = (symbol.BitSize % 8 == 0)
+                    && AdsTypeMapping.TryCreateProperty(propertyName, TypeNameOf(symbol.BaseType?.Text, symbol.ArrayInfo), byteSize, dataTypes, td.Name, out property, skipped);
+
+                if (!mapped)
                 {
-                    Console.WriteLine($"Skipping TwinCAT symbol '{symbol.Name}' of type '{symbol.BaseType?.Text}': not a scalar the Beckhoff driver can read.");
+                    Console.WriteLine($"Skipping TwinCAT symbol '{symbol.Name}' of type '{symbol.BaseType?.Text}': not an elementary type, structure or one-dimensional array the Beckhoff driver can read.");
                     continue;
                 }
 
-                GenericForm form = new GenericForm()
+                foreach (string member in skipped)
                 {
-                    Href = propertyName + "?" + symbol.BitSize/8,
-                    Op = new Op[2] { Op.Readproperty, Op.Observeproperty },
-                    PollingTime = 1000,
-                    Type = formType
-                };
-
-                Property property = new Property()
-                {
-                    Type = propertyType,
-                    ReadOnly = true,
-                    Observable = true,
-                    Forms = new object[1] { form }
-                };
+                    Console.WriteLine($"TwinCAT symbol '{symbol.Name}': the member {member} is not described, since the ADS binding has no mapping for it.");
+                }
 
                 if (!td.Properties.ContainsKey(propertyName))
                 {
@@ -226,52 +225,55 @@
                 JsonConvert.SerializeObject(td, Newtonsoft.Json.Formatting.Indented, new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore }));
         }
 
-        /// <summary>
-        /// Maps a TwinCAT symbol to the WoT types the Beckhoff driver decodes: REAL as a float, BOOL as a boolean,
-        /// 16- and 32-bit integers as an integer and STRING(n) as a string. Structures, arrays and 64-bit types are not mapped.
-        /// </summary>
-        private static bool TryMapTwinCATType(Symbol symbol, out TypeEnum propertyType, out TypeString formType)
+        /// <summary>The type name of a TMC symbol or member: an array as ARRAY [lower..upper, ...] OF its element type.</summary>
+        private static string TypeNameOf(string baseType, List<ArrayInfo> arrayInfo)
         {
-            propertyType = TypeEnum.Number;
-            formType = TypeString.Float;
-
-            string baseType = symbol.BaseType?.Text?.Trim().ToUpperInvariant();
-            if (string.IsNullOrEmpty(baseType) || (symbol.ArrayInfo != null))
+            if ((baseType == null) || (arrayInfo == null) || (arrayInfo.Count == 0))
             {
-                return false;
+                return baseType;
             }
 
-            if (baseType.StartsWith("STRING", StringComparison.Ordinal))
+            List<string> dimensions = new List<string>();
+            foreach (ArrayInfo dimension in arrayInfo)
             {
-                propertyType = TypeEnum.String;
-                formType = TypeString.String;
-                return true;
+                dimensions.Add($"{dimension.LBound}..{(long)dimension.LBound + dimension.Elements - 1}");
             }
 
-            switch (baseType)
+            return $"ARRAY [{string.Join(", ", dimensions)}] OF {baseType}";
+        }
+
+        /// <summary>The data types of a TMC file with their members, sizes and offsets in bytes.</summary>
+        private static List<AdsDataTypeInfo> DataTypesOf(TwinCAT twinCAT)
+        {
+            List<AdsDataTypeInfo> dataTypes = new List<AdsDataTypeInfo>();
+            foreach (DataType dataType in twinCAT.DataTypes?.DataType ?? new List<DataType>())
             {
-                case "REAL":
-                    return symbol.BitSize == 32;
+                AdsDataTypeInfo info = new AdsDataTypeInfo()
+                {
+                    Name = dataType.Name?.Text,
+                    TypeName = TypeNameOf(dataType.BaseType?.Text, dataType.ArrayInfo),
+                    Size = dataType.BitSize / 8,
+                    Flags = (dataType.BitSize % 8 != 0) ? AdsDataTypeInfo.BitValues : 0
+                };
 
-                case "BOOL":
-                    propertyType = TypeEnum.Boolean;
-                    formType = TypeString.Boolean;
-                    return symbol.BitSize == 8;
+                foreach (SubItem subItem in dataType.SubItem ?? new List<SubItem>())
+                {
+                    int bitSize = subItem.BitSize?.Text ?? 0;
+                    info.SubItems.Add(new AdsDataTypeInfo()
+                    {
+                        Name = subItem.Name,
+                        TypeName = TypeNameOf(subItem.Type?.Text, subItem.ArrayInfo),
+                        Size = bitSize / 8,
+                        Offset = subItem.BitOffs / 8,
+                        IsPointer = (subItem.Type?.PointerTo ?? 0) > 0,
+                        Flags = ((bitSize % 8 != 0) || (subItem.BitOffs % 8 != 0)) ? AdsDataTypeInfo.BitValues : 0
+                    });
+                }
 
-                case "INT":
-                case "UINT":
-                case "WORD":
-                case "DINT":
-                case "UDINT":
-                case "DWORD":
-                case "OTCID":
-                    propertyType = TypeEnum.Integer;
-                    formType = TypeString.Integer;
-                    return (symbol.BitSize == 16) || (symbol.BitSize == 32);
-
-                default:
-                    return false;
+                dataTypes.Add(info);
             }
+
+            return dataTypes;
         }
 
         private static void ImportAASAID(string filename)

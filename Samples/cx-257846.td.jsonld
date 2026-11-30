@@ -1,6 +1,9 @@
 {
   "@context": [
-    "https://www.w3.org/2022/wot/td/v1.1"
+    "https://www.w3.org/2022/wot/td/v1.1",
+    {
+      "adsv": "https://www.w3.org/2026/wot/ads"
+    }
   ],
   "id": "urn:Beckhoff.CX-257846",
   "securityDefinitions": {
@@ -12,7 +15,7 @@
     "nosec_sc"
   ],
   "name": "Beckhoff.CX-257846",
-  "base": "ads://192.168.178.45:192.168.178.26:851",
+  "base": "ads://192.168.178.26/192.168.178.26.1.1:851/",
   "title": "Beckhoff CX PLC",
   "properties": {
     "Sine": {
@@ -21,13 +24,14 @@
       "observable": true,
       "forms": [
         {
-          "href": "MAIN.sine?4",
+          "href": "MAIN.sine",
           "op": [
             "readproperty",
             "observeproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
+          "contentType": "application/octet-stream",
+          "adsv:type": "adsv:REAL",
+          "adsv:pollingTime": 1000
         }
       ]
     }
