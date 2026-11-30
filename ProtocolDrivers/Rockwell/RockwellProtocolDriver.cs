@@ -15,6 +15,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
     using System.Linq;
     using System.Net;
     using System.Net.Sockets;
+    using System.Security;
     using System.Text;
 
     public class RockwellProtocolDriver : IProtocolDriver
@@ -813,17 +814,14 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         {
             var structuredTypes = new StringBuilder();
 
-            // Walk all HasComponent references to find DataTypeDescriptionState children
-            var refs = new List<IReference>();
-            dictionary.GetReferences(nodeManager.SystemContext, refs, ReferenceTypeIds.HasComponent, false);
+            // The descriptions are children of the dictionary (AddChild), which GetReferences does not report
+            var children = new List<BaseInstanceState>();
+            dictionary.GetChildren(nodeManager.SystemContext, children);
 
-            foreach (var r in refs)
+            foreach (BaseInstanceState child in children)
             {
-                var targetId = ExpandedNodeId.ToNodeId(r.TargetId, nodeManager.Server.NamespaceUris);
-                var targetNode = nodeManager.Find(targetId);
-
                 // Only process description nodes (skip the NamespaceUri property etc.)
-                if (targetNode is BaseDataVariableState descNode
+                if (child is BaseDataVariableState descNode
                     && descNode.TypeDefinitionId == VariableTypeIds.DataTypeDescriptionType)
                 {
                     string typeName = descNode.BrowseName.Name;
@@ -835,12 +833,21 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                         && dtNode.DataTypeDefinition.TryGetValue(out StructureDefinition sd, nodeManager.Server.MessageContext)
                         && sd != null)
                     {
-                        structuredTypes.AppendLine($"  <opc:StructuredType Name=\"{typeName}\" BaseType=\"ua:ExtensionObject\">");
+                        structuredTypes.AppendLine($"  <opc:StructuredType Name=\"{SecurityElement.Escape(typeName)}\" BaseType=\"ua:ExtensionObject\">");
 
                         foreach (StructureField field in sd.Fields)
                         {
+                            string fieldName = SecurityElement.Escape(field.Name);
                             string bsdType = MapNodeIdToBsdTypeName(field.DataType, namespaceIndex, nodeManager);
-                            structuredTypes.AppendLine($"    <opc:Field Name=\"{field.Name}\" TypeName=\"{bsdType}\" />");
+                            if (field.ValueRank == ValueRanks.OneDimension)
+                            {
+                                structuredTypes.AppendLine($"    <opc:Field Name=\"NoOf{fieldName}\" TypeName=\"opc:Int32\" />");
+                                structuredTypes.AppendLine($"    <opc:Field Name=\"{fieldName}\" TypeName=\"{bsdType}\" LengthField=\"NoOf{fieldName}\" />");
+                            }
+                            else
+                            {
+                                structuredTypes.AppendLine($"    <opc:Field Name=\"{fieldName}\" TypeName=\"{bsdType}\" />");
+                            }
                         }
 
                         structuredTypes.AppendLine("  </opc:StructuredType>");
@@ -853,9 +860,9 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                 " xmlns:opc=\"http://opcfoundation.org/BinarySchema/\"" +
                 " xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"" +
                 " xmlns:ua=\"http://opcfoundation.org/UA/\"" +
-                $" xmlns:tns=\"{namespaceUri}\"" +
+                $" xmlns:tns=\"{SecurityElement.Escape(namespaceUri)}\"" +
                 " DefaultByteOrder=\"LittleEndian\"" +
-                $" TargetNamespace=\"{namespaceUri}\">" +
+                $" TargetNamespace=\"{SecurityElement.Escape(namespaceUri)}\">" +
                 Environment.NewLine +
                 "  <opc:Import Namespace=\"http://opcfoundation.org/UA/\" Location=\"Opc.Ua.BinarySchema.bsd\"/>" +
                 Environment.NewLine +
@@ -894,13 +901,12 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                 };
             }
 
-            if (dataType.NamespaceIndex == namespaceIndex)
+            // A nested structure is described under its type name, the DataType name without the Type suffix
+            if (dataType.NamespaceIndex == namespaceIndex
+                && nodeManager.Find(dataType) is DataTypeState customType
+                && customType.BrowseName.Name.EndsWith("Type", StringComparison.Ordinal))
             {
-                var customType = nodeManager.Find(dataType);
-                if (customType != null)
-                {
-                    return "tns:" + customType.BrowseName.Name;
-                }
+                return "tns:" + SecurityElement.Escape(customType.BrowseName.Name[..^"Type".Length]);
             }
 
             return "opc:Variant";
