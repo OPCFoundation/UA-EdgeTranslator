@@ -130,10 +130,13 @@
     <Compile Include="..\ProtocolDrivers\Beckhoff\AdsTypeMapping.cs" Link="Models\AdsTypeMapping.cs" />
     <Compile Include="..\ProtocolDrivers\Beckhoff\AdsStructureDefinition.cs" Link="Models\AdsStructureDefinition.cs" />
     <Compile Include="..\ProtocolDrivers\Beckhoff\AdsDataTypeInfo.cs" Link="Models\AdsDataTypeInfo.cs" />
+    <Compile Include="..\ProtocolDrivers\Mitsubishi\McProtocolBinding.cs" Link="Models\McProtocolBinding.cs" />
+    <Compile Include="..\ProtocolDrivers\Mitsubishi\McStructureDefinition.cs" Link="Models\McStructureDefinition.cs" />
   </ItemGroup>
 
   <ItemGroup>
     <None Remove="AMLSimpleExample.aml" />
+    <None Remove="GX_Works3_Sample_Labels.csv" />
     <None Remove="Rockwell_Sample_Tags.csv" />
     <None Remove="Simple PLC.tmc" />
     <None Remove="Station.NodeSet2.xml" />
@@ -141,6 +144,9 @@
 
   <ItemGroup>
     <Content Include="AMLSimpleExample.aml">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="GX_Works3_Sample_Labels.csv">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
     <Content Include="Rockwell_Sample_Tags.csv">

@@ -46,3 +46,6 @@ Dockerfile text eol=lf
 *.tmc      text eol=lf
 *.csv      text eol=lf
 *.jsonld   text eol=lf
+
+# GX Works3 exports labels as UTF-16 text with CRLF; keep the sample byte for byte
+GX_Works3_*.csv -text

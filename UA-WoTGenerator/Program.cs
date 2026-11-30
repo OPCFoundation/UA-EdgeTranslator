@@ -46,10 +46,14 @@
                     ImportTwinCAT(filename);
                 }
 
-                if (filename.ToLower().EndsWith(".csv"))
+                // A GX Works3 label export is a .csv or a Unicode .txt; other .csv files are Rockwell or Modbus.
+                if (filename.ToLower().EndsWith(".csv") || filename.ToLower().EndsWith(".txt"))
                 {
-                    ImportCSVFromRockwell(filename);
-                    ImportCSVFromAzureForModbus(filename);
+                    if (!ImportGxWorks3Labels(filename) && filename.ToLower().EndsWith(".csv"))
+                    {
+                        ImportCSVFromRockwell(filename);
+                        ImportCSVFromAzureForModbus(filename);
+                    }
                 }
 
                 // TIA Portal project files (V15.1 uses ap15_1, V16..V21 use ap16..ap21).
@@ -145,6 +149,32 @@
             {
                 File.WriteAllText(Path.Combine(Directory.GetCurrentDirectory(), tdName + ".tm.jsonld"), JsonConvert.SerializeObject(td, Newtonsoft.Json.Formatting.Indented));
             }
+        }
+
+        /// <summary>Imports a GX Works3 global label export; false when the file is not one.</summary>
+        private static bool ImportGxWorks3Labels(string filename)
+        {
+            GxWorks3LabelImporter.Result result = GxWorks3LabelImporter.Import(filename);
+            if (result == null)
+            {
+                return false;
+            }
+
+            foreach (string skipped in result.Skipped)
+            {
+                Console.WriteLine("GX Works3 labels: skipped " + skipped);
+            }
+
+            Console.WriteLine($"GX Works3 labels: {result.ThingModel.Properties.Count} properties, {result.Skipped.Count} labels skipped; mcpv:series is {McSettings.SeriesName(result.Series)}, change it for another series.");
+
+            if (result.ThingModel.Properties.Count > 0)
+            {
+                File.WriteAllText(
+                    Path.Combine(Directory.GetCurrentDirectory(), Path.GetFileNameWithoutExtension(filename) + ".tm.jsonld"),
+                    GxWorks3LabelImporter.Serialize(result));
+            }
+
+            return true;
         }
 
         private static void ImportCSVFromRockwell(string filename)

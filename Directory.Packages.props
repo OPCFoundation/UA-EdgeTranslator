@@ -39,7 +39,6 @@
     <PackageVersion Include="Linux.Bluetooth" Version="5.67.1" />
     <PackageVersion Include="Makaretu.Dns.Multicast.New" Version="0.38.0" />
     <PackageVersion Include="Tmds.DBus" Version="0.95.2" />
-    <PackageVersion Include="McProtocol" Version="1.2.5" />
     <PackageVersion Include="NModbus" Version="3.0.83" />
     <PackageVersion Include="NModbus.Serial" Version="3.0.83" />
     <PackageVersion Include="TitaniumAS.Opc.Client.NetCore" Version="1.0.2.1" />

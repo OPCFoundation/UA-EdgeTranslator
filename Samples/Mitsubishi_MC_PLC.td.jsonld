@@ -1,6 +1,9 @@
 {
   "@context": [
-    "https://www.w3.org/2022/wot/td/v1.1"
+    "https://www.w3.org/2022/wot/td/v1.1",
+    {
+      "mcpv": "https://www.w3.org/2026/wot/mcp"
+    }
   ],
   "id": "urn:Mitsubishi.MELSEC-Q03UDV",
   "securityDefinitions": {
@@ -15,8 +18,11 @@
     "Thing"
   ],
   "name": "Mitsubishi.MELSEC-Q03UDV",
-  "base": "mcp://192.168.3.39:5007",
+  "base": "mcp://192.168.3.39:5007/0,255/",
   "title": "Mitsubishi MELSEC-Q PLC",
+  "mcpv:series": "Q",
+  "mcpv:frame": "3E",
+  "mcpv:dataCode": "binary",
   "properties": {
     "Temperature": {
       "type": "number",
@@ -24,13 +30,14 @@
       "observable": true,
       "forms": [
         {
-          "href": "D100?4",
+          "href": "./D100:REAL",
           "op": [
             "readproperty",
             "observeproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
+          "contentType": "application/octet-stream",
+          "mcpv:type": "mcpv:REAL",
+          "mcpv:pollingTime": 1000
         }
       ]
     },
@@ -40,14 +47,15 @@
       "observable": true,
       "forms": [
         {
-          "href": "D102?4",
+          "href": "./D102:REAL",
           "op": [
             "readproperty",
             "writeproperty",
             "observeproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
+          "contentType": "application/octet-stream",
+          "mcpv:type": "mcpv:REAL",
+          "mcpv:pollingTime": 1000
         }
       ]
     },
@@ -57,13 +65,14 @@
       "observable": true,
       "forms": [
         {
-          "href": "D200?2",
+          "href": "./D200:INT",
           "op": [
             "readproperty",
             "observeproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "contentType": "application/octet-stream",
+          "mcpv:type": "mcpv:INT",
+          "mcpv:pollingTime": 1000
         }
       ]
     },
@@ -73,13 +82,14 @@
       "observable": true,
       "forms": [
         {
-          "href": "W1A0?4",
+          "href": "./W1A0:DINT",
           "op": [
             "readproperty",
             "observeproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "contentType": "application/octet-stream",
+          "mcpv:type": "mcpv:DINT",
+          "mcpv:pollingTime": 1000
         }
       ]
     },
@@ -89,13 +99,14 @@
       "observable": true,
       "forms": [
         {
-          "href": "X1F",
+          "href": "./X1F:BOOL",
           "op": [
             "readproperty",
             "observeproperty"
           ],
-          "type": "xsd:boolean",
-          "pollingTime": 1000
+          "contentType": "application/octet-stream",
+          "mcpv:type": "mcpv:BOOL",
+          "mcpv:pollingTime": 1000
         }
       ]
     },
@@ -105,14 +116,15 @@
       "observable": true,
       "forms": [
         {
-          "href": "M100",
+          "href": "./M100:BOOL",
           "op": [
             "readproperty",
             "writeproperty",
             "observeproperty"
           ],
-          "type": "xsd:boolean",
-          "pollingTime": 1000
+          "contentType": "application/octet-stream",
+          "mcpv:type": "mcpv:BOOL",
+          "mcpv:pollingTime": 1000
         }
       ]
     },
@@ -122,14 +134,109 @@
       "observable": true,
       "forms": [
         {
-          "href": "D300?16",
+          "href": "./D300:STRING(15)",
           "op": [
             "readproperty",
             "writeproperty",
             "observeproperty"
           ],
-          "type": "xsd:string",
-          "pollingTime": 1000
+          "contentType": "application/octet-stream",
+          "mcpv:type": "mcpv:STRING",
+          "mcpv:length": 15,
+          "mcpv:pollingTime": 1000
+        }
+      ]
+    },
+    "TemperatureHistory": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 10,
+      "maxItems": 10,
+      "readOnly": true,
+      "observable": true,
+      "forms": [
+        {
+          "href": "./D400:REAL",
+          "op": [
+            "readproperty",
+            "observeproperty"
+          ],
+          "contentType": "application/octet-stream",
+          "mcpv:type": "mcpv:REAL",
+          "mcpv:elementCount": 10,
+          "mcpv:pollingTime": 5000
+        }
+      ]
+    },
+    "Conveyor": {
+      "type": "object",
+      "properties": {
+        "Speed": {
+          "type": "integer",
+          "minimum": -32768,
+          "maximum": 32767
+        },
+        "Running": {
+          "type": "boolean"
+        },
+        "Fault": {
+          "type": "boolean"
+        },
+        "Counts": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "minItems": 2,
+          "maxItems": 2
+        }
+      },
+      "readOnly": false,
+      "observable": true,
+      "forms": [
+        {
+          "href": "./D2000",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "contentType": "application/octet-stream",
+          "mcpv:structureDefinition": {
+            "mcpv:typeName": "stConveyor",
+            "mcpv:wordSize": 6,
+            "mcpv:fields": [
+              {
+                "mcpv:name": "Speed",
+                "mcpv:type": "mcpv:INT",
+                "mcpv:wordOffset": 0,
+                "description": "Belt speed in mm/s"
+              },
+              {
+                "mcpv:name": "Running",
+                "mcpv:type": "mcpv:BOOL",
+                "mcpv:wordOffset": 1,
+                "mcpv:bitOffset": 0
+              },
+              {
+                "mcpv:name": "Fault",
+                "mcpv:type": "mcpv:BOOL",
+                "mcpv:wordOffset": 1,
+                "mcpv:bitOffset": 1
+              },
+              {
+                "mcpv:name": "Counts",
+                "mcpv:type": "mcpv:UDINT",
+                "mcpv:wordOffset": 2,
+                "mcpv:elementCount": 2,
+                "description": "Good and rejected parts"
+              }
+            ]
+          },
+          "mcpv:pollingTime": 1000
         }
       ]
     }

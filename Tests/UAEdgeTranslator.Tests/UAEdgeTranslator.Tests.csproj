@@ -73,6 +73,10 @@
        against the EtherNet/IP binding; the tool itself is an exe and is not referenced. -->
   <ItemGroup>
     <Compile Include="..\..\UA-WoTGenerator\RockwellCsvImporter.cs" Link="WoTGenerator\RockwellCsvImporter.cs" />
+    <Compile Include="..\..\UA-WoTGenerator\GxWorks3LabelImporter.cs" Link="WoTGenerator\GxWorks3LabelImporter.cs" />
+    <None Include="..\..\UA-WoTGenerator\GX_Works3_Sample_Labels.csv" Link="TestData\GX_Works3_Sample_Labels.csv">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
     <None Include="..\..\UA-WoTGenerator\Rockwell_Sample_Tags.csv" Link="TestData\Rockwell_Sample_Tags.csv">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
