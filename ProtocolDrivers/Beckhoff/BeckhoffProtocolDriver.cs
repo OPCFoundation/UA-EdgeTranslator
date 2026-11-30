@@ -45,7 +45,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             string[] address = td.Base.Split([':', '/']);
             if ((address.Length != 6) || (address[0] != "ads"))
             {
-                throw new Exception("Expected Beckhoff PLC address in the format ads://ipaddress:port!");
+                throw new Exception("Expected Beckhoff PLC address in the format ads://localipaddress:plcipaddress:port!");
             }
 
             // check if we can reach the Beckhoff asset

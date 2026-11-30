@@ -70,13 +70,19 @@ The following southbound asset interfaces (a.k.a. protocol drivers) are supporte
 1. Matter
 1. OCPP (Open Charge Point Protocol) V1.6J
 1. OCPP (Open Charge Point Protocol) V2.1 (experimental)
-1. Mitsubishi MC Protocol (experimental)
+1. Mitsubishi MC Protocol
 1. Aveva PI (experimental)
 1. BACNet (experimental)
 1. IEC61850 (experimental)
 1. DMTF Redfish (experimental)
 
 Other southbound asset interfaces can easily be added by implementing the IAsset interface (for runtime interaction with the asset) as well as the IProtocolDriver interface (for asset onboarding). 
+
+### Beckhoff ADS and Mitsubishi MC Protocol addressing
+
+The `base` of a Beckhoff asset has the format `ads://{localAddress}:{plcAddress}:{port}`, for example `ads://192.168.178.45:192.168.178.26:851`: the translator uses `{localAddress}.1.1` as its own AMS Net ID and connects to the PLC at `{plcAddress}` (AMS Net ID `{plcAddress}.1.1`) on the ADS port of the PLC runtime (851 for the first TwinCAT 3 runtime). Each form `href` has the format `{symbol}?{byteCount}`, for example `MAIN.sine?4`. A `xsd:float` is a 4-byte `REAL`, a `xsd:boolean` a 1-byte `BOOL`, a `xsd:integer` a 2-byte (`INT`, `UINT`, `WORD`) or 4-byte (`DINT`, `UDINT`, `DWORD`) integer and a `xsd:string` a `STRING(n)` of `n + 1` bytes. See [Samples/cx-257846.td.jsonld](Samples/cx-257846.td.jsonld) and the Thing Model [Samples/Simple PLC.tm.jsonld](Samples/Simple%20PLC.tm.jsonld).
+
+The `base` of a Mitsubishi asset has the format `mcp://{ipAddress}:{port}`, the MC protocol (3E frame, binary) port configured in the PLC. Each form `href` of a Mitsubishi asset has the format `{device}{number}[?{byteCount}]`, for example `D100?4` (a REAL in D100/D101), `W1A0?2` (a 16-bit integer in link register W1A0) or `Y1F` (a single output bit). The device code is case-insensitive. Numbers are hexadecimal for the `X`, `Y`, `B`, `W`, `SB`, `SW`, `DX` and `DY` devices and decimal for all other devices. The supported bit devices are `X Y M L F V B SM SB S DX DY TS TC SS SC CS CC`, and the supported word devices are `D W R ZR SD SW TN SN CN Z`. If the byte count is omitted, it defaults to 4 for `xsd:float` and `xsd:integer`, and to 2 for `xsd:boolean`. A `xsd:string` requires an explicit byte count (maximum 1920). Boolean properties on bit devices are accessed bit-wise; on word devices, any non-zero value reads as `true`. Invalid addresses are rejected when the asset is created. See [Samples/Mitsubishi_MC_PLC.td.jsonld](Samples/Mitsubishi_MC_PLC.td.jsonld).
 
 There is also a tool provided (UA-WoTGenerator) that can convert from an OPC UA nodeset file (with instance variable nodes defined in it), an AutomationML file, a Beckhoff TwinCAT module class file, a Rockwell Studio 5000 tag CSV export, an Asset Admin Shell file, or a Siemens TIA Portal project file (via TIA Openness) to a WoT Thing Model file. See [Generating WoT Thing Descriptions from PLC Engineering Tools](#generating-wot-thing-descriptions-from-plc-engineering-tools) below for details.
 
@@ -676,7 +682,7 @@ Each generated `*.td.jsonld` can then be uploaded to UA Edge Translator via the 
 2. In the Solution Explorer, expand the PLC project node.
 3. Right‑click the PLC project → **Properties** → **TMC File** (or **Build → TwinCAT Build → Build TMC File**) — the `*.tmc` is regenerated on every PLC build and lives next to the `*.tsproj` or under `<project>\_Boot\TwinCAT RT (x64)\Plc\`.
 4. Copy that `*.tmc` next to `UA-WoTGenerator.exe` and run the tool.
-5. The tool emits `<plcName>.tm.jsonld` with one Property per published symbol (those exposed in the ADS data area).
+5. The tool emits `<plcName>.tm.jsonld` with one Property per published symbol (those exposed in the ADS data area), with the `base` placeholders `{{localAddress}}`, `{{address}}` and `{{port}}` described in [Beckhoff ADS and Mitsubishi MC Protocol addressing](#beckhoff-ads-and-mitsubishi-mc-protocol-addressing). `REAL` symbols become `xsd:float`, `BOOL` symbols `xsd:boolean`, 16- and 32-bit integer symbols (`INT`, `UINT`, `WORD`, `DINT`, `UDINT`, `DWORD`, `OTCID`) `xsd:integer` and `STRING(n)` symbols `xsd:string`. Structures, arrays and other types are skipped with a console message, since the Beckhoff driver cannot decode them.
 
 > Only symbols that appear in a TwinCAT data area (`<DataArea>`) are exported. Variables you want to read over ADS must therefore have the `{attribute 'TcLinkTo'}` / publish flag set in TwinCAT.
 

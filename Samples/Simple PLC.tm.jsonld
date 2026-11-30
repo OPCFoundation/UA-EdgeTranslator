@@ -15,57 +15,9 @@
     "tm:ThingModel"
   ],
   "name": "{{name}}",
-  "base": "ads://{{address}}:{{port}}",
+  "base": "ads://{{localAddress}}:{{address}}:{{port}}",
   "title": "Untitled1",
   "properties": {
-    "Global_Version.stLibVersion_Tc2_Standard": {
-      "type": "number",
-      "readOnly": true,
-      "observable": true,
-      "forms": [
-        {
-          "href": "Global_Version.stLibVersion_Tc2_Standard?36",
-          "op": [
-            "readproperty",
-            "observeproperty"
-          ],
-          "type": "xsd:float",
-          "pollingTime": 1000
-        }
-      ]
-    },
-    "Global_Version.stLibVersion_Tc2_System": {
-      "type": "number",
-      "readOnly": true,
-      "observable": true,
-      "forms": [
-        {
-          "href": "Global_Version.stLibVersion_Tc2_System?36",
-          "op": [
-            "readproperty",
-            "observeproperty"
-          ],
-          "type": "xsd:float",
-          "pollingTime": 1000
-        }
-      ]
-    },
-    "Global_Version.stLibVersion_Tc3_Module": {
-      "type": "number",
-      "readOnly": true,
-      "observable": true,
-      "forms": [
-        {
-          "href": "Global_Version.stLibVersion_Tc3_Module?36",
-          "op": [
-            "readproperty",
-            "observeproperty"
-          ],
-          "type": "xsd:float",
-          "pollingTime": 1000
-        }
-      ]
-    },
     "GVL_VAR.temp": {
       "type": "number",
       "readOnly": true,
@@ -83,7 +35,7 @@
       ]
     },
     "MAIN.myCounter": {
-      "type": "number",
+      "type": "integer",
       "readOnly": true,
       "observable": true,
       "forms": [
@@ -93,45 +45,13 @@
             "readproperty",
             "observeproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
-        }
-      ]
-    },
-    "TwinCAT_SystemInfoVarList._AppInfo": {
-      "type": "number",
-      "readOnly": true,
-      "observable": true,
-      "forms": [
-        {
-          "href": "TwinCAT_SystemInfoVarList._AppInfo?256",
-          "op": [
-            "readproperty",
-            "observeproperty"
-          ],
-          "type": "xsd:float",
-          "pollingTime": 1000
-        }
-      ]
-    },
-    "TwinCAT_SystemInfoVarList._TaskInfo": {
-      "type": "number",
-      "readOnly": true,
-      "observable": true,
-      "forms": [
-        {
-          "href": "TwinCAT_SystemInfoVarList._TaskInfo?128",
-          "op": [
-            "readproperty",
-            "observeproperty"
-          ],
-          "type": "xsd:float",
+          "type": "xsd:integer",
           "pollingTime": 1000
         }
       ]
     },
     "TwinCAT_SystemInfoVarList._TaskPouOid_PlcTask": {
-      "type": "number",
+      "type": "integer",
       "readOnly": true,
       "observable": true,
       "forms": [
@@ -141,13 +61,13 @@
             "readproperty",
             "observeproperty"
           ],
-          "type": "xsd:float",
+          "type": "xsd:integer",
           "pollingTime": 1000
         }
       ]
     },
     "TwinCAT_SystemInfoVarList._TaskOid_PlcTask": {
-      "type": "number",
+      "type": "integer",
       "readOnly": true,
       "observable": true,
       "forms": [
@@ -157,26 +77,11 @@
             "readproperty",
             "observeproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
-        }
-      ]
-    },
-    "TwinCAT_SystemInfoVarList.__PlcTask": {
-      "type": "number",
-      "readOnly": true,
-      "observable": true,
-      "forms": [
-        {
-          "href": "TwinCAT_SystemInfoVarList.__PlcTask?112",
-          "op": [
-            "readproperty",
-            "observeproperty"
-          ],
-          "type": "xsd:float",
+          "type": "xsd:integer",
           "pollingTime": 1000
         }
       ]
     }
-  }
+  },
+  "actions": {}
 }

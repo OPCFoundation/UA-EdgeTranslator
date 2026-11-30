@@ -9,6 +9,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
     using System.Text;
     using System.Threading.Tasks;
     using Viscon.Communication.Ads;
+    using Viscon.Communication.Ads.Common;
 
     /*
     Authorize this Beckhoff ADS client for accessing the Beckhoff PLC by adding an AMS route.
@@ -40,10 +41,25 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
 
         public bool IsConnected { get; private set; } = false;
 
+        public BeckhoffAsset()
+        {
+        }
+
+        /// <summary>
+        /// Uses an already connected ADS client, for example one created over a custom <see cref="IAmsSocket"/>.
+        /// </summary>
+        public BeckhoffAsset(AdsClient adsClient)
+        {
+            _adsClient = adsClient ?? throw new ArgumentNullException(nameof(adsClient));
+            IsConnected = true;
+        }
+
         private void ConnectCore(string ipAddress, int port)
         {
             try
             {
+                DisconnectCore();
+
                 _endpoint = ipAddress + ":" + port.ToString();
 
                 var addresses = ipAddress.Split(':');
@@ -74,12 +90,33 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
 
         private void DisconnectCore()
         {
-            if (_adsClient != null)
+            AdsClient client = _adsClient;
+            _adsClient = null;
+            IsConnected = false;
+
+            if (client == null)
             {
-                _adsClient = null;
+                return;
             }
 
-            IsConnected = false;
+            try
+            {
+                if (client.Ams.AmsSocket.Connected)
+                {
+                    // Release the cached symbol handles (SYM_RELEASEHND) so they do not pile up in the TwinCAT runtime.
+                    using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(2));
+                    client.ReleaseActiveSymhandlesAsync(timeout.Token).GetAwaiter().GetResult();
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Logger.Warning("Releasing Beckhoff ADS symbol handles failed: " + ex.Message);
+            }
+            finally
+            {
+                client.ClearSymhandleDictionary();
+                client.Dispose();
+            }
         }
 
         public string GetRemoteEndpoint()
@@ -87,7 +124,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             return _endpoint;
         }
 
-        private object ReadCore(AssetTag tag)
+        private async Task<object> ReadCoreAsync(AssetTag tag, CancellationToken cancellationToken)
         {
             object value = null;
 
@@ -95,7 +132,11 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
 
             if (addressParts.Length == 2)
             {
-                byte[] tagBytes = Read(addressParts[0], 0, null, ushort.Parse(addressParts[1])).GetAwaiter().GetResult();
+                ushort size = ushort.Parse(addressParts[1]);
+                byte[] tagBytes = await WithSymbolHandleAsync(
+                    addressParts[0],
+                    (client, handle) => client.ReadBytesAsync(handle, size, cancellationToken),
+                    cancellationToken).ConfigureAwait(false);
 
                 if ((tagBytes != null) && (tagBytes.Length > 0))
                 {
@@ -109,7 +150,8 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                     }
                     else if (tag.Type == "Integer")
                     {
-                        value = BitConverter.ToInt32(tagBytes);
+                        // a 2-byte symbol is an INT/UINT/WORD; it is sign-extended to the Int32 of an Integer tag
+                        value = (tagBytes.Length == 2) ? BitConverter.ToInt16(tagBytes) : BitConverter.ToInt32(tagBytes);
                     }
                     else if (tag.Type == "String")
                     {
@@ -125,9 +167,14 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             return value;
         }
 
-        private void WriteCore(AssetTag tag, object value)
+        private async Task WriteCoreAsync(AssetTag tag, object value, CancellationToken cancellationToken)
         {
-            string[] addressParts = tag.Address.Split(['?', '&', '=']);
+            string symbol = tag.Address?.Split(['?', '&', '='])[0];
+            if (string.IsNullOrWhiteSpace(symbol))
+            {
+                throw new ArgumentException("Expected a Beckhoff ADS symbol name in the href, for example MAIN.someReal?4.");
+            }
+
             byte[] tagBytes = null;
 
             if (tag.Type == "Float")
@@ -140,7 +187,10 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             }
             else if (tag.Type == "Integer")
             {
-                tagBytes = BitConverter.GetBytes(int.Parse(value.ToString()));
+                // TwinCAT rejects a write whose size differs from the symbol, so a 2-byte INT gets 2 bytes
+                tagBytes = (GetByteCount(tag.Address) == 2)
+                    ? BitConverter.GetBytes(short.Parse(value.ToString()))
+                    : BitConverter.GetBytes(int.Parse(value.ToString()));
             }
             else if (tag.Type == "String")
             {
@@ -151,20 +201,58 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                 throw new ArgumentException("Type not supported by Beckhoff.");
             }
 
-            Write(addressParts[0], 0, string.Empty, tagBytes, false).GetAwaiter().GetResult();
+            await WithSymbolHandleAsync(
+                symbol,
+                async (client, handle) =>
+                {
+                    await client.WriteBytesAsync(handle, tagBytes, cancellationToken).ConfigureAwait(false);
+                    return true;
+                },
+                cancellationToken).ConfigureAwait(false);
         }
 
-        private Task<byte[]> Read(string addressWithinAsset, byte unitID, string function, ushort count)
+        /// <summary>
+        /// Runs an ADS operation against the handle of a symbol. The ADS client caches one handle per symbol,
+        /// so repeated polls reuse it; the cached handles are released on disconnect.
+        /// </summary>
+        private async Task<T> WithSymbolHandleAsync<T>(string symbol, Func<AdsClient, uint, Task<T>> operation, CancellationToken cancellationToken)
         {
-            var varHandle = _adsClient.GetSymhandleByNameAsync(addressWithinAsset).GetAwaiter().GetResult();
-            var result = _adsClient.ReadBytesAsync(varHandle, count).GetAwaiter().GetResult();
-            return Task.FromResult(result);
+            AdsClient client = _adsClient ?? throw new InvalidOperationException("Not connected to the Beckhoff PLC.");
+            uint handle = await client.GetSymhandleByNameAsync(symbol, cancellationToken).ConfigureAwait(false);
+
+            try
+            {
+                return await operation(client, handle).ConfigureAwait(false);
+            }
+            catch (AdsException ex) when (IsStaleHandle(ex.ErrorCode))
+            {
+                // TwinCAT invalidates handles when the PLC program is downloaded again, so get a fresh one and retry once.
+                try
+                {
+                    await client.ReleaseSymhandleAsync(handle, cancellationToken).ConfigureAwait(false);
+                }
+                catch (AdsException)
+                {
+                    // the handle is already gone on the PLC side
+                }
+
+                handle = await client.GetSymhandleByNameAsync(symbol, cancellationToken).ConfigureAwait(false);
+                return await operation(client, handle).ConfigureAwait(false);
+            }
         }
 
-        private Task Write(string addressWithinAsset, byte unitID, string function, byte[] values, bool singleBitOnly)
+        private static bool IsStaleHandle(AdsError error)
         {
-            _adsClient.WriteBytesAsync(uint.Parse(addressWithinAsset), values);
-            return Task.CompletedTask;
+            return error == AdsError.SymbolNotFound
+                || error == AdsError.SymbolVersionInvalid
+                || error == AdsError.SymbolNotActive;
+        }
+
+        /// <summary>The byte count after the '?' of a "symbol?bytes" href, or null when there is none.</summary>
+        private static int? GetByteCount(string address)
+        {
+            string[] addressParts = address?.Split(['?', '&', '=']);
+            return ((addressParts?.Length == 2) && int.TryParse(addressParts[1], out int count)) ? count : null;
         }
 
         private string ExecuteActionCore(MethodState method, IList<object> inputArgs, ref IList<object> outputArgs)
@@ -192,13 +280,12 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
 
         public Task<object> ReadAsync(AssetTag tag, CancellationToken cancellationToken = default)
         {
-            return Task.FromResult(ReadCore(tag));
+            return ReadCoreAsync(tag, cancellationToken);
         }
 
         public Task WriteAsync(AssetTag tag, object value, CancellationToken cancellationToken = default)
         {
-            WriteCore(tag, value);
-            return Task.CompletedTask;
+            return WriteCoreAsync(tag, value, cancellationToken);
         }
 
         public Task<AssetActionResult> ExecuteActionAsync(MethodState method, IList<object> inputArgs, CancellationToken cancellationToken = default)

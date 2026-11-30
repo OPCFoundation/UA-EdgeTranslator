@@ -1,0 +1,137 @@
+{
+  "@context": [
+    "https://www.w3.org/2022/wot/td/v1.1"
+  ],
+  "id": "urn:Mitsubishi.MELSEC-Q03UDV",
+  "securityDefinitions": {
+    "nosec_sc": {
+      "scheme": "nosec"
+    }
+  },
+  "security": [
+    "nosec_sc"
+  ],
+  "@type": [
+    "Thing"
+  ],
+  "name": "Mitsubishi.MELSEC-Q03UDV",
+  "base": "mcp://192.168.3.39:5007",
+  "title": "Mitsubishi MELSEC-Q PLC",
+  "properties": {
+    "Temperature": {
+      "type": "number",
+      "readOnly": true,
+      "observable": true,
+      "forms": [
+        {
+          "href": "D100?4",
+          "op": [
+            "readproperty",
+            "observeproperty"
+          ],
+          "type": "xsd:float",
+          "pollingTime": 1000
+        }
+      ]
+    },
+    "TemperatureSetpoint": {
+      "type": "number",
+      "readOnly": false,
+      "observable": true,
+      "forms": [
+        {
+          "href": "D102?4",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "type": "xsd:float",
+          "pollingTime": 1000
+        }
+      ]
+    },
+    "PartCount": {
+      "type": "integer",
+      "readOnly": true,
+      "observable": true,
+      "forms": [
+        {
+          "href": "D200?2",
+          "op": [
+            "readproperty",
+            "observeproperty"
+          ],
+          "type": "xsd:integer",
+          "pollingTime": 1000
+        }
+      ]
+    },
+    "TotalCount": {
+      "type": "integer",
+      "readOnly": true,
+      "observable": true,
+      "forms": [
+        {
+          "href": "W1A0?4",
+          "op": [
+            "readproperty",
+            "observeproperty"
+          ],
+          "type": "xsd:integer",
+          "pollingTime": 1000
+        }
+      ]
+    },
+    "MotorRunning": {
+      "type": "boolean",
+      "readOnly": true,
+      "observable": true,
+      "forms": [
+        {
+          "href": "X1F",
+          "op": [
+            "readproperty",
+            "observeproperty"
+          ],
+          "type": "xsd:boolean",
+          "pollingTime": 1000
+        }
+      ]
+    },
+    "StartRequest": {
+      "type": "boolean",
+      "readOnly": false,
+      "observable": true,
+      "forms": [
+        {
+          "href": "M100",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "type": "xsd:boolean",
+          "pollingTime": 1000
+        }
+      ]
+    },
+    "RecipeName": {
+      "type": "string",
+      "readOnly": false,
+      "observable": true,
+      "forms": [
+        {
+          "href": "D300?16",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "type": "xsd:string",
+          "pollingTime": 1000
+        }
+      ]
+    }
+  }
+}

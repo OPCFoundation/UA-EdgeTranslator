@@ -182,7 +182,8 @@
                 Security = new string[1] { "nosec_sc" },
                 Type = new string[1] { "tm:ThingModel" },
                 Name = "{{name}}",
-                Base = "ads://{{address}}:{{port}}",
+                // the Beckhoff driver connects from the local AMS address (localAddress.1.1) to the PLC (address.1.1)
+                Base = "ads://{{localAddress}}:{{address}}:{{port}}",
                 Title = twinCAT.Modules.Module.Name,
                 Properties = new Dictionary<string, Property>(),
                 Actions = new Dictionary<string, TDAction>()
@@ -192,17 +193,23 @@
             {
                 string propertyName = symbol.Name;
 
+                if (!TryMapTwinCATType(symbol, out TypeEnum propertyType, out TypeString formType))
+                {
+                    Console.WriteLine($"Skipping TwinCAT symbol '{symbol.Name}' of type '{symbol.BaseType?.Text}': not a scalar the Beckhoff driver can read.");
+                    continue;
+                }
+
                 GenericForm form = new GenericForm()
                 {
                     Href = propertyName + "?" + symbol.BitSize/8,
                     Op = new Op[2] { Op.Readproperty, Op.Observeproperty },
                     PollingTime = 1000,
-                    Type = TypeString.Float
+                    Type = formType
                 };
 
                 Property property = new Property()
                 {
-                    Type = TypeEnum.Number,
+                    Type = propertyType,
                     ReadOnly = true,
                     Observable = true,
                     Forms = new object[1] { form }
@@ -214,7 +221,57 @@
                 }
             }
 
-            File.WriteAllText(Path.Combine(Directory.GetCurrentDirectory(), Path.GetFileNameWithoutExtension(filename) + ".tm.jsonld"), JsonConvert.SerializeObject(td, Newtonsoft.Json.Formatting.Indented));
+            File.WriteAllText(
+                Path.Combine(Directory.GetCurrentDirectory(), Path.GetFileNameWithoutExtension(filename) + ".tm.jsonld"),
+                JsonConvert.SerializeObject(td, Newtonsoft.Json.Formatting.Indented, new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore }));
+        }
+
+        /// <summary>
+        /// Maps a TwinCAT symbol to the WoT types the Beckhoff driver decodes: REAL as a float, BOOL as a boolean,
+        /// 16- and 32-bit integers as an integer and STRING(n) as a string. Structures, arrays and 64-bit types are not mapped.
+        /// </summary>
+        private static bool TryMapTwinCATType(Symbol symbol, out TypeEnum propertyType, out TypeString formType)
+        {
+            propertyType = TypeEnum.Number;
+            formType = TypeString.Float;
+
+            string baseType = symbol.BaseType?.Text?.Trim().ToUpperInvariant();
+            if (string.IsNullOrEmpty(baseType) || (symbol.ArrayInfo != null))
+            {
+                return false;
+            }
+
+            if (baseType.StartsWith("STRING", StringComparison.Ordinal))
+            {
+                propertyType = TypeEnum.String;
+                formType = TypeString.String;
+                return true;
+            }
+
+            switch (baseType)
+            {
+                case "REAL":
+                    return symbol.BitSize == 32;
+
+                case "BOOL":
+                    propertyType = TypeEnum.Boolean;
+                    formType = TypeString.Boolean;
+                    return symbol.BitSize == 8;
+
+                case "INT":
+                case "UINT":
+                case "WORD":
+                case "DINT":
+                case "UDINT":
+                case "DWORD":
+                case "OTCID":
+                    propertyType = TypeEnum.Integer;
+                    formType = TypeString.Integer;
+                    return (symbol.BitSize == 16) || (symbol.BitSize == 32);
+
+                default:
+                    return false;
+            }
         }
 
         private static void ImportAASAID(string filename)

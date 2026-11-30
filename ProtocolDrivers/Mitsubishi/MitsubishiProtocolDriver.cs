@@ -66,15 +66,22 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         {
             GenericForm mitsubishiForm = JsonConvert.DeserializeObject<GenericForm>(form.ToString());
 
-            return new AssetTag()
+            AssetTag tag = new AssetTag()
             {
                 Name = variableId,
                 Address = mitsubishiForm.Href,
                 UnitID = unitId,
                 Type = mitsubishiForm.Type.ToString(),
+                PollingInterval = (int)mitsubishiForm.PollingTime,
                 MappedUAExpandedNodeID = mappedUAExpandedNodeId,
                 MappedUAFieldPath = mappedUAFieldPath
             };
+
+            // reject unknown devices and sizes when the TD is loaded instead of sending them to the PLC
+            McAddress address = McAddress.Parse(mitsubishiForm.Href);
+            MitsubishiAsset.GetByteCount(tag, address);
+
+            return tag;
         }
     }
 }
