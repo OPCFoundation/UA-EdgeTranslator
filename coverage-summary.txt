@@ -1,22 +1,22 @@
 Summary
-  Generated on: 12/01/2026 - 00:54:45
-  Coverage date: 12/01/2026 - 00:54:43
+  Generated on: 12/01/2026 - 01:21:02
+  Coverage date: 12/01/2026 - 01:21:00
   Parser: Cobertura
   Assemblies: 1
   Classes: 74
   Files: 64
   Line coverage: 82.8%
-  Covered lines: 6249
-  Uncovered lines: 1295
+  Covered lines: 6250
+  Uncovered lines: 1294
   Coverable lines: 7544
   Total lines: 19585
-  Branch coverage: 72.6% (3243 of 4461)
-  Covered branches: 3243
+  Branch coverage: 72.8% (3249 of 4461)
+  Covered branches: 3249
   Total branches: 4461
-  Method coverage: 93.5% (693 of 741)
-  Full method coverage: 62.7% (465 of 741)
-  Covered methods: 693
-  Fully covered methods: 465
+  Method coverage: 93.6% (694 of 741)
+  Full method coverage: 62.8% (466 of 741)
+  Covered methods: 694
+  Fully covered methods: 466
   Total methods: 741
 
 UAEdgeTranslator                                                  82.8%
@@ -57,7 +57,7 @@ UAEdgeTranslator                                                  82.8%
   Opc.Ua.Edge.Translator.ModbusValueCodec                         98.7%
   Opc.Ua.Edge.Translator.Models.AssetActionResult                  100%
   Opc.Ua.Edge.Translator.Models.AssetConnection                    100%
-  Opc.Ua.Edge.Translator.Models.AssetHistoryCapabilities             0%
+  Opc.Ua.Edge.Translator.Models.AssetHistoryCapabilities           100%
   Opc.Ua.Edge.Translator.Models.AssetHistoryReadResult<T>          100%
   Opc.Ua.Edge.Translator.Models.AssetModifiedValue                   0%
   Opc.Ua.Edge.Translator.Models.AssetValue                          75%
