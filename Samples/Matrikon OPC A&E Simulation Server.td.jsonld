@@ -1,11 +1,14 @@
 {
   "@context": [
-    "https://www.w3.org/2022/wot/td/v1.1"
+    "https://www.w3.org/2022/wot/td/v1.1",
+    {
+      "opcaev": "https://www.w3.org/2026/wot/opcae"
+    }
   ],
   "id": "urn:MatrikonAe",
   "name": "MatrikonAe",
   "title": "Matrikon A&E",
-  "base": "opc.ae://localhost/Matrikon.OPC.Simulation.1",
+  "base": "opcae://localhost/Matrikon.OPC.Simulation.1/",
   "securityDefinitions": {
     "nosec_sc": {
       "scheme": "nosec"
@@ -17,24 +20,121 @@
   "@type": [
     "Thing"
   ],
-  "properties": {},
+  "properties": {
+    "ServerStatus": {
+      "type": "object",
+      "readOnly": true,
+      "observable": false,
+      "forms": [
+        {
+          "href": "./",
+          "op": "readproperty"
+        }
+      ]
+    }
+  },
   "actions": {},
   "events": {
     "alarms": {
-      "description": "Read-only Matrikon A&E conditions",
+      "title": "Events of Matrikon.OPC.Simulation.1",
+      "description": "Simple, tracking and condition events of the Matrikon A&E simulation server; conditions are acknowledged through OPC UA.",
+      "data": {
+        "type": "object",
+        "properties": {
+          "EventId": {
+            "type": "string",
+            "contentEncoding": "base64"
+          },
+          "EventType": {
+            "type": "string"
+          },
+          "SourceName": {
+            "type": "string"
+          },
+          "Time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ReceiveTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "Message": {
+            "type": "string"
+          },
+          "Severity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "ClientUserId": {
+            "type": "string"
+          },
+          "ConditionClassName": {
+            "type": "string"
+          },
+          "ConditionName": {
+            "type": "string"
+          },
+          "Quality": {
+            "type": "integer"
+          },
+          "Retain": {
+            "type": "boolean"
+          },
+          "EnabledState": {
+            "type": "object",
+            "properties": {
+              "Id": {
+                "type": "boolean"
+              }
+            }
+          },
+          "ActiveState": {
+            "type": "object",
+            "properties": {
+              "Id": {
+                "type": "boolean"
+              },
+              "TransitionTime": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "EffectiveDisplayName": {
+                "type": "string"
+              }
+            }
+          },
+          "AckedState": {
+            "type": "object",
+            "properties": {
+              "Id": {
+                "type": "boolean"
+              }
+            }
+          },
+          "Comment": {
+            "type": "string"
+          }
+        }
+      },
       "forms": [
         {
-          "href": "opc.ae://localhost/Matrikon.OPC.Simulation.1",
-          "categories": [],
-          "areas": [],
-          "sources": [],
-          "eventTypes": 7,
-          "lowSeverity": 1,
-          "highSeverity": 1000,
-          "bufferTime": 1000,
-          "maxEvents": 1000,
-          "keepAlive": 0,
-          "refreshOnConnect": true
+          "href": "./",
+          "op": [
+            "subscribeevent",
+            "unsubscribeevent"
+          ],
+          "opcaev:eventTypes": [
+            "simple",
+            "tracking",
+            "condition"
+          ],
+          "opcaev:lowSeverity": 1,
+          "opcaev:highSeverity": 1000,
+          "opcaev:bufferTime": 1000,
+          "opcaev:maxSize": 1000,
+          "opcaev:refresh": true
         }
       ]
     }

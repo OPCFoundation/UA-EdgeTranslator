@@ -32,7 +32,7 @@ foreach ($pubxml in $profiles) {
 	$props = & dotnet msbuild @msbuildArgs -getProperty:TargetFileName -getProperty:TargetFramework -getProperty:PublishDir -getProperty:RuntimeIdentifier | ConvertFrom-Json
 	$p = $props.Properties
 	$tfm = if ($name -eq 'Matter') { 'net11.0' } else { $p.TargetFramework }
-	# Profiles that set a RuntimeIdentifier (OPCDA/OPCAE: win-x86) build into bin\Debug\<tfm>\<rid>.
+	# Profiles that set a RuntimeIdentifier (OPCDA/OPCAE/OPCHDA: win-x86) build into bin\Debug\<tfm>\<rid>.
 	$builtDir = if ($p.RuntimeIdentifier) { "bin\Debug\$tfm\$($p.RuntimeIdentifier)" } else { "bin\Debug\$tfm" }
 	$built = Join-Path $projectDir "$builtDir\$($p.TargetFileName)"
 	$publishDir = if ([System.IO.Path]::IsPathRooted($p.PublishDir)) { $p.PublishDir } else { Join-Path $projectDir $p.PublishDir }

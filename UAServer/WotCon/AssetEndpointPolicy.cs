@@ -39,7 +39,7 @@ namespace Opc.Ua.Edge.Translator.WotCon
                 AllowPrivateAddresses = true
             };
 
-            foreach (string scheme in drivers.AllDrivers.Select(driver => driver.Scheme))
+            foreach (string scheme in drivers.AllSchemes)
             {
                 policy.AllowedSchemes.Add(scheme);
             }

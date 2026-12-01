@@ -62,6 +62,7 @@ The following southbound asset interfaces (a.k.a. protocol drivers) are supporte
 1. OPC UA
 1. OPC DA (a.k.a. OPC Classic Data Access)
 1. OPC A&E (a.k.a. OPC Classic Alarms & Events)
+1. OPC HDA (a.k.a. OPC Classic Historical Data Access)
 1. HTTP
 1. Siemens S7 Comm
 1. Rockwell CIP (Ethernet/IP)
@@ -114,9 +115,11 @@ UA Edge Translator is available as a pre-built Docker container (supporting both
 
 > **Note**: Since Matter uses BluetoothLE and mDNS as the underlying network protocol for commissioning, Matter support is limited to running UA Edge Translator natively or with the --network=host argument as well as with the `-v /run/dbus:/run/dbus:ro` argument and, depending on your Linux distro, `--cap-add=NET_ADMIN`, within a Docker container! Also, if you are using the BlueZ stack on Linux, make sure that experimental features are enabled since Matter uses some Bluetooth features that are not enabled by default in this stack.
 
-> **Note**: OPC DA (OLE for Process Control Data Access) is a legacy protocol that relies on COM/DCOM and its support is limited to running UA Edge Translator natively on Windows on x86 CPUs and the OPC DA server must be located on the same machine as UA Edge Translator (i.e. no DCOM support).
+> **Note**: OPC DA (OLE for Process Control Data Access) is a legacy protocol that relies on COM/DCOM. Its support is limited to running UA Edge Translator natively on Windows on x86 CPUs, and the OPC DA server must be a local (out-of-process) COM server on the same machine as UA Edge Translator (i.e. no DCOM support). The driver implements the [W3C WoT OPC DA binding](https://w3c.github.io/wot-binding-templates/bindings/protocols/opcda/index.html) (`opcda://localhost/{ProgID}/`); `opc.da` Thing Descriptions are still accepted. See [OPC DA deployment](ProtocolDrivers/OPCDA/README.md).
 
-> **Note**: OPC Classic Alarms & Events support is read-only and follows the same native Windows x86 and local-server restrictions as OPC DA. See [OPC A&E deployment](ProtocolDrivers/OPCAE/README.md) for prerequisites and configuration.
+> **Note**: OPC Classic Alarms & Events follows the same native Windows x86 and local-server restrictions as OPC DA. The driver implements the [W3C WoT OPC A&E binding](https://w3c.github.io/wot-binding-templates/bindings/protocols/opcae/index.html) (`opcae://localhost/{ProgID}/`) and maps OPC UA Acknowledge, Enable/Disable and ConditionRefresh onto the A&E server. See [OPC A&E deployment](ProtocolDrivers/OPCAE/README.md) for prerequisites and configuration.
+
+> **Note**: OPC Classic Historical Data Access follows the same native Windows x86 and local-server restrictions as OPC DA. The driver implements the [W3C WoT OPC HDA binding](https://w3c.github.io/wot-binding-templates/bindings/protocols/opchda/index.html) (`opchda://localhost/{ProgID}/`) and exposes the historian's items as historizing OPC UA variables that support HistoryRead (raw, modified, processed and at-time) and HistoryUpdate. See [OPC HDA deployment](ProtocolDrivers/OPCHDA/README.md).
 
 > **Note**: For testing the Matter asset interface, you will also need to create a Thread network using an OpenThread Border Router (OTBR). An open-source OTBR is available [here](https://openthread.io/guides/border-router) and runs on a Raspberry Pi equipped with a Thread radio USB dongle, the setup instructions are [here](https://github.com/make2explore/Open-Thread-Border-Router-on-RaspberryPi). If you need a Matter commissioning QR-code scanner/decoder, there is an online one [here](https://zxing.org/w/decode.jspx).
 

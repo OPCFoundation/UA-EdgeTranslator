@@ -70,6 +70,13 @@ namespace Opc.Ua.Edge.Translator.WotCon
 
                 WotAssetReconnector.Reset(_asset);
 
+                // OPC DA and HDA report a quality and source timestamp with each value.
+                value = AssetValue.Unwrap(value, out uint? quality, out DateTime? sourceTimestamp);
+                if (quality is uint badQuality && StatusCode.IsBad(badQuality))
+                {
+                    return new WotReadResult(badQuality, new DataValue(Variant.Null, badQuality, sourceTimestamp ?? DateTime.UtcNow));
+                }
+
                 // A structure tag (such as a Rockwell UDT) comes back as its decoded fields.
                 // A Variant cannot hold a dictionary, so it is encoded as the structure
                 // the property is mapped to; without that the read fails silently.
@@ -83,7 +90,9 @@ namespace Opc.Ua.Edge.Translator.WotCon
                     return ReadStructure(fields);
                 }
 
-                return WithServerContext(new WotReadResult(StatusCodes.Good, new DataValue(ToVariant(value), StatusCodes.Good, DateTime.UtcNow)));
+                return WithServerContext(new WotReadResult(
+                    quality ?? StatusCodes.Good,
+                    new DataValue(ToVariant(value), quality ?? StatusCodes.Good, sourceTimestamp ?? DateTime.UtcNow)));
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

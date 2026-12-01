@@ -1,6 +1,9 @@
 {
   "@context": [
-    "https://www.w3.org/2022/wot/td/v1.1"
+    "https://www.w3.org/2022/wot/td/v1.1",
+    {
+      "opcdav": "https://www.w3.org/2026/wot/opcda"
+    }
   ],
   "id": "urn:Matrikon%20OPC%20DA%20Simulation%20Server",
   "securityDefinitions": {
@@ -15,2476 +18,2397 @@
     "Thing"
   ],
   "name": "Matrikon-OPC-DA",
-  "base": "opc.da://localhost/Matrikon.OPC.Simulation.1",
+  "base": "opcda://localhost/Matrikon.OPC.Simulation.1/",
   "title": "Matrikon OPC DA Simulation Server",
   "properties": {
-    "#MonitorACLFile": {
-      "type": "boolean",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+    "ServerStatus": {
+      "type": "object",
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "#MonitorACLFile",
+          "href": "./",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:boolean",
-          "pollingTime": 1000
+          "opcdav:updateRate": 1000
+        }
+      ]
+    },
+    "#MonitorACLFile": {
+      "type": "boolean",
+      "readOnly": true,
+      "observable": true,
+      "forms": [
+        {
+          "href": "%23MonitorACLFile",
+          "op": [
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
+          ],
+          "opcdav:type": "opcdav:VT_BOOL",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "@ClientCount": {
       "type": "integer",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "minimum": -2147483648,
+      "maximum": 2147483647,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
           "href": "@ClientCount",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_I4",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "@Clients": {
       "type": "string",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
           "href": "@Clients",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:string",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_BSTR",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Bucket Brigade.ArrayOfReal8": {
-      "type": "string",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
       "readOnly": false,
-      "observable": false,
+      "observable": true,
       "forms": [
         {
-          "href": "Bucket Brigade.ArrayOfReal8",
+          "href": "Bucket%20Brigade.ArrayOfReal8",
           "op": [
-            "readproperty"
+            "readproperty",
+            "writeproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:string",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_R8",
+          "opcdav:array": true,
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Bucket Brigade.ArrayOfString": {
-      "type": "string",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
       "readOnly": false,
-      "observable": false,
+      "observable": true,
       "forms": [
         {
-          "href": "Bucket Brigade.ArrayOfString",
+          "href": "Bucket%20Brigade.ArrayOfString",
           "op": [
-            "readproperty"
+            "readproperty",
+            "writeproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:string",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_BSTR",
+          "opcdav:array": true,
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Bucket Brigade.Boolean": {
       "type": "boolean",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
       "readOnly": false,
-      "observable": false,
+      "observable": true,
       "forms": [
         {
-          "href": "Bucket Brigade.Boolean",
+          "href": "Bucket%20Brigade.Boolean",
           "op": [
-            "readproperty"
+            "readproperty",
+            "writeproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:boolean",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_BOOL",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Bucket Brigade.Int1": {
       "type": "integer",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
+      "minimum": -128,
+      "maximum": 127,
       "readOnly": false,
-      "observable": false,
+      "observable": true,
       "forms": [
         {
-          "href": "Bucket Brigade.Int1",
+          "href": "Bucket%20Brigade.Int1",
           "op": [
-            "readproperty"
+            "readproperty",
+            "writeproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_I1",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Bucket Brigade.Int2": {
       "type": "integer",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
+      "minimum": -32768,
+      "maximum": 32767,
       "readOnly": false,
-      "observable": false,
+      "observable": true,
       "forms": [
         {
-          "href": "Bucket Brigade.Int2",
+          "href": "Bucket%20Brigade.Int2",
           "op": [
-            "readproperty"
+            "readproperty",
+            "writeproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_I2",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Bucket Brigade.Int4": {
       "type": "integer",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
+      "minimum": -2147483648,
+      "maximum": 2147483647,
       "readOnly": false,
-      "observable": false,
+      "observable": true,
       "forms": [
         {
-          "href": "Bucket Brigade.Int4",
+          "href": "Bucket%20Brigade.Int4",
           "op": [
-            "readproperty"
+            "readproperty",
+            "writeproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_I4",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Bucket Brigade.Int8": {
-      "type": "string",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
+      "type": "integer",
       "readOnly": false,
-      "observable": false,
+      "observable": true,
       "forms": [
         {
-          "href": "Bucket Brigade.Int8",
+          "href": "Bucket%20Brigade.Int8",
           "op": [
-            "readproperty"
+            "readproperty",
+            "writeproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:string",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_I8",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Bucket Brigade.Money": {
       "type": "number",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
       "readOnly": false,
-      "observable": false,
+      "observable": true,
       "forms": [
         {
-          "href": "Bucket Brigade.Money",
+          "href": "Bucket%20Brigade.Money",
           "op": [
-            "readproperty"
+            "readproperty",
+            "writeproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_CY",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Bucket Brigade.Qualities": {
-      "type": "string",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
+      "type": "integer",
       "readOnly": false,
-      "observable": false,
+      "observable": true,
       "forms": [
         {
-          "href": "Bucket Brigade.Qualities",
+          "href": "Bucket%20Brigade.Qualities",
           "op": [
-            "readproperty"
+            "readproperty",
+            "writeproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:string",
-          "pollingTime": 1000
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Bucket Brigade.Real4": {
       "type": "number",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
       "readOnly": false,
-      "observable": false,
+      "observable": true,
       "forms": [
         {
-          "href": "Bucket Brigade.Real4",
+          "href": "Bucket%20Brigade.Real4",
           "op": [
-            "readproperty"
+            "readproperty",
+            "writeproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_R4",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Bucket Brigade.Real8": {
       "type": "number",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
       "readOnly": false,
-      "observable": false,
+      "observable": true,
       "forms": [
         {
-          "href": "Bucket Brigade.Real8",
+          "href": "Bucket%20Brigade.Real8",
           "op": [
-            "readproperty"
+            "readproperty",
+            "writeproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_R8",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Bucket Brigade.String": {
       "type": "string",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
       "readOnly": false,
-      "observable": false,
+      "observable": true,
       "forms": [
         {
-          "href": "Bucket Brigade.String",
+          "href": "Bucket%20Brigade.String",
           "op": [
-            "readproperty"
+            "readproperty",
+            "writeproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:string",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_BSTR",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Bucket Brigade.Time": {
       "type": "string",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
       "readOnly": false,
-      "observable": false,
+      "observable": true,
       "forms": [
         {
-          "href": "Bucket Brigade.Time",
+          "href": "Bucket%20Brigade.Time",
           "op": [
-            "readproperty"
+            "readproperty",
+            "writeproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:string",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_DATE",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Bucket Brigade.UInt1": {
       "type": "integer",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
+      "minimum": 0,
+      "maximum": 255,
       "readOnly": false,
-      "observable": false,
+      "observable": true,
       "forms": [
         {
-          "href": "Bucket Brigade.UInt1",
+          "href": "Bucket%20Brigade.UInt1",
           "op": [
-            "readproperty"
+            "readproperty",
+            "writeproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_UI1",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Bucket Brigade.UInt2": {
       "type": "integer",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
+      "minimum": 0,
+      "maximum": 65535,
       "readOnly": false,
-      "observable": false,
+      "observable": true,
       "forms": [
         {
-          "href": "Bucket Brigade.UInt2",
+          "href": "Bucket%20Brigade.UInt2",
           "op": [
-            "readproperty"
+            "readproperty",
+            "writeproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_UI2",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Bucket Brigade.UInt4": {
       "type": "integer",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
+      "minimum": 0,
+      "maximum": 4294967295,
       "readOnly": false,
-      "observable": false,
+      "observable": true,
       "forms": [
         {
-          "href": "Bucket Brigade.UInt4",
+          "href": "Bucket%20Brigade.UInt4",
           "op": [
-            "readproperty"
+            "readproperty",
+            "writeproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_UI4",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Bucket Brigade.UInt8": {
-      "type": "string",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
+      "type": "integer",
+      "minimum": 0,
       "readOnly": false,
-      "observable": false,
+      "observable": true,
       "forms": [
         {
-          "href": "Bucket Brigade.UInt8",
+          "href": "Bucket%20Brigade.UInt8",
           "op": [
-            "readproperty"
+            "readproperty",
+            "writeproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:string",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_UI8",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Random.ArrayOfReal8": {
-      "type": "string",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
           "href": "Random.ArrayOfReal8",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:string",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_R8",
+          "opcdav:array": true,
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Random.ArrayOfString": {
-      "type": "string",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
           "href": "Random.ArrayOfString",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:string",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_BSTR",
+          "opcdav:array": true,
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Random.Boolean": {
       "type": "boolean",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
           "href": "Random.Boolean",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:boolean",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_BOOL",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Random.Int1": {
       "type": "integer",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "minimum": -128,
+      "maximum": 127,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
           "href": "Random.Int1",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_I1",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Random.Int2": {
       "type": "integer",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "minimum": -32768,
+      "maximum": 32767,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
           "href": "Random.Int2",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_I2",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Random.Int4": {
       "type": "integer",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "minimum": -2147483648,
+      "maximum": 2147483647,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
           "href": "Random.Int4",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_I4",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Random.Int8": {
       "type": "integer",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
           "href": "Random.Int8",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_I8",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Random.Money": {
       "type": "number",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
           "href": "Random.Money",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_CY",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Random.Qualities": {
       "type": "integer",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
           "href": "Random.Qualities",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Random.Real4": {
       "type": "number",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
           "href": "Random.Real4",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_R4",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Random.Real8": {
       "type": "number",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
           "href": "Random.Real8",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_R8",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Random.String": {
       "type": "string",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
           "href": "Random.String",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:string",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_BSTR",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Random.Time": {
       "type": "string",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
           "href": "Random.Time",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:string",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_DATE",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Random.UInt1": {
       "type": "integer",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "minimum": 0,
+      "maximum": 255,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
           "href": "Random.UInt1",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_UI1",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Random.UInt2": {
       "type": "integer",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "minimum": 0,
+      "maximum": 65535,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
           "href": "Random.UInt2",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_UI2",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Random.UInt4": {
       "type": "integer",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "minimum": 0,
+      "maximum": 4294967295,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
           "href": "Random.UInt4",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_UI4",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Random.UInt8": {
       "type": "integer",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "minimum": 0,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
           "href": "Random.UInt8",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_UI8",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Read Error.ArrayOfReal8": {
-      "type": "string",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Read Error.ArrayOfReal8",
+          "href": "Read%20Error.ArrayOfReal8",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:string",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_R8",
+          "opcdav:array": true,
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Read Error.ArrayOfString": {
-      "type": "string",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Read Error.ArrayOfString",
+          "href": "Read%20Error.ArrayOfString",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:string",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_BSTR",
+          "opcdav:array": true,
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Read Error.Boolean": {
-      "type": "string",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "type": "boolean",
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Read Error.Boolean",
+          "href": "Read%20Error.Boolean",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:string",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_BOOL",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Read Error.Int1": {
-      "type": "string",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "type": "integer",
+      "minimum": -128,
+      "maximum": 127,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Read Error.Int1",
+          "href": "Read%20Error.Int1",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:string",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_I1",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Read Error.Int2": {
-      "type": "string",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "type": "integer",
+      "minimum": -32768,
+      "maximum": 32767,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Read Error.Int2",
+          "href": "Read%20Error.Int2",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:string",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_I2",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Read Error.Int4": {
-      "type": "string",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "type": "integer",
+      "minimum": -2147483648,
+      "maximum": 2147483647,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Read Error.Int4",
+          "href": "Read%20Error.Int4",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:string",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_I4",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Read Error.Money": {
-      "type": "string",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "type": "number",
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Read Error.Money",
+          "href": "Read%20Error.Money",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:string",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_CY",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Read Error.Real4": {
-      "type": "string",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "type": "number",
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Read Error.Real4",
+          "href": "Read%20Error.Real4",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:string",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_R4",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Read Error.Real8": {
-      "type": "string",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "type": "number",
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Read Error.Real8",
+          "href": "Read%20Error.Real8",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:string",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_R8",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Read Error.String": {
       "type": "string",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Read Error.String",
+          "href": "Read%20Error.String",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:string",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_BSTR",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Read Error.Time": {
       "type": "string",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Read Error.Time",
+          "href": "Read%20Error.Time",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:string",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_DATE",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Read Error.UInt1": {
-      "type": "string",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 255,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Read Error.UInt1",
+          "href": "Read%20Error.UInt1",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:string",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_UI1",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Read Error.UInt2": {
-      "type": "string",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 65535,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Read Error.UInt2",
+          "href": "Read%20Error.UInt2",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:string",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_UI2",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Read Error.UInt4": {
-      "type": "string",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Read Error.UInt4",
+          "href": "Read%20Error.UInt4",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:string",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_UI4",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Saw-toothed Waves.ArrayOfReal8": {
-      "type": "number",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Saw-toothed Waves.ArrayOfReal8",
+          "href": "Saw-toothed%20Waves.ArrayOfReal8",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_R8",
+          "opcdav:array": true,
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Saw-toothed Waves.ArrayOfString": {
-      "type": "number",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Saw-toothed Waves.ArrayOfString",
+          "href": "Saw-toothed%20Waves.ArrayOfString",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_BSTR",
+          "opcdav:array": true,
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Saw-toothed Waves.Boolean": {
-      "type": "number",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "type": "boolean",
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Saw-toothed Waves.Boolean",
+          "href": "Saw-toothed%20Waves.Boolean",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_BOOL",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Saw-toothed Waves.Int1": {
       "type": "integer",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "minimum": -128,
+      "maximum": 127,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Saw-toothed Waves.Int1",
+          "href": "Saw-toothed%20Waves.Int1",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_I1",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Saw-toothed Waves.Int2": {
       "type": "integer",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "minimum": -32768,
+      "maximum": 32767,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Saw-toothed Waves.Int2",
+          "href": "Saw-toothed%20Waves.Int2",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_I2",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Saw-toothed Waves.Int4": {
       "type": "integer",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "minimum": -2147483648,
+      "maximum": 2147483647,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Saw-toothed Waves.Int4",
+          "href": "Saw-toothed%20Waves.Int4",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_I4",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Saw-toothed Waves.Int8": {
-      "type": "number",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "type": "integer",
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Saw-toothed Waves.Int8",
+          "href": "Saw-toothed%20Waves.Int8",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_I8",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Saw-toothed Waves.Money": {
       "type": "number",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Saw-toothed Waves.Money",
+          "href": "Saw-toothed%20Waves.Money",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_CY",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Saw-toothed Waves.Qualities": {
-      "type": "number",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "type": "integer",
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Saw-toothed Waves.Qualities",
+          "href": "Saw-toothed%20Waves.Qualities",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Saw-toothed Waves.Real4": {
       "type": "number",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Saw-toothed Waves.Real4",
+          "href": "Saw-toothed%20Waves.Real4",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_R4",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Saw-toothed Waves.Real8": {
       "type": "number",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Saw-toothed Waves.Real8",
+          "href": "Saw-toothed%20Waves.Real8",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_R8",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Saw-toothed Waves.String": {
-      "type": "number",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "type": "string",
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Saw-toothed Waves.String",
+          "href": "Saw-toothed%20Waves.String",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_BSTR",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Saw-toothed Waves.Time": {
-      "type": "number",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "type": "string",
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Saw-toothed Waves.Time",
+          "href": "Saw-toothed%20Waves.Time",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_DATE",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Saw-toothed Waves.UInt1": {
       "type": "integer",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "minimum": 0,
+      "maximum": 255,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Saw-toothed Waves.UInt1",
+          "href": "Saw-toothed%20Waves.UInt1",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_UI1",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Saw-toothed Waves.UInt2": {
       "type": "integer",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "minimum": 0,
+      "maximum": 65535,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Saw-toothed Waves.UInt2",
+          "href": "Saw-toothed%20Waves.UInt2",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_UI2",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Saw-toothed Waves.UInt4": {
       "type": "integer",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "minimum": 0,
+      "maximum": 4294967295,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Saw-toothed Waves.UInt4",
+          "href": "Saw-toothed%20Waves.UInt4",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_UI4",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Saw-toothed Waves.UInt8": {
-      "type": "number",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "type": "integer",
+      "minimum": 0,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Saw-toothed Waves.UInt8",
+          "href": "Saw-toothed%20Waves.UInt8",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_UI8",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Square Waves.ArrayOfReal8": {
-      "type": "number",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Square Waves.ArrayOfReal8",
+          "href": "Square%20Waves.ArrayOfReal8",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_R8",
+          "opcdav:array": true,
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Square Waves.ArrayOfString": {
-      "type": "number",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Square Waves.ArrayOfString",
+          "href": "Square%20Waves.ArrayOfString",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_BSTR",
+          "opcdav:array": true,
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Square Waves.Boolean": {
       "type": "boolean",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Square Waves.Boolean",
+          "href": "Square%20Waves.Boolean",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:boolean",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_BOOL",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Square Waves.Int1": {
       "type": "integer",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "minimum": -128,
+      "maximum": 127,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Square Waves.Int1",
+          "href": "Square%20Waves.Int1",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_I1",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Square Waves.Int2": {
       "type": "integer",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "minimum": -32768,
+      "maximum": 32767,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Square Waves.Int2",
+          "href": "Square%20Waves.Int2",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_I2",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Square Waves.Int4": {
       "type": "integer",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "minimum": -2147483648,
+      "maximum": 2147483647,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Square Waves.Int4",
+          "href": "Square%20Waves.Int4",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_I4",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Square Waves.Int8": {
-      "type": "number",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "type": "integer",
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Square Waves.Int8",
+          "href": "Square%20Waves.Int8",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_I8",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Square Waves.Money": {
       "type": "number",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Square Waves.Money",
+          "href": "Square%20Waves.Money",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_CY",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Square Waves.Qualities": {
-      "type": "number",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "type": "integer",
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Square Waves.Qualities",
+          "href": "Square%20Waves.Qualities",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Square Waves.Real4": {
       "type": "number",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Square Waves.Real4",
+          "href": "Square%20Waves.Real4",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_R4",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Square Waves.Real8": {
       "type": "number",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Square Waves.Real8",
+          "href": "Square%20Waves.Real8",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_R8",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Square Waves.String": {
-      "type": "number",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "type": "string",
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Square Waves.String",
+          "href": "Square%20Waves.String",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_BSTR",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Square Waves.Time": {
-      "type": "number",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "type": "string",
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Square Waves.Time",
+          "href": "Square%20Waves.Time",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_DATE",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Square Waves.UInt1": {
       "type": "integer",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "minimum": 0,
+      "maximum": 255,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Square Waves.UInt1",
+          "href": "Square%20Waves.UInt1",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_UI1",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Square Waves.UInt2": {
       "type": "integer",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "minimum": 0,
+      "maximum": 65535,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Square Waves.UInt2",
+          "href": "Square%20Waves.UInt2",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_UI2",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Square Waves.UInt4": {
       "type": "integer",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "minimum": 0,
+      "maximum": 4294967295,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Square Waves.UInt4",
+          "href": "Square%20Waves.UInt4",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_UI4",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Square Waves.UInt8": {
-      "type": "number",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "type": "integer",
+      "minimum": 0,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Square Waves.UInt8",
+          "href": "Square%20Waves.UInt8",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_UI8",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Triangle Waves.ArrayOfReal8": {
-      "type": "number",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Triangle Waves.ArrayOfReal8",
+          "href": "Triangle%20Waves.ArrayOfReal8",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_R8",
+          "opcdav:array": true,
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Triangle Waves.ArrayOfString": {
-      "type": "number",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Triangle Waves.ArrayOfString",
+          "href": "Triangle%20Waves.ArrayOfString",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_BSTR",
+          "opcdav:array": true,
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Triangle Waves.Boolean": {
-      "type": "number",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "type": "boolean",
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Triangle Waves.Boolean",
+          "href": "Triangle%20Waves.Boolean",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_BOOL",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Triangle Waves.Int1": {
       "type": "integer",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "minimum": -128,
+      "maximum": 127,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Triangle Waves.Int1",
+          "href": "Triangle%20Waves.Int1",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_I1",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Triangle Waves.Int2": {
       "type": "integer",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "minimum": -32768,
+      "maximum": 32767,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Triangle Waves.Int2",
+          "href": "Triangle%20Waves.Int2",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_I2",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Triangle Waves.Int4": {
       "type": "integer",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "minimum": -2147483648,
+      "maximum": 2147483647,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Triangle Waves.Int4",
+          "href": "Triangle%20Waves.Int4",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_I4",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Triangle Waves.Int8": {
-      "type": "number",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "type": "integer",
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Triangle Waves.Int8",
+          "href": "Triangle%20Waves.Int8",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_I8",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Triangle Waves.Money": {
       "type": "number",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Triangle Waves.Money",
+          "href": "Triangle%20Waves.Money",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_CY",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Triangle Waves.Qualities": {
-      "type": "number",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "type": "integer",
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Triangle Waves.Qualities",
+          "href": "Triangle%20Waves.Qualities",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Triangle Waves.Real4": {
       "type": "number",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Triangle Waves.Real4",
+          "href": "Triangle%20Waves.Real4",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_R4",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Triangle Waves.Real8": {
       "type": "number",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Triangle Waves.Real8",
+          "href": "Triangle%20Waves.Real8",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_R8",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Triangle Waves.String": {
-      "type": "number",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "type": "string",
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Triangle Waves.String",
+          "href": "Triangle%20Waves.String",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_BSTR",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Triangle Waves.Time": {
-      "type": "number",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "type": "string",
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Triangle Waves.Time",
+          "href": "Triangle%20Waves.Time",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_DATE",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Triangle Waves.UInt1": {
       "type": "integer",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "minimum": 0,
+      "maximum": 255,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Triangle Waves.UInt1",
+          "href": "Triangle%20Waves.UInt1",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_UI1",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Triangle Waves.UInt2": {
       "type": "integer",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "minimum": 0,
+      "maximum": 65535,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Triangle Waves.UInt2",
+          "href": "Triangle%20Waves.UInt2",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_UI2",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Triangle Waves.UInt4": {
       "type": "integer",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "minimum": 0,
+      "maximum": 4294967295,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Triangle Waves.UInt4",
+          "href": "Triangle%20Waves.UInt4",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_UI4",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Triangle Waves.UInt8": {
-      "type": "number",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
-      "readOnly": false,
-      "observable": false,
+      "type": "integer",
+      "minimum": 0,
+      "readOnly": true,
+      "observable": true,
       "forms": [
         {
-          "href": "Triangle Waves.UInt8",
+          "href": "Triangle%20Waves.UInt8",
           "op": [
-            "readproperty"
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_UI8",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Write Error.ArrayOfReal8": {
-      "type": "string",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
       "readOnly": false,
-      "observable": false,
+      "observable": true,
       "forms": [
         {
-          "href": "Write Error.ArrayOfReal8",
+          "href": "Write%20Error.ArrayOfReal8",
           "op": [
-            "readproperty"
+            "readproperty",
+            "writeproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:string",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_R8",
+          "opcdav:array": true,
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Write Error.ArrayOfString": {
-      "type": "string",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
       "readOnly": false,
-      "observable": false,
+      "observable": true,
       "forms": [
         {
-          "href": "Write Error.ArrayOfString",
+          "href": "Write%20Error.ArrayOfString",
           "op": [
-            "readproperty"
+            "readproperty",
+            "writeproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:string",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_BSTR",
+          "opcdav:array": true,
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Write Error.Boolean": {
       "type": "boolean",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
       "readOnly": false,
-      "observable": false,
+      "observable": true,
       "forms": [
         {
-          "href": "Write Error.Boolean",
+          "href": "Write%20Error.Boolean",
           "op": [
-            "readproperty"
+            "readproperty",
+            "writeproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:boolean",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_BOOL",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Write Error.Int1": {
       "type": "integer",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
+      "minimum": -128,
+      "maximum": 127,
       "readOnly": false,
-      "observable": false,
+      "observable": true,
       "forms": [
         {
-          "href": "Write Error.Int1",
+          "href": "Write%20Error.Int1",
           "op": [
-            "readproperty"
+            "readproperty",
+            "writeproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_I1",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Write Error.Int2": {
       "type": "integer",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
+      "minimum": -32768,
+      "maximum": 32767,
       "readOnly": false,
-      "observable": false,
+      "observable": true,
       "forms": [
         {
-          "href": "Write Error.Int2",
+          "href": "Write%20Error.Int2",
           "op": [
-            "readproperty"
+            "readproperty",
+            "writeproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_I2",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Write Error.Int4": {
       "type": "integer",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
+      "minimum": -2147483648,
+      "maximum": 2147483647,
       "readOnly": false,
-      "observable": false,
+      "observable": true,
       "forms": [
         {
-          "href": "Write Error.Int4",
+          "href": "Write%20Error.Int4",
           "op": [
-            "readproperty"
+            "readproperty",
+            "writeproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_I4",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Write Error.Money": {
       "type": "number",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
       "readOnly": false,
-      "observable": false,
+      "observable": true,
       "forms": [
         {
-          "href": "Write Error.Money",
+          "href": "Write%20Error.Money",
           "op": [
-            "readproperty"
+            "readproperty",
+            "writeproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_CY",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Write Error.Real4": {
       "type": "number",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
       "readOnly": false,
-      "observable": false,
+      "observable": true,
       "forms": [
         {
-          "href": "Write Error.Real4",
+          "href": "Write%20Error.Real4",
           "op": [
-            "readproperty"
+            "readproperty",
+            "writeproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_R4",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Write Error.Real8": {
       "type": "number",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
       "readOnly": false,
-      "observable": false,
+      "observable": true,
       "forms": [
         {
-          "href": "Write Error.Real8",
+          "href": "Write%20Error.Real8",
           "op": [
-            "readproperty"
+            "readproperty",
+            "writeproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_R8",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Write Error.String": {
       "type": "string",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
       "readOnly": false,
-      "observable": false,
+      "observable": true,
       "forms": [
         {
-          "href": "Write Error.String",
+          "href": "Write%20Error.String",
           "op": [
-            "readproperty"
+            "readproperty",
+            "writeproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:string",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_BSTR",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Write Error.Time": {
       "type": "string",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
       "readOnly": false,
-      "observable": false,
+      "observable": true,
       "forms": [
         {
-          "href": "Write Error.Time",
+          "href": "Write%20Error.Time",
           "op": [
-            "readproperty"
+            "readproperty",
+            "writeproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:string",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_DATE",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Write Error.UInt1": {
       "type": "integer",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
+      "minimum": 0,
+      "maximum": 255,
       "readOnly": false,
-      "observable": false,
+      "observable": true,
       "forms": [
         {
-          "href": "Write Error.UInt1",
+          "href": "Write%20Error.UInt1",
           "op": [
-            "readproperty"
+            "readproperty",
+            "writeproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_UI1",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Write Error.UInt2": {
       "type": "integer",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
+      "minimum": 0,
+      "maximum": 65535,
       "readOnly": false,
-      "observable": false,
+      "observable": true,
       "forms": [
         {
-          "href": "Write Error.UInt2",
+          "href": "Write%20Error.UInt2",
           "op": [
-            "readproperty"
+            "readproperty",
+            "writeproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_UI2",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Write Error.UInt4": {
       "type": "integer",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
+      "minimum": 0,
+      "maximum": 4294967295,
       "readOnly": false,
-      "observable": false,
+      "observable": true,
       "forms": [
         {
-          "href": "Write Error.UInt4",
+          "href": "Write%20Error.UInt4",
           "op": [
-            "readproperty"
+            "readproperty",
+            "writeproperty",
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_UI4",
+          "opcdav:updateRate": 1000
         }
       ]
     },
     "Write Only.ArrayOfReal8": {
-      "type": "string",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
       "readOnly": false,
       "observable": false,
+      "writeOnly": true,
       "forms": [
         {
-          "href": "Write Only.ArrayOfReal8",
+          "href": "Write%20Only.ArrayOfReal8",
           "op": [
-            "readproperty"
+            "writeproperty"
           ],
-          "type": "xsd:string",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_R8",
+          "opcdav:array": true
         }
       ]
     },
     "Write Only.ArrayOfString": {
-      "type": "string",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
       "readOnly": false,
       "observable": false,
+      "writeOnly": true,
       "forms": [
         {
-          "href": "Write Only.ArrayOfString",
+          "href": "Write%20Only.ArrayOfString",
           "op": [
-            "readproperty"
+            "writeproperty"
           ],
-          "type": "xsd:string",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_BSTR",
+          "opcdav:array": true
         }
       ]
     },
     "Write Only.Boolean": {
       "type": "boolean",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
       "readOnly": false,
       "observable": false,
+      "writeOnly": true,
       "forms": [
         {
-          "href": "Write Only.Boolean",
+          "href": "Write%20Only.Boolean",
           "op": [
-            "readproperty"
+            "writeproperty"
           ],
-          "type": "xsd:boolean",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_BOOL"
         }
       ]
     },
     "Write Only.Int1": {
       "type": "integer",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
+      "minimum": -128,
+      "maximum": 127,
       "readOnly": false,
       "observable": false,
+      "writeOnly": true,
       "forms": [
         {
-          "href": "Write Only.Int1",
+          "href": "Write%20Only.Int1",
           "op": [
-            "readproperty"
+            "writeproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_I1"
         }
       ]
     },
     "Write Only.Int2": {
       "type": "integer",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
+      "minimum": -32768,
+      "maximum": 32767,
       "readOnly": false,
       "observable": false,
+      "writeOnly": true,
       "forms": [
         {
-          "href": "Write Only.Int2",
+          "href": "Write%20Only.Int2",
           "op": [
-            "readproperty"
+            "writeproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_I2"
         }
       ]
     },
     "Write Only.Int4": {
       "type": "integer",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
+      "minimum": -2147483648,
+      "maximum": 2147483647,
       "readOnly": false,
       "observable": false,
+      "writeOnly": true,
       "forms": [
         {
-          "href": "Write Only.Int4",
+          "href": "Write%20Only.Int4",
           "op": [
-            "readproperty"
+            "writeproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_I4"
         }
       ]
     },
     "Write Only.Money": {
       "type": "number",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
       "readOnly": false,
       "observable": false,
+      "writeOnly": true,
       "forms": [
         {
-          "href": "Write Only.Money",
+          "href": "Write%20Only.Money",
           "op": [
-            "readproperty"
+            "writeproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_CY"
         }
       ]
     },
     "Write Only.Real4": {
       "type": "number",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
       "readOnly": false,
       "observable": false,
+      "writeOnly": true,
       "forms": [
         {
-          "href": "Write Only.Real4",
+          "href": "Write%20Only.Real4",
           "op": [
-            "readproperty"
+            "writeproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_R4"
         }
       ]
     },
     "Write Only.Real8": {
       "type": "number",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
       "readOnly": false,
       "observable": false,
+      "writeOnly": true,
       "forms": [
         {
-          "href": "Write Only.Real8",
+          "href": "Write%20Only.Real8",
           "op": [
-            "readproperty"
+            "writeproperty"
           ],
-          "type": "xsd:float",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_R8"
         }
       ]
     },
     "Write Only.String": {
       "type": "string",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
       "readOnly": false,
       "observable": false,
+      "writeOnly": true,
       "forms": [
         {
-          "href": "Write Only.String",
+          "href": "Write%20Only.String",
           "op": [
-            "readproperty"
+            "writeproperty"
           ],
-          "type": "xsd:string",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_BSTR"
         }
       ]
     },
     "Write Only.Time": {
       "type": "string",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
       "readOnly": false,
       "observable": false,
+      "writeOnly": true,
       "forms": [
         {
-          "href": "Write Only.Time",
+          "href": "Write%20Only.Time",
           "op": [
-            "readproperty"
+            "writeproperty"
           ],
-          "type": "xsd:string",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_DATE"
         }
       ]
     },
     "Write Only.UInt1": {
       "type": "integer",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
+      "minimum": 0,
+      "maximum": 255,
       "readOnly": false,
       "observable": false,
+      "writeOnly": true,
       "forms": [
         {
-          "href": "Write Only.UInt1",
+          "href": "Write%20Only.UInt1",
           "op": [
-            "readproperty"
+            "writeproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_UI1"
         }
       ]
     },
     "Write Only.UInt2": {
       "type": "integer",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
+      "minimum": 0,
+      "maximum": 65535,
       "readOnly": false,
       "observable": false,
+      "writeOnly": true,
       "forms": [
         {
-          "href": "Write Only.UInt2",
+          "href": "Write%20Only.UInt2",
           "op": [
-            "readproperty"
+            "writeproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_UI2"
         }
       ]
     },
     "Write Only.UInt4": {
       "type": "integer",
-      "const": null,
-      "uav:mapToNodeId": null,
-      "uav:mapToType": null,
-      "uav:mapByFieldPath": null,
+      "minimum": 0,
+      "maximum": 4294967295,
       "readOnly": false,
       "observable": false,
+      "writeOnly": true,
       "forms": [
         {
-          "href": "Write Only.UInt4",
+          "href": "Write%20Only.UInt4",
           "op": [
-            "readproperty"
+            "writeproperty"
           ],
-          "type": "xsd:integer",
-          "pollingTime": 1000
+          "opcdav:type": "opcdav:VT_UI4"
         }
       ]
     }

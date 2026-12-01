@@ -91,6 +91,8 @@ jobs:
             csproj: ProtocolDrivers/OPCDA/OPCDA.csproj
           - name: opcae
             csproj: ProtocolDrivers/OPCAE/OPCAE.csproj
+          - name: opchda
+            csproj: ProtocolDrivers/OPCHDA/OPCHDA.csproj
 
     steps:
       - name: Checkout

@@ -1,0 +1,88 @@
+{
+  "@context": [
+    "https://www.w3.org/2022/wot/td/v1.1",
+    {
+      "opchdav": "https://www.w3.org/2026/wot/opchda"
+    }
+  ],
+  "id": "urn:example:opchda:plant1",
+  "name": "Plant1-Historian",
+  "title": "Plant 1 Historian",
+  "base": "opchda://localhost/Vendor.OPCHDAServer.1/",
+  "securityDefinitions": {
+    "nosec_sc": {
+      "scheme": "nosec"
+    }
+  },
+  "security": [
+    "nosec_sc"
+  ],
+  "@type": [
+    "Thing"
+  ],
+  "properties": {
+    "ServerStatus": {
+      "title": "Historian status",
+      "type": "object",
+      "readOnly": true,
+      "observable": false,
+      "forms": [
+        {
+          "href": "./",
+          "op": "readproperty"
+        }
+      ]
+    },
+    "FlowRate": {
+      "title": "Flow rate",
+      "description": "Flow rate of unit 3",
+      "type": "number",
+      "unit": "m3/h",
+      "readOnly": true,
+      "observable": true,
+      "forms": [
+        {
+          "href": "Plant1.Unit3.FlowRate",
+          "op": [
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
+          ],
+          "opchdav:updateInterval": 10000
+        }
+      ]
+    },
+    "Temperature": {
+      "title": "Reactor temperature",
+      "type": "number",
+      "unit": "Cel",
+      "readOnly": true,
+      "observable": true,
+      "forms": [
+        {
+          "href": "Plant1.Unit3.Reactor%2FTemperature",
+          "op": [
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
+          ],
+          "opchdav:updateInterval": 5000
+        }
+      ]
+    },
+    "BatchId": {
+      "title": "Current batch",
+      "type": "string",
+      "readOnly": true,
+      "observable": false,
+      "forms": [
+        {
+          "href": "Plant1.Unit3.BatchId",
+          "op": "readproperty",
+          "opchdav:timeout": 5000
+        }
+      ]
+    }
+  },
+  "actions": {}
+}

@@ -25,7 +25,7 @@ namespace Opc.Ua.Edge.Translator
     // which runs the MethodState.OnCallMethod2Async handlers. CustomNodeManager2
     // already provides CallAsync but does not declare the interface, so without
     // it the server falls back to the synchronous Call path, which ignores them.
-    public class UANodeManager : CustomNodeManager2, ICallAsyncNodeManager, IWriteAsyncNodeManager
+    public partial class UANodeManager : CustomNodeManager2, ICallAsyncNodeManager, IWriteAsyncNodeManager
     {
         private uint _lastUsedId = 0;
 
@@ -1141,10 +1141,7 @@ namespace Opc.Ua.Edge.Translator
 
                 _reconnectStates.TryRemove(assetName, out _);
                 _eventSources.TryRemove(assetName, out _);
-                foreach (var entry in _alarmConditions.Where(e => e.Key.StartsWith(assetName + ":", StringComparison.Ordinal)).ToArray())
-                {
-                    _alarmConditions.TryRemove(entry.Key, out _);
-                }
+                RemoveAlarmConditions(assetName);
 
                 // Drop NodeId -> tag entries for this asset from the reverse index.
                 foreach (var entry in _tagIndex.Where(e => e.Value.AssetId == assetName).ToArray())
@@ -2357,14 +2354,17 @@ namespace Opc.Ua.Edge.Translator
             }
 
             NodeId mappedNodeId;
+            BaseVariableState mappedVariable;
             if (_uaVariables.TryGetValue(variableId, out BaseDataVariableState mappedVar))
             {
-                mappedNodeId = mappedVar.NodeId;
+                mappedVariable = mappedVar;
             }
             else
             {
-                mappedNodeId = _uaProperties[variableId].NodeId;
+                mappedVariable = _uaProperties[variableId];
             }
+
+            mappedNodeId = mappedVariable.NodeId;
 
             string mappedExpandedNodeId = NodeId.ToExpandedNodeId(mappedNodeId, Server.NamespaceUris).ToString();
 
@@ -2374,6 +2374,8 @@ namespace Opc.Ua.Edge.Translator
             // Maintain the NodeId -> (asset, tag) reverse index so OnReadValue /
             // OnWriteValue can resolve tags in O(1).
             _tagIndex[mappedNodeId] = (assetId, tag);
+
+            ApplyHistoryAccess(assetId, tag, mappedVariable);
         }
 
         private async Task<byte> AssetConnectionTestAsync(ThingDescription td, CancellationToken cancellationToken = default)
@@ -2459,7 +2461,7 @@ namespace Opc.Ua.Edge.Translator
                     {
                         try
                         {
-                            ReportReadOnlyAlarm(assetId, alarm);
+                            ReportAlarm(assetId, alarm);
                         }
                         catch (Exception ex)
                         {
@@ -2504,46 +2506,6 @@ namespace Opc.Ua.Edge.Translator
             finally
             {
                 queue.Cancellation.Dispose();
-            }
-        }
-
-        private void ReportReadOnlyAlarm(string assetId, AlarmEvent alarm)
-        {
-            if (!_eventSources.TryGetValue(assetId, out BaseObjectState source))
-            {
-                return;
-            }
-
-            lock (Lock)
-            {
-                string conditionKey = string.IsNullOrWhiteSpace(alarm.ConditionKey)
-                    ? assetId + ":" + alarm.Source + ":" + alarm.ConditionName
-                    : assetId + ":" + alarm.ConditionKey;
-
-                AlarmConditionState condition = _alarmConditions.GetOrAdd(conditionKey, _ =>
-                {
-                    var created = new AlarmConditionState(source);
-                    created.Initialize(SystemContext, null, EventSeverity.Medium, new Ua.LocalizedText("Alarm condition"));
-                    return created;
-                });
-
-                condition.SetChildValue(SystemContext, BrowseNames.SourceNode, source.NodeId, false);
-                condition.SetChildValue(SystemContext, BrowseNames.SourceName, alarm.Source ?? assetId, false);
-                condition.SetChildValue(SystemContext, BrowseNames.ConditionName, alarm.ConditionName ?? alarm.Source ?? assetId, false);
-                condition.SetChildValue(SystemContext, BrowseNames.Severity, (ushort)Math.Clamp(alarm.Severity, 0, ushort.MaxValue), false);
-                condition.SetChildValue(SystemContext, BrowseNames.Message, new Ua.LocalizedText(alarm.Message ?? string.Empty), false);
-                condition.SetChildValue(SystemContext, BrowseNames.Time, (DateTimeUtc)(alarm.Time == default ? DateTime.UtcNow : alarm.Time), false);
-                condition.SetChildValue(SystemContext, BrowseNames.ReceiveTime, (DateTimeUtc)DateTime.UtcNow, false);
-                condition.SetChildValue(SystemContext, BrowseNames.Retain, alarm.Active || !alarm.Acknowledged, false);
-                condition.SetChildValue(SystemContext, BrowseNames.EnabledState, new Ua.LocalizedText(alarm.Enabled ? "Enabled" : "Disabled"), false);
-                condition.SetChildValue(SystemContext, BrowseNames.ActiveState, new Ua.LocalizedText(alarm.Active ? "Active" : "Inactive"), false);
-                condition.SetChildValue(SystemContext, BrowseNames.AckedState, new Ua.LocalizedText(alarm.Acknowledged ? "Acknowledged" : "Unacknowledged"), false);
-
-                condition.EnabledState?.SetChildValue(SystemContext, BrowseNames.Id, alarm.Enabled, false);
-                condition.ActiveState?.SetChildValue(SystemContext, BrowseNames.Id, alarm.Active, false);
-                condition.AckedState?.SetChildValue(SystemContext, BrowseNames.Id, alarm.Acknowledged, false);
-
-                Server.ReportEvent(condition);
             }
         }
 
@@ -2664,14 +2626,18 @@ namespace Opc.Ua.Edge.Translator
 
                     try
                     {
+                        uint cachedStatus = 0;
                         if (_uaVariables.TryGetValue(tag.Name, out BaseDataVariableState cached))
                         {
                             value = cached.Value;
                             timestamp = cached.Timestamp;
+                            cachedStatus = cached.StatusCode.Code;
                         }
 
+                        // A connected asset reports the quality of its last value (OPC DA and
+                        // HDA report one); BadDataUnavailable only marks a lost connection.
                         statusCode = (_assets.TryGetValue(assetId, out IAsset asset) && asset.IsConnected)
-                            ? StatusCodes.Good
+                            ? (cachedStatus == StatusCodes.BadDataUnavailable ? StatusCodes.Good : cachedStatus)
                             : StatusCodes.BadDataUnavailable;
 
                         return ServiceResult.Good;
@@ -3095,6 +3061,16 @@ namespace Opc.Ua.Edge.Translator
                 return;
             }
 
+            value = AssetValue.Unwrap(value, out uint? quality, out DateTime? sourceTimestamp);
+            if (connected && quality is uint badQuality && StatusCode.IsBad(badQuality))
+            {
+                // A bad value carries no usable data: keep the last value, report the quality.
+                variable.StatusCode = badQuality;
+                variable.Timestamp = sourceTimestamp ?? DateTime.UtcNow;
+                variable.ClearChangeMasks(SystemContext, true);
+                return;
+            }
+
             // check for complex type
             if (IsStructureArray(value))
             {
@@ -3268,8 +3244,8 @@ namespace Opc.Ua.Edge.Translator
 #pragma warning restore CS0618
             }
 
-            variable.StatusCode = connected ? StatusCodes.Good : StatusCodes.BadDataUnavailable;
-            variable.Timestamp = DateTime.UtcNow;
+            variable.StatusCode = connected ? (quality ?? StatusCodes.Good) : StatusCodes.BadDataUnavailable;
+            variable.Timestamp = sourceTimestamp ?? DateTime.UtcNow;
             variable.ClearChangeMasks(SystemContext, true);
         }
 
@@ -3280,12 +3256,21 @@ namespace Opc.Ua.Edge.Translator
                 return;
             }
 
+            value = AssetValue.Unwrap(value, out uint? quality, out DateTime? sourceTimestamp);
+            if (connected && quality is uint badQuality && StatusCode.IsBad(badQuality))
+            {
+                property.StatusCode = badQuality;
+                property.Timestamp = sourceTimestamp ?? DateTime.UtcNow;
+                property.ClearChangeMasks(SystemContext, true);
+                return;
+            }
+
             // Runtime-typed southbound value: see the note in NodeFactory.CreateVariable.
 #pragma warning disable CS0618 // Type or member is obsolete
             property.Value = new Variant(value, TypeInfo.Construct(value));
 #pragma warning restore CS0618
-            property.StatusCode = connected ? StatusCodes.Good : StatusCodes.BadDataUnavailable;
-            property.Timestamp = DateTime.UtcNow;
+            property.StatusCode = connected ? (quality ?? StatusCodes.Good) : StatusCodes.BadDataUnavailable;
+            property.Timestamp = sourceTimestamp ?? DateTime.UtcNow;
             property.ClearChangeMasks(SystemContext, true);
         }
 

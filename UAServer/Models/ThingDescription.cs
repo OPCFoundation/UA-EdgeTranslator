@@ -74,6 +74,13 @@ namespace Opc.Ua.Edge.Translator.Models
         [JsonProperty("uav:mapByFieldPath")]
         public string OpcUaFieldPath { get; set; }
 
+        [JsonProperty("description", NullValueHandling = NullValueHandling.Ignore)]
+        public string Description { get; set; }
+
+        /// <summary>The unit of the value, for example <c>m3/h</c>.</summary>
+        [JsonProperty("unit", NullValueHandling = NullValueHandling.Ignore)]
+        public string Unit { get; set; }
+
         [JsonProperty("readOnly")]
         public bool ReadOnly { get; set; }
 

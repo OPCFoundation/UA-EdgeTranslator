@@ -10,7 +10,7 @@
 	builds; drivers then fail with CS0117/CS1061 on recently added members, or worse, compile
 	against an outdated API. Setting SetTargetFramework skips that negotiation entirely.
 
-	References that already set SetTargetFramework (e.g. OPCDA/OPCAE) are left untouched.
+	References that already set SetTargetFramework (e.g. OPCDA/OPCAE/OPCHDA) are left untouched.
 	-->
 	<ItemGroup Condition="'$(TargetFramework)' != ''">
 		<ProjectReference Update="@(ProjectReference)">

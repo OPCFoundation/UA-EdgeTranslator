@@ -64,7 +64,7 @@ namespace Opc.Ua.Edge.Translator.WotCon
         public override WotBindingCapability Capability => s_capability;
 
         protected override IReadOnlyCollection<string> Schemes =>
-            _drivers.AllDrivers.Select(driver => driver.Scheme).ToArray();
+            _drivers.AllSchemes.ToArray();
 
         public override WotBindingMatch Match(WotAffordanceForm form, WotBindingSelectionContext context)
         {
@@ -95,7 +95,7 @@ namespace Opc.Ua.Edge.Translator.WotCon
         private bool IsRelative(string href)
         {
             string scheme = SchemeOf(href);
-            return scheme is null || !_drivers.AllDrivers.Any(driver => string.Equals(driver.Scheme, scheme, StringComparison.OrdinalIgnoreCase));
+            return scheme is null || !_drivers.AllSchemes.Any(known => string.Equals(known, scheme, StringComparison.OrdinalIgnoreCase));
         }
 
         /// <summary>

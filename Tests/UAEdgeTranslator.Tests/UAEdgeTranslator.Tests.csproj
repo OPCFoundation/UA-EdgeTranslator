@@ -44,15 +44,18 @@
   </ItemGroup>
 
   <!--
-    NOT referenced: OPCDA and OPCAE. Both target net11.0-windows (they wrap
-    OPC Classic COM interop), and a net11.0 project cannot reference a
+    NOT referenced: OPCDA, OPCAE and OPCHDA. They target net11.0-windows (they
+    wrap OPC Classic COM interop), and a net11.0 project cannot reference a
     net11.0-windows one regardless of the host OS (NU1201) — an OS condition
     is not sufficient. Covering them would require multi-targeting this
     project to net11.0;net11.0-windows, which doubles the runtime of the
-    entire suite for two drivers. They are therefore deliberately excluded
-    from code coverage; see ProtocolDriverContractTests for the full list of
-    drivers under contract test.
+    entire suite for three drivers. Their COM-free binding logic (URIs, Forms,
+    type, quality, event and history mapping) is shared source in
+    ProtocolDrivers\OPCClassic and is linked in below, so it is tested here.
   -->
+  <ItemGroup>
+    <Compile Include="..\..\ProtocolDrivers\OPCClassic\*.cs" Link="OPCClassic\%(Filename)%(Extension)" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Newtonsoft.Json" />

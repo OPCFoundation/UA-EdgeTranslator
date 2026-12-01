@@ -171,6 +171,13 @@ namespace Opc.Ua.Edge.Translator.WotCon
         public static WotNotification ToNotification(AlarmEvent alarm)
         {
             DateTime time = alarm.Time == default ? DateTime.UtcNow : alarm.Time;
+            DataValue message = new(new Variant(alarm.Message ?? string.Empty), StatusCodes.Good, time);
+
+            // A driver whose binding defines the event payload supplies it as Fields.
+            if (alarm.Fields != null)
+            {
+                return new WotNotification(message, data: ToEventData(alarm.Fields, time));
+            }
 
             Dictionary<string, WotEventData> members = new(StringComparer.Ordinal)
             {
@@ -189,8 +196,38 @@ namespace Opc.Ua.Edge.Translator.WotCon
                 ["Comment"] = Member(alarm.Comment, time)
             };
 
-            DataValue message = new(new Variant(alarm.Message ?? string.Empty), StatusCodes.Good, time);
             return new WotNotification(message, data: new WotEventData(members));
+        }
+
+        private static WotEventData ToEventData(IReadOnlyDictionary<string, object> fields, DateTime time)
+        {
+            Dictionary<string, WotEventData> members = new(StringComparer.Ordinal);
+            foreach ((string name, object value) in fields)
+            {
+                members[name] = value is IReadOnlyDictionary<string, object> nested
+                    ? ToEventData(nested, time)
+                    : new WotEventData(new DataValue(ToVariant(value), StatusCodes.Good, time));
+            }
+
+            return new WotEventData(members);
+        }
+
+        private static Variant ToVariant(object value)
+        {
+            switch (value)
+            {
+                case null:
+                    return Variant.Null;
+                case DateTime dateTime:
+                    return new Variant((DateTimeUtc)dateTime);
+                case byte[] bytes:
+                    return Variant.From(ByteString.From(bytes));
+            }
+
+            // Runtime-typed event attribute: see the note in NodeFactory.CreateVariable.
+#pragma warning disable CS0618 // Type or member is obsolete
+            return new Variant(value, TypeInfo.Construct(value));
+#pragma warning restore CS0618
         }
 
         private static WotEventData Member(string value, DateTime time) =>

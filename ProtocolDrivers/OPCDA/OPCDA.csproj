@@ -21,6 +21,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The COM-free mapping code of the OPC Classic bindings, shared with OPCAE, OPCHDA and the tests. -->
+    <Compile Include="..\OPCClassic\*.cs" Link="OPCClassic\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\UAServer\UAEdgeTranslator.csproj">
       <Private>false</Private>
       <ExcludeAssets>runtime</ExcludeAssets>

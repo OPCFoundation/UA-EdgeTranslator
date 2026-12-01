@@ -1,44 +1,59 @@
 # OPC Classic Alarms & Events
 
-The `opc.ae` driver projects local OPC Classic Alarms & Events conditions into the translator's OPC UA address space. Version one is read-only: OPC UA Acknowledge and Confirm requests are not sent to the Classic A&E server.
+The OPCAE driver implements the [W3C WoT OPC A&E binding](https://w3c.github.io/wot-binding-templates/bindings/protocols/opcae/index.html) (vocabulary `https://www.w3.org/2026/wot/opcae`, prefix `opcaev`, which a Thing Description declares in its `@context`). It projects the events and conditions of a local OPC A&E 1.0 or 1.10 server into the translator's OPC UA address space as OPC UA events and Alarms & Conditions. OPC UA Acknowledge, Enable, Disable and ConditionRefresh are passed to the A&E server.
 
 ## Prerequisites
 
 - Run the native `win-x86` translator build. Containers and remote DCOM hosts are unsupported.
-- Run the A&E server and translator on the same Windows machine.
+- Run the A&E server and the translator on the same Windows machine: the binding uses local COM only.
 - Install the 32-bit OPC Foundation Classic Core Components redistributable.
+- The server must be a local (out-of-process) COM server; a server that only registers an `InprocServer32` DLL cannot be activated.
 - Keep the complete published `drivers\opcae` directory. It contains the required official OPC Foundation managed assemblies: `OpcComRcw.dll`, `OpcNetApi.dll`, and `OpcNetApi.Com.dll`.
 
-The endpoint must use a local host and a registered ProgID:
+## Server URI
 
-```text
-opc.ae://localhost/<ProgID>
-```
+The `base` of a Thing Description is the server URI `opcae://localhost/<ProgID>/` or `opcae://localhost/<CLSID>/`, for example `opcae://localhost/Matrikon.OPC.Simulation.1/`. The host is always `localhost` and the trailing slash is required.
 
-`localhost`, `127.0.0.1`, `::1`, and the local machine name are accepted. Remote DCOM endpoints are rejected.
+## Events
 
-## Configure an Asset
+Each Form of an event (op `subscribeevent`/`unsubscribeevent`) is an event subscription. Its `href` is `./` for all sources, or a percent-encoded source name, which restricts the subscription to that source. The optional terms are:
 
-Copy [Matrikon OPC A&E Simulation Server.td.jsonld](../../Samples/Matrikon%20OPC%20A%26E%20Simulation%20Server.td.jsonld) into the deployment's `settings` directory and restart the translator. For the Matrikon Simulation Server used during validation, the registered A&E-capable ProgID is `Matrikon.OPC.Simulation.1`.
+| Term | Meaning |
+|---|---|
+| `opcaev:eventTypes` | Any of `simple`, `tracking` and `condition` (default all) |
+| `opcaev:categories` | Event category IDs |
+| `opcaev:lowSeverity`, `opcaev:highSeverity` | Severity range 1-1000 (defaults 1 and 1000) |
+| `opcaev:areas` | Process area names, which may contain wildcards |
+| `opcaev:sources` | Source names, which may contain wildcards (not together with a source `href`) |
+| `opcaev:bufferTime` | Requested buffer time in ms (default 0) |
+| `opcaev:maxSize` | Maximum events per callback (default 0, no limit) |
+| `opcaev:keepAlive` | Keep-alive time in ms (A&E 1.10) |
+| `opcaev:returnedAttributes` | Vendor attributes, per `opcaev:category`, to return as `opcaev:attributeIds` |
+| `opcaev:refresh` | Refresh the conditions after subscribing (default false) |
+| `opcaev:timeout` | Timeout of an operation in ms |
 
-The event form supports these optional filters:
+A filter is set only when needed. A subscription that needs a filter the server does not support fails instead of delivering events that the Form excludes.
 
-- `categories`: integer event-category IDs
-- `areas`: process-area IDs
-- `sources`: source IDs
-- `eventTypes`: bit mask of event types (1 = simple, 2 = tracking, 4 = condition; default 7)
-- `lowSeverity`, `highSeverity`: severity range 1-1000 (defaults 1 and 1000)
-- `bufferTime`: event buffering in ms (default 1000)
-- `maxEvents`: maximum events per callback (default 1000)
-- `keepAlive`: subscription keep-alive in ms, 0 to disable (default 0; needs an A&E 1.10 server)
-- `refreshOnConnect`: request a condition refresh after subscribing (default true)
+Each event is reported as the OPC UA event type selected from its event type, category and condition:
 
-Empty `categories`, `areas` and `sources` arrays mean no filtering.
+- condition events of the recommended categories become `ExclusiveLevelAlarmType`, `NonExclusiveLevelAlarmType`, `NonExclusiveDeviationAlarmType`, `OffNormalAlarmType`, `TripAlarmType`, `DiscreteAlarmType` or `AlarmConditionType`;
+- tracking events become `AuditEventType`;
+- simple events become `DeviceFailureEventType`, `SystemEventType` or `BaseEventType`.
 
-On successful onboarding, the translator logs both `Loaded protocol driver: opc.ae` and `Successfully parsed WoT file for asset: MatrikonAe`.
+The event's fields carry the event notification of the binding: `EventId`, `SourceName`, `Time`, `Message`, `Severity`, the condition states, `LimitState` or the limit states, `Quality`, `Retain` and `Comment`, plus the returned attributes. Its `EventId` encodes the source, the condition, the active time and the cookie, so OPC UA Acknowledge is sent to the A&E server as `AckCondition`. Enable and Disable become `EnableConditionBySource`/`DisableConditionBySource`, and ConditionRefresh refreshes the subscriptions.
 
-## Consume Events
+## Server status
 
-In an OPC UA client such as UAExpert, create an event monitored item on the asset's `Alarms` object. Select fields including SourceName, ConditionName, Severity, Message, Time, ActiveState, AckedState, EnabledState, and Retain. Trigger a condition in the Classic server to receive the corresponding OPC UA alarm event.
+A property whose Form has the `href` `./` and the op `readproperty` reads the server status: `state`, `startTime`, `currentTime`, `lastUpdateTime`, `version` and `vendorInfo`. In OPC UA this is a value of the structured DataType `OpcAeServerStatusType`. The property must be `readOnly`.
 
-Some servers, including Matrikon Simulation Server, return `E_FAIL` for the optional initial condition refresh. The driver logs this as a warning and continues receiving new live events.
+## Thing Descriptions written before the binding
+
+Thing Descriptions with a `base` of `opc.ae://<host>/<ProgID>` and the event-Form members `categories`, `areas`, `sources`, `eventTypes` (bit mask), `lowSeverity`, `highSeverity`, `bufferTime`, `maxEvents`, `keepAlive` and `refreshOnConnect` are still accepted and mapped onto the binding, with their former defaults.
+
+## Browsing
+
+`BrowseAndGenerateTD` describes the server with a `ServerStatus` property and one `Alarms` event for all events of the server. The event refreshes its conditions and returns the vendor attributes of every category. OPC A&E servers are not listed by `DiscoverAssets`, so the server URI must be given.
+
+Copy [Matrikon OPC A&E Simulation Server.td.jsonld](../../Samples/Matrikon%20OPC%20A%26E%20Simulation%20Server.td.jsonld) into the deployment's `settings` directory and restart the translator. In an OPC UA client such as UAExpert, create an event monitored item on the asset's object and select fields such as SourceName, ConditionName, Severity, Message, Time, ActiveState, AckedState, EnabledState and Retain.
+
+Some servers, including Matrikon Simulation Server, return `E_FAIL` for the condition refresh. The driver logs this as a warning and continues receiving new live events.
