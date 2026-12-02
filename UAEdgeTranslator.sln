@@ -65,6 +65,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Samples", "Samples", "{36D1
 		Samples\Mitsubishi_MC_PLC.td.jsonld = Samples\Mitsubishi_MC_PLC.td.jsonld
 		Samples\modbus-pac4200-sn123rtu.td.jsonld = Samples\modbus-pac4200-sn123rtu.td.jsonld
 		Samples\OnvisS4.td.jsonld = Samples\OnvisS4.td.jsonld
+		Samples\OPAS-PP-DCN.td.jsonld = Samples\OPAS-PP-DCN.td.jsonld
 		Samples\pac4200.td.jsonld = Samples\pac4200.td.jsonld
 		Samples\pac4200.tm.jsonld = Samples\pac4200.tm.jsonld
 		Samples\PIPlantA.td.jsonld = Samples\PIPlantA.td.jsonld

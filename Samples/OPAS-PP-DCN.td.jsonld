@@ -1,0 +1,400 @@
+{
+  "@context": [
+    "https://www.w3.org/2022/wot/td/v1.1"
+  ],
+  "id": "urn:o-pas:pp:dcn-rackroom-01",
+  "title": "O-PAS DCN Physical Platform (Redfish-managed)",
+  "description": "Sample Thing Description for a Distributed Control Node (DCN) Physical Platform conforming to O-PAS Standard, 2nd Edition, Part 7 (Profile PP-003 = PP-F-002 + PP-F-003 + PP-F-004). Variables are surfaced from the device's Baseboard Management Controller (BMC) over DMTF Redfish and mapped into OPC UA so that O-PAS Part 5 (System Management) clients can monitor PP conformance attributes (Secure Boot CRQ-P7-010, Clock Stability CRQ-P7-005, Non-Volatile Storage CRQ-P7-007/008, Network Hardware PP-F-004).",
+  "securityDefinitions": {
+    "nosec_sc": {
+      "scheme": "nosec"
+    }
+  },
+  "security": [
+    "nosec_sc"
+  ],
+  "@type": [
+    "Thing"
+  ],
+  "name": "dcn-rackroom-01",
+  "base": "redfish://bmc.dcn-rackroom-01.example.com",
+  "properties": {
+    "PowerState": {
+      "title": "Power State",
+      "description": "Current On/Off state of the Physical Platform (Redfish ComputerSystem.PowerState).",
+      "type": "string",
+      "readOnly": true,
+      "observable": true,
+      "forms": [
+        {
+          "href": "/redfish/v1/Systems/1#/PowerState",
+          "op": [
+            "readproperty",
+            "observeproperty"
+          ],
+          "type": "xsd:string",
+          "pollingTime": 10000
+        }
+      ]
+    },
+    "ManufacturerName": {
+      "title": "Manufacturer",
+      "description": "Hardware vendor of the Physical Platform.",
+      "type": "string",
+      "readOnly": true,
+      "observable": true,
+      "forms": [
+        {
+          "href": "/redfish/v1/Systems/1#/Manufacturer",
+          "op": [
+            "readproperty",
+            "observeproperty"
+          ],
+          "type": "xsd:string",
+          "pollingTime": 3600000
+        }
+      ]
+    },
+    "ModelName": {
+      "title": "Model",
+      "description": "Hardware model designation of the Physical Platform.",
+      "type": "string",
+      "readOnly": true,
+      "observable": true,
+      "forms": [
+        {
+          "href": "/redfish/v1/Systems/1#/Model",
+          "op": [
+            "readproperty",
+            "observeproperty"
+          ],
+          "type": "xsd:string",
+          "pollingTime": 3600000
+        }
+      ]
+    },
+    "SerialNumber": {
+      "title": "Serial Number",
+      "description": "Vendor serial number of the Physical Platform (asset identification).",
+      "type": "string",
+      "readOnly": true,
+      "observable": true,
+      "forms": [
+        {
+          "href": "/redfish/v1/Systems/1#/SerialNumber",
+          "op": [
+            "readproperty",
+            "observeproperty"
+          ],
+          "type": "xsd:string",
+          "pollingTime": 3600000
+        }
+      ]
+    },
+    "SecureBootEnable": {
+      "title": "Secure Boot Enabled (CRQ-P7-010)",
+      "description": "Indicates whether UEFI Secure Boot is currently enabled, as required by O-PAS Part 7 §5.5 (CRQ-P7-010).",
+      "type": "boolean",
+      "readOnly": true,
+      "observable": true,
+      "forms": [
+        {
+          "href": "/redfish/v1/Systems/1/SecureBoot#/SecureBootEnable",
+          "op": [
+            "readproperty",
+            "observeproperty"
+          ],
+          "type": "xsd:boolean",
+          "pollingTime": 60000
+        }
+      ]
+    },
+    "BootProgress": {
+      "title": "Boot Progress",
+      "description": "Last reported boot progress state of the Physical Platform.",
+      "type": "string",
+      "readOnly": true,
+      "observable": true,
+      "forms": [
+        {
+          "href": "/redfish/v1/Systems/1#/BootProgress/LastState",
+          "op": [
+            "readproperty",
+            "observeproperty"
+          ],
+          "type": "xsd:string",
+          "pollingTime": 30000
+        }
+      ]
+    },
+    "ProcessorCount": {
+      "title": "Processor Count",
+      "description": "Number of physical processors in the Physical Platform.",
+      "type": "integer",
+      "readOnly": true,
+      "observable": true,
+      "forms": [
+        {
+          "href": "/redfish/v1/Systems/1#/ProcessorSummary/Count",
+          "op": [
+            "readproperty",
+            "observeproperty"
+          ],
+          "type": "xsd:integer",
+          "pollingTime": 3600000
+        }
+      ]
+    },
+    "TotalSystemMemoryGiB": {
+      "title": "Total System Memory (GiB)",
+      "description": "Total installed system memory in GiB (used to size persistent-storage requirements per CRQ-P7-007).",
+      "type": "number",
+      "readOnly": true,
+      "observable": true,
+      "forms": [
+        {
+          "href": "/redfish/v1/Systems/1#/MemorySummary/TotalSystemMemoryGiB",
+          "op": [
+            "readproperty",
+            "observeproperty"
+          ],
+          "type": "xsd:float",
+          "pollingTime": 3600000
+        }
+      ]
+    },
+    "SystemHealth": {
+      "title": "System Health",
+      "description": "Overall health rollup of the Physical Platform (OK / Warning / Critical).",
+      "type": "string",
+      "readOnly": true,
+      "observable": true,
+      "forms": [
+        {
+          "href": "/redfish/v1/Systems/1#/Status/Health",
+          "op": [
+            "readproperty",
+            "observeproperty"
+          ],
+          "type": "xsd:string",
+          "pollingTime": 30000
+        }
+      ]
+    },
+    "IndicatorLED": {
+      "title": "Identification LED",
+      "description": "Indicator LED state. Writable to assist physical identification of a PP in a rack room (PP-003).",
+      "type": "string",
+      "readOnly": false,
+      "observable": true,
+      "forms": [
+        {
+          "href": "/redfish/v1/Systems/1#/IndicatorLED",
+          "op": [
+            "readproperty",
+            "observeproperty",
+            "writeproperty"
+          ],
+          "type": "xsd:string",
+          "pollingTime": 60000
+        }
+      ]
+    },
+    "ManagerFirmwareVersion": {
+      "title": "BMC Firmware Version",
+      "description": "Firmware version of the Baseboard Management Controller used for PP maintenance (Section A.4.4).",
+      "type": "string",
+      "readOnly": true,
+      "observable": true,
+      "forms": [
+        {
+          "href": "/redfish/v1/Managers/1#/FirmwareVersion",
+          "op": [
+            "readproperty",
+            "observeproperty"
+          ],
+          "type": "xsd:string",
+          "pollingTime": 3600000
+        }
+      ]
+    },
+    "ManagerDateTime": {
+      "title": "BMC Date / Time (CRQ-P7-005)",
+      "description": "Current wall-clock time reported by the Physical Platform. Drift between this value and the O-PAS Master Time Source (MTS) is used to verify Clock Stability per O-PAS Part 7 §5.3.",
+      "type": "string",
+      "readOnly": true,
+      "observable": true,
+      "forms": [
+        {
+          "href": "/redfish/v1/Managers/1#/DateTime",
+          "op": [
+            "readproperty",
+            "observeproperty"
+          ],
+          "type": "xsd:dateTime",
+          "pollingTime": 10000
+        }
+      ]
+    },
+    "ChassisHealth": {
+      "title": "Chassis Health",
+      "description": "Health of the Physical Platform's enclosure (informs Section A.2 enclosure conformance).",
+      "type": "string",
+      "readOnly": true,
+      "observable": true,
+      "forms": [
+        {
+          "href": "/redfish/v1/Chassis/1#/Status/Health",
+          "op": [
+            "readproperty",
+            "observeproperty"
+          ],
+          "type": "xsd:string",
+          "pollingTime": 30000
+        }
+      ]
+    },
+    "ChassisType": {
+      "title": "Chassis Type",
+      "description": "Form-factor of the enclosure (Rack/RackMount/StandAlone) per O-PAS Part 7 Section A.2.",
+      "type": "string",
+      "readOnly": true,
+      "observable": true,
+      "forms": [
+        {
+          "href": "/redfish/v1/Chassis/1#/ChassisType",
+          "op": [
+            "readproperty",
+            "observeproperty"
+          ],
+          "type": "xsd:string",
+          "pollingTime": 3600000
+        }
+      ]
+    },
+    "EthernetPort1State": {
+      "title": "Ethernet Port 1 Link State (PP-F-004)",
+      "description": "Link state of the first BMC Ethernet interface, used to verify Network Hardware Facet PP-F-004 (CRQ-P7-004, CRQ-P7-012..014).",
+      "type": "string",
+      "readOnly": true,
+      "observable": true,
+      "forms": [
+        {
+          "href": "/redfish/v1/Managers/1/EthernetInterfaces/1#/LinkStatus",
+          "op": [
+            "readproperty",
+            "observeproperty"
+          ],
+          "type": "xsd:string",
+          "pollingTime": 30000
+        }
+      ]
+    },
+    "EthernetPort1SpeedMbps": {
+      "title": "Ethernet Port 1 Speed (Mbps)",
+      "description": "Negotiated link speed in Mbps of the first BMC Ethernet interface (CRQ-P7-004 auto-negotiation).",
+      "type": "integer",
+      "readOnly": true,
+      "observable": true,
+      "forms": [
+        {
+          "href": "/redfish/v1/Managers/1/EthernetInterfaces/1#/SpeedMbps",
+          "op": [
+            "readproperty",
+            "observeproperty"
+          ],
+          "type": "xsd:integer",
+          "pollingTime": 30000
+        }
+      ]
+    },
+    "StorageDrive1CapacityBytes": {
+      "title": "Persistent Storage Capacity (CRQ-P7-007)",
+      "description": "Capacity in bytes of the first non-volatile drive that retains software and configuration across power loss (O-PAS Part 7 §5.4).",
+      "type": "integer",
+      "readOnly": true,
+      "observable": true,
+      "forms": [
+        {
+          "href": "/redfish/v1/Systems/1/Storage/1/Drives/1#/CapacityBytes",
+          "op": [
+            "readproperty",
+            "observeproperty"
+          ],
+          "type": "xsd:long",
+          "pollingTime": 3600000
+        }
+      ]
+    },
+    "PowerSupply1InputPowerWatts": {
+      "title": "PSU 1 Input Power (W)",
+      "description": "Instantaneous AC input power consumed by power supply 1, sourced from the chassis Power resource.",
+      "type": "number",
+      "readOnly": true,
+      "observable": true,
+      "forms": [
+        {
+          "href": "/redfish/v1/Chassis/1/Power#/PowerSupplies/0/PowerInputWatts",
+          "op": [
+            "readproperty",
+            "observeproperty"
+          ],
+          "type": "xsd:float",
+          "pollingTime": 10000
+        }
+      ]
+    },
+    "InletTemperatureCelsius": {
+      "title": "Inlet Temperature (°C)",
+      "description": "Inlet air temperature reading from the chassis Thermal resource. Validates the environmental envelope in O-PAS Part 7 Section A.2.",
+      "type": "number",
+      "readOnly": true,
+      "observable": true,
+      "forms": [
+        {
+          "href": "/redfish/v1/Chassis/1/Thermal#/Temperatures/0/ReadingCelsius",
+          "op": [
+            "readproperty",
+            "observeproperty"
+          ],
+          "type": "xsd:float",
+          "pollingTime": 10000
+        }
+      ]
+    }
+  },
+  "actions": {
+    "Reset": {
+      "description": "Issue a Redfish ComputerSystem.Reset action against the Physical Platform (e.g. ForceRestart, GracefulShutdown).",
+      "input": {
+        "type": "object",
+        "properties": {
+          "ResetType": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ResetType"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "Result": {
+            "type": "string"
+          }
+        }
+      },
+      "forms": [
+        {
+          "href": "/redfish/v1/Systems/1/Actions/ComputerSystem.Reset",
+          "op": [
+            "invokeaction"
+          ],
+          "type": "xsd:string",
+          "pollingTime": 0
+        }
+      ]
+    }
+  }
+}
