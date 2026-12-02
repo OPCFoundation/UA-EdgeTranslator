@@ -107,6 +107,10 @@ namespace Opc.Ua.Edge.Translator.Models
         [JsonProperty("maxItems", NullValueHandling = NullValueHandling.Ignore)]
         public int? MaxItems { get; set; }
 
+        /// <summary>The URI template variables the forms of the property may reference, keyed by variable name.</summary>
+        [JsonProperty("uriVariables", NullValueHandling = NullValueHandling.Ignore)]
+        public Dictionary<string, object> UriVariables { get; set; }
+
         [JsonProperty("forms", NullValueHandling = NullValueHandling.Ignore)]
         public object[] Forms { get; set; }
     }

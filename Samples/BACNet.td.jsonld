@@ -32,38 +32,254 @@
   "properties": {
     "temperature_setpoint": {
       "@type": "brick:Cooling_Zone_Air_Temperature_Setpoint",
+      "description": "The present-value of analog-output 85, commanded at the priority writePriority.",
       "type": "number",
       "elem:influences": ":temperature",
       "brick:hasQuantityKind": "brick:Temperature",
       "readOnly": false,
+      "observable": true,
+      "uriVariables": {
+        "writePriority": {
+          "@type": "bacv:CommandPriority",
+          "type": "integer",
+          "enum": [1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
+          "default": 16
+        },
+        "relinquish": {
+          "@type": "bacv:Relinquish",
+          "type": "boolean",
+          "default": false
+        }
+      },
       "forms": [
         {
+          "href": "bacnet://1005/1,85/85",
+          "contentType": "application/octet-stream",
+          "op": [
+            "readproperty",
+            "observeproperty",
+            "unobserveproperty"
+          ],
           "bacv:hasDataType": {
             "@type": "bacv:Real"
-          },
-          "bacv:usesService": "ReadProperty",
-          "op": [
-            "readproperty"
-          ],
-          "href": "bacnet://1005/1,85"
+          }
+        },
+        {
+          "href": "bacnet://1005/1,85/85?commandPriority={writePriority}{&relinquish}",
+          "contentType": "application/octet-stream",
+          "op": "writeproperty",
+          "bacv:usesService": "WriteProperty",
+          "bacv:hasDataType": {
+            "@type": "bacv:Real"
+          }
         }
       ]
     },
     "temperature": {
       "@type": "brick:Zone_Air_Temperature_Sensor",
+      "description": "The present-value of analog-input 85, reported when it changes by more than observeIncrement.",
       "type": "number",
       "brick:hasQuantityKind": "brick:Temperature",
       "readOnly": true,
+      "observable": true,
+      "uriVariables": {
+        "observeIncrement": {
+          "@type": "bacv:CovIncrement",
+          "type": "number",
+          "minimum": 0,
+          "default": 0.1
+        }
+      },
       "forms": [
         {
+          "href": "bacnet://1005/0,85/85",
+          "contentType": "application/octet-stream",
+          "op": "readproperty",
+          "bacv:usesService": "ReadProperty",
           "bacv:hasDataType": {
             "@type": "bacv:Real"
-          },
-          "bacv:usesService": "ReadProperty",
+          }
+        },
+        {
+          "href": "bacnet://1005/0,85/85?covIncrement={observeIncrement}",
+          "contentType": "application/octet-stream",
           "op": [
-            "readproperty"
+            "observeproperty",
+            "unobserveproperty"
           ],
-          "href": "bacnet://1005/0,85"
+          "bacv:usesService": "SubscribeCOV",
+          "bacv:hasDataType": {
+            "@type": "bacv:Real"
+          }
+        }
+      ]
+    },
+    "temperature_out_of_service": {
+      "description": "The out-of-service flag of analog-input 85; while it is set, the present-value can be written to simulate the sensor.",
+      "type": "boolean",
+      "readOnly": false,
+      "forms": [
+        {
+          "href": "bacnet://1005/analog-input,85/out-of-service",
+          "contentType": "application/octet-stream",
+          "bacv:hasDataType": {
+            "@type": "bacv:Boolean"
+          }
+        }
+      ]
+    },
+    "device_name": {
+      "description": "The object-name of the device.",
+      "type": "string",
+      "readOnly": true,
+      "forms": [
+        {
+          "href": "bacnet://1005/device,1005/object-name",
+          "contentType": "application/octet-stream",
+          "op": "readproperty",
+          "bacv:usesService": "ReadProperty",
+          "bacv:hasDataType": {
+            "@type": "bacv:String"
+          }
+        }
+      ]
+    }
+  },
+  "events": {
+    "alarms": {
+      "description": "The event notifications of notification-class 1, received through its recipient-list.",
+      "data": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "description": "The object that generated the event, bacnet://device/object-type,instance."
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "prio": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
+          "message": {
+            "type": "string"
+          },
+          "ackReq": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "toState": {
+            "type": "string"
+          },
+          "eventType": {
+            "type": "string",
+            "enum": [
+              "regular",
+              "ack"
+            ]
+          },
+          "values": {
+            "type": "object"
+          },
+          "inactive": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1
+          }
+        }
+      },
+      "forms": [
+        {
+          "href": "bacnet://1005/notification-class,1/recipient-list",
+          "contentType": "application/octet-stream",
+          "op": "subscribeevent",
+          "bacv:usesService": "AddListElement"
+        },
+        {
+          "href": "bacnet://1005/notification-class,1/recipient-list",
+          "contentType": "application/octet-stream",
+          "op": "unsubscribeevent",
+          "bacv:usesService": "RemoveListElement"
+        }
+      ]
+    }
+  },
+  "actions": {
+    "GetCurrentEvents": {
+      "description": "The active and unacknowledged events of the device (GetEventInformation).",
+      "input": {
+        "type": "object",
+        "properties": {
+          "lastReceivedSource": {
+            "type": "string",
+            "description": "The last object of the previous page, bacnet://device/object-type,instance; empty for the first page."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "currentEvents": {
+            "type": "string",
+            "description": "The active and unacknowledged events, a JSON array of event payloads."
+          },
+          "moreEvents": {
+            "type": "boolean",
+            "description": "True when the device has more events than this page."
+          }
+        }
+      },
+      "forms": [
+        {
+          "href": "bacnet://1005/device,1005",
+          "contentType": "application/octet-stream",
+          "op": "invokeaction",
+          "bacv:usesService": "GetEventInfo"
+        }
+      ]
+    },
+    "AcknowledgeEvent": {
+      "description": "Acknowledges an event of the device (AcknowledgeAlarm).",
+      "input": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "description": "The object of the event, bacnet://device/object-type,instance."
+          },
+          "toState": {
+            "type": "string",
+            "description": "The state the event is a transition to: offnormal, fault or normal."
+          },
+          "eventTime": {
+            "type": "string",
+            "description": "The time stamp of the event, as the event reports it."
+          },
+          "ackSource": {
+            "type": "string",
+            "description": "Who acknowledges the event."
+          },
+          "ackTime": {
+            "type": "string",
+            "description": "When the event is acknowledged; now when empty."
+          }
+        },
+        "required": [
+          "source",
+          "toState",
+          "eventTime"
+        ]
+      },
+      "forms": [
+        {
+          "href": "bacnet://1005/device,1005",
+          "contentType": "application/octet-stream",
+          "op": "invokeaction",
+          "bacv:usesService": "AcknowledgeAlarm"
         }
       ]
     }

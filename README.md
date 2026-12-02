@@ -73,7 +73,7 @@ The following southbound asset interfaces (a.k.a. protocol drivers) are supporte
 1. OCPP (Open Charge Point Protocol) V2.1 (experimental)
 1. Mitsubishi MC Protocol
 1. Aveva PI (experimental)
-1. BACNet (experimental)
+1. BACNet
 1. IEC61850 (experimental)
 1. DMTF Redfish (experimental)
 
@@ -87,7 +87,7 @@ Additionally, a browser-based tool (UA-WoTMapper) is provided that lets you inte
 
 UA Edge Translator is available as a pre-built Docker container (supporting both AMD64 and ARM64 CPUs) directly from GitHub and will run on any Docker- or Kubernetes-enabled edge device. See "Packages" in this repo for details.
 
-> **Note**: Since BACNet uses UDP messages, BACNet support is limited to running UA Edge Translator natively or with the --net=host argument within a Docker container!
+> **Note**: Since BACNet uses UDP messages, BACNet support is limited to running UA Edge Translator natively or with the --net=host argument within a Docker container! The driver implements the [W3C WoT BACnet binding](https://w3c.github.io/wot-binding-templates/bindings/protocols/bacnet/index.html) (`bacnet://{host}[:{port}]/{device-instance}`), including COV subscriptions, command priorities and alarms through Notification Class recipient lists. See [BACnet deployment](ProtocolDrivers/BACNet/README.md).
 
 > **Note**: Network discovery for Rockwell PLCs only works when running UA Edge Translator natively or with the --net=host argument within a Docker container!
 
