@@ -31,6 +31,8 @@ jobs:
             csproj: ProtocolDrivers/Beckhoff/Beckhoff.csproj
           - name: iec61850
             csproj: ProtocolDrivers/IEC61850/IEC61850.csproj
+          - name: knx
+            csproj: ProtocolDrivers/KNX/KNX.csproj
           - name: lorawan
             csproj: ProtocolDrivers/LoRaWAN/LoRaWAN.csproj
           - name: matter

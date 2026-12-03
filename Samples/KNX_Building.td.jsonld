@@ -1,0 +1,228 @@
+{
+  "@context": [
+    "https://www.w3.org/2022/wot/td/v1.1",
+    {
+      "knxv": "https://www.w3.org/2026/wot/knx"
+    }
+  ],
+  "id": "urn:KNX.Building",
+  "securityDefinitions": {
+    "nosec_sc": {
+      "scheme": "nosec"
+    }
+  },
+  "security": [
+    "nosec_sc"
+  ],
+  "@type": [
+    "Thing"
+  ],
+  "name": "KNX.Building",
+  "base": "knx://192.168.1.10:3671/",
+  "title": "KNX Building Automation",
+  "description": "A KNX installation reached through a KNXnet/IP interface; each property is a group address of the ETS project.",
+  "knxv:timeout": 3000,
+  "properties": {
+    "LivingRoomLight": {
+      "type": "boolean",
+      "observable": true,
+      "forms": [
+        {
+          "href": "1/1/0",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "knxv:dpt": "1.001",
+          "knxv:statusAddress": "1/1/1",
+          "knxv:pollingTime": 1000
+        }
+      ]
+    },
+    "LivingRoomDimmer": {
+      "type": "number",
+      "unit": "%",
+      "minimum": 0,
+      "maximum": 100,
+      "observable": true,
+      "forms": [
+        {
+          "href": "1/2/0",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "knxv:dpt": "5.001",
+          "knxv:statusAddress": "1/2/1",
+          "knxv:pollingTime": 1000
+        }
+      ]
+    },
+    "LivingRoomTemperature": {
+      "type": "number",
+      "unit": "Cel",
+      "readOnly": true,
+      "observable": true,
+      "forms": [
+        {
+          "href": "3/1/0",
+          "op": [
+            "readproperty",
+            "observeproperty"
+          ],
+          "knxv:dpt": "9.001",
+          "knxv:pollingTime": 5000,
+          "knxv:maxAge": 600000
+        }
+      ]
+    },
+    "LivingRoomSetpoint": {
+      "type": "number",
+      "unit": "Cel",
+      "observable": true,
+      "forms": [
+        {
+          "href": "3/1/1",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "knxv:dpt": "9.001",
+          "knxv:statusAddress": "3/1/2",
+          "knxv:pollingTime": 5000
+        }
+      ]
+    },
+    "BlindsPosition": {
+      "type": "number",
+      "unit": "%",
+      "minimum": 0,
+      "maximum": 100,
+      "observable": true,
+      "forms": [
+        {
+          "href": "2/1/0",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "knxv:dpt": "5.001",
+          "knxv:statusAddress": "2/1/1",
+          "knxv:pollingTime": 1000
+        }
+      ]
+    },
+    "SceneSelection": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 63,
+      "writeOnly": true,
+      "forms": [
+        {
+          "href": "0/0/1",
+          "op": [
+            "writeproperty"
+          ],
+          "knxv:dpt": "17.001"
+        }
+      ]
+    },
+    "ActiveEnergy": {
+      "type": "integer",
+      "unit": "W.h",
+      "readOnly": true,
+      "observable": true,
+      "forms": [
+        {
+          "href": "4/0/0",
+          "op": [
+            "readproperty",
+            "observeproperty"
+          ],
+          "knxv:dpt": "13.010",
+          "knxv:pollingTime": 10000
+        }
+      ]
+    },
+    "ElectricalPower": {
+      "type": "number",
+      "unit": "W",
+      "readOnly": true,
+      "observable": true,
+      "forms": [
+        {
+          "href": "4/0/1",
+          "op": [
+            "readproperty",
+            "observeproperty"
+          ],
+          "knxv:dpt": "14.056",
+          "knxv:pollingTime": 1000
+        }
+      ]
+    },
+    "OutsideTemperature": {
+      "type": "number",
+      "unit": "Cel",
+      "readOnly": true,
+      "observable": true,
+      "forms": [
+        {
+          "href": "5/0/0",
+          "op": [
+            "readproperty",
+            "observeproperty"
+          ],
+          "knxv:dpt": "9.001",
+          "knxv:pollingTime": 10000
+        }
+      ]
+    },
+    "SystemDate": {
+      "type": "string",
+      "readOnly": true,
+      "forms": [
+        {
+          "href": "0/7/1",
+          "op": [
+            "readproperty"
+          ],
+          "knxv:dpt": "11.001",
+          "knxv:pollingTime": 60000
+        }
+      ]
+    },
+    "SystemTime": {
+      "type": "string",
+      "readOnly": true,
+      "forms": [
+        {
+          "href": "0/7/0",
+          "op": [
+            "readproperty"
+          ],
+          "knxv:dpt": "10.001",
+          "knxv:pollingTime": 10000
+        }
+      ]
+    },
+    "DisplayText": {
+      "type": "string",
+      "writeOnly": true,
+      "forms": [
+        {
+          "href": "6/0/0",
+          "op": [
+            "writeproperty"
+          ],
+          "knxv:dpt": "16.001"
+        }
+      ]
+    }
+  },
+  "actions": {}
+}

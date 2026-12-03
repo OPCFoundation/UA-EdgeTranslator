@@ -61,7 +61,7 @@ namespace Opc.Ua.Edge.Translator.Tests
 
             // Guards the reflection itself: if assembly loading silently failed
             // the theories below would vacuously pass with an empty data set.
-            Assert.True(drivers.Count >= 16, $"Expected at least 16 drivers, found {drivers.Count}: {string.Join(", ", drivers.Select(d => d.Name))}");
+            Assert.True(drivers.Count >= 17, $"Expected at least 17 drivers, found {drivers.Count}: {string.Join(", ", drivers.Select(d => d.Name))}");
 
             // Spot-check a representative spread of the referenced drivers.
             string[] expected =
@@ -73,6 +73,7 @@ namespace Opc.Ua.Edge.Translator.Tests
                 "SiemensProtocolDriver",
                 "RockwellProtocolDriver",
                 "MitsubishiProtocolDriver",
+                "KnxProtocolDriver",
                 "IEC61850ProtocolDriver",
                 "OCPPProtocolDriver",
                 "OPCUAProtocolDriver",

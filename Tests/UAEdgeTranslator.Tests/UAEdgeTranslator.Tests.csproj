@@ -30,6 +30,7 @@
     <ProjectReference Include="..\..\ProtocolDrivers\Beckhoff\Beckhoff.csproj" />
     <ProjectReference Include="..\..\ProtocolDrivers\HTTPClient\HTTPClient.csproj" />
     <ProjectReference Include="..\..\ProtocolDrivers\IEC61850\IEC61850.csproj" />
+    <ProjectReference Include="..\..\ProtocolDrivers\KNX\KNX.csproj" />
     <ProjectReference Include="..\..\ProtocolDrivers\LoRaWAN\LoRaWAN.csproj" />
     <ProjectReference Include="..\..\ProtocolDrivers\Matter\Matter.csproj" />
     <ProjectReference Include="..\..\ProtocolDrivers\Mitsubishi\Mitsubishi.csproj" />
@@ -88,6 +89,13 @@
   <!-- The Siemens sample Thing Description is checked against the S7Comm binding. -->
   <ItemGroup>
     <None Include="..\..\Samples\Siemens_S7_PLC.td.jsonld" Link="TestData\Siemens_S7_PLC.td.jsonld">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
+  <!-- The KNX sample Thing Description is checked against the KNX binding. -->
+  <ItemGroup>
+    <None Include="..\..\Samples\KNX_Building.td.jsonld" Link="TestData\KNX_Building.td.jsonld">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
   </ItemGroup>
