@@ -946,11 +946,18 @@ namespace UAEdgeTranslator.Tests
 
             await using BeckhoffAsset asset = await ConnectAsync(plc);
 
-            object[] values = await Task.WhenAll(tags.Select(t => asset.ReadAsync(t)));
+            // hold the answers until every read is queued, so the reads cannot finish one by one
+            TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            plc.ResponseGate = release.Task;
+            Task<object>[] reads = tags.Select(t => asset.ReadAsync(t)).ToArray();
+            release.SetResult();
+            object[] values = await Task.WhenAll(reads);
 
             Assert.Equal(Enumerable.Range(0, 10).Cast<object>(), values);
-            int reads = plc.Requests.Count(r => ((r.Command == 2) && (r.Group == 0xF005)) || ((r.Command == 9) && (r.Group == 0xF080)));
-            Assert.InRange(reads, 1, 9);
+            int requests = plc.Requests.Count(r => ((r.Command == 2) && (r.Group == 0xF005)) || ((r.Command == 9) && (r.Group == 0xF080)));
+
+            // the first read goes out alone, the nine queued behind it share one sum read
+            Assert.InRange(requests, 1, 2);
         }
 
         [Fact]
@@ -1585,6 +1592,9 @@ namespace UAEdgeTranslator.Tests
             /// <summary>When set, requests are not answered.</summary>
             public bool Silent { get; set; }
 
+            /// <summary>When set, answers are delivered only once this task has completed.</summary>
+            public Task ResponseGate { get; set; }
+
             public bool Connected { get; private set; }
 
             /// <summary>
@@ -1648,7 +1658,12 @@ namespace UAEdgeTranslator.Tests
                 // the client returns the buffer to a pool after sending, so copy it first
                 byte[] request = buffer.ToArray();
                 byte[] response = Respond(request);
-                Task.Run(() => _handler.HandleMessage(response));
+                Task gate = ResponseGate ?? Task.CompletedTask;
+                Task.Run(async () =>
+                {
+                    await gate.ConfigureAwait(false);
+                    _handler.HandleMessage(response);
+                });
                 return Task.CompletedTask;
             }
 
