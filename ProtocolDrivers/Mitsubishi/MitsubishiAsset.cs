@@ -22,9 +22,10 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
     /// A MELSEC controller reached with the MC protocol, read and written as the W3C WoT MC protocol binding
     /// describes: each tag holds a binding form, whose value is transferred with Batch Read and Batch Write
     /// in bit units for a <c>mcpv:BOOL</c> or an array of them, and in word units for every other type, for
-    /// arrays and for structures.
+    /// arrays and for structures. Batches of tags are transferred with Multiple Block Batch Read and Write and
+    /// with Random Write in bit units (<see cref="IBatchAsset"/>).
     /// </summary>
-    public class MitsubishiAsset : IAsset
+    public partial class MitsubishiAsset : IBatchAsset
     {
         private static readonly TimeSpan s_connectTimeout = TimeSpan.FromSeconds(10);
 
@@ -70,6 +71,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             await DisconnectAsync(cancellationToken).ConfigureAwait(false);
 
             _endpoint = endpoint;
+            ResetBatching();
             McClient client = new(_settings, endpoint, McClient.TcpConnector(endpoint.Host, endpoint.Port));
             _client = client;
 
@@ -125,10 +127,20 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             if (address.IsBit)
             {
                 bool[] bits = await client.ReadBitsAsync(address.Device, address.Number, address.Count, form.MonitoringTimer, timeout, cancellationToken).ConfigureAwait(false);
-                return address.ElementCount.HasValue ? bits.Take(address.Count).ToArray() : bits[0];
+                return FromBits(address, bits);
             }
 
             ushort[] words = await ReadWordsAsync(client, form, address, cancellationToken).ConfigureAwait(false);
+            return FromWords(form, address, words);
+        }
+
+        private static object FromBits(McAddress address, bool[] bits)
+        {
+            return address.ElementCount.HasValue ? bits.Take(address.Count).ToArray() : bits[0];
+        }
+
+        private static object FromWords(McForm form, McAddress address, ushort[] words)
+        {
             object value = Decode(address, words);
             if (!form.HasValueConversion)
             {
@@ -163,7 +175,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             // encode first, so that a value the device cannot hold never reaches the controller
             if (address.IsBit)
             {
-                bool[] bits = address.ElementCount.HasValue ? ToBooleans(value, address.Count) : [ToBoolean(value)];
+                bool[] bits = ToBits(address, value);
                 McClient bitClient = _client ?? throw new InvalidOperationException("Not connected to the MELSEC controller.");
                 await bitClient.WriteBitsAsync(address.Device, address.Number, bits, form.MonitoringTimer, timeout, cancellationToken).ConfigureAwait(false);
                 return;
@@ -177,17 +189,29 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                 ushort[] current = await ReadWordsAsync(readClient, form, address, cancellationToken).ConfigureAwait(false);
                 words = Encode(address, value, current);
             }
-            else if (address.ElementCount.HasValue && form.HasValueConversion && (value != null))
-            {
-                words = Encode(address, ElementsOf(value, $"Expected an array of {address.Count} {form.Type} values.").Select(form.ToControllerValue).ToArray());
-            }
             else
             {
-                words = Encode(address, form.ToControllerValue(value));
+                words = ToWords(form, address, value);
             }
 
             McClient client = _client ?? throw new InvalidOperationException("Not connected to the MELSEC controller.");
             await client.WriteWordsAsync(address.Device, address.Number, words, form.MonitoringTimer, timeout, cancellationToken).ConfigureAwait(false);
+        }
+
+        private static bool[] ToBits(McAddress address, object value)
+        {
+            return address.ElementCount.HasValue ? ToBooleans(value, address.Count) : [ToBoolean(value)];
+        }
+
+        /// <summary>Encodes the value of a tag of an elementary type, or an array of them, transferred in word units.</summary>
+        private static ushort[] ToWords(McForm form, McAddress address, object value)
+        {
+            if (address.ElementCount.HasValue && form.HasValueConversion && (value != null))
+            {
+                return Encode(address, ElementsOf(value, $"Expected an array of {address.Count} {form.Type} values.").Select(form.ToControllerValue).ToArray());
+            }
+
+            return Encode(address, form.ToControllerValue(value));
         }
 
         public Task<AssetActionResult> ExecuteActionAsync(MethodState method, IList<object> inputArgs, CancellationToken cancellationToken = default)

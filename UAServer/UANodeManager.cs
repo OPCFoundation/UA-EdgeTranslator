@@ -303,6 +303,7 @@ namespace Opc.Ua.Edge.Translator
             CancellationToken cancellationToken = default)
         {
             Dictionary<NodeId, DriverWriteOutcome> outcomes = null;
+            List<(NodeId NodeId, string AssetId, AssetTag Tag, Variant Value)> writes = null;
 
             for (int i = 0; i < nodesToWrite.Count; i++)
             {
@@ -317,8 +318,28 @@ namespace Opc.Ua.Edge.Translator
                     continue;
                 }
 
-                outcomes ??= new Dictionary<NodeId, DriverWriteOutcome>();
-                outcomes[nodeToWrite.NodeId] = await WriteToDriverAsync(indexed.AssetId, indexed.Tag, nodeToWrite.Value.WrappedValue, cancellationToken).ConfigureAwait(false);
+                writes ??= new List<(NodeId, string, AssetTag, Variant)>();
+                writes.Add((nodeToWrite.NodeId, indexed.AssetId, indexed.Tag, nodeToWrite.Value.WrappedValue));
+            }
+
+            if (writes != null)
+            {
+                outcomes = new Dictionary<NodeId, DriverWriteOutcome>();
+
+                // the writes to one asset go to a driver that batches them in one request, in the order of the client
+                foreach (IGrouping<string, (NodeId NodeId, string AssetId, AssetTag Tag, Variant Value)> group in writes.GroupBy(w => w.AssetId))
+                {
+                    if (group.Skip(1).Any() && _assets.TryGetValue(group.Key, out IAsset asset) && asset is IBatchAsset batchAsset)
+                    {
+                        await WriteBatchToDriverAsync(batchAsset, [.. group.Select(w => (w.NodeId, w.Tag, w.Value))], outcomes, cancellationToken).ConfigureAwait(false);
+                        continue;
+                    }
+
+                    foreach ((NodeId nodeId, string assetId, AssetTag tag, Variant value) in group)
+                    {
+                        outcomes[nodeId] = await WriteToDriverAsync(assetId, tag, value, cancellationToken).ConfigureAwait(false);
+                    }
+                }
             }
 
             Dictionary<NodeId, DriverWriteOutcome> previous = s_pendingDriverWrites.Value;
@@ -378,6 +399,47 @@ namespace Opc.Ua.Edge.Translator
                 // OPC UA client to avoid leaking internal exception text or stack traces.
                 Log.Logger.Error(ex, "Failed to write value for tag: {TagName}", tag.Name);
                 return new DriverWriteOutcome(new ServiceResult(StatusCodes.BadDataUnavailable), false);
+            }
+        }
+
+        private static async ValueTask WriteBatchToDriverAsync(
+            IBatchAsset asset,
+            IReadOnlyList<(NodeId NodeId, AssetTag Tag, Variant Value)> writes,
+            Dictionary<NodeId, DriverWriteOutcome> outcomes,
+            CancellationToken cancellationToken)
+        {
+            Program.Telemetry.TagWrites.Add(writes.Count);
+
+            IReadOnlyList<AssetTagResult> results = null;
+            try
+            {
+                results = await asset.WriteManyAsync(
+                    [.. writes.Select(w => w.Tag)],
+                    [.. writes.Select(w => VariantConversion.ToClrValue(w.Value))],
+                    cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                Log.Logger.Error(ex, "Failed to write the values of {Count} tags", writes.Count);
+            }
+
+            bool complete = (results != null) && (results.Count == writes.Count);
+            for (int i = 0; i < writes.Count; i++)
+            {
+                AssetTagResult result = complete ? results[i] : null;
+                if (result?.IsSuccess == true)
+                {
+                    outcomes[writes[i].NodeId] = new DriverWriteOutcome(null, asset.IsConnected);
+                    continue;
+                }
+
+                Program.Telemetry.TagWriteErrors.Add(1);
+                if (result?.Error != null)
+                {
+                    Log.Logger.Error(result.Error, "Failed to write value for tag: {TagName}", writes[i].Tag.Name);
+                }
+
+                outcomes[writes[i].NodeId] = new DriverWriteOutcome(new ServiceResult(StatusCodes.BadDataUnavailable), false);
             }
         }
 
@@ -2883,17 +2945,31 @@ namespace Opc.Ua.Edge.Translator
 
                 // Snapshot the inner list so that a concurrent AddTag()/DeleteAsset()
                 // cannot mutate the collection mid-enumeration.
+                List<AssetTag> dueTags = new();
                 foreach (AssetTag tag in assetTags.ToArray())
+                {
+                    int effectivePollingIntervalMs = tag.PollingInterval <= 0 ? 1000 : tag.PollingInterval;
+                    if (nowMs % effectivePollingIntervalMs < 1000)
+                    {
+                        // on a poll boundary for this tag this second
+                        dueTags.Add(tag);
+                    }
+                }
+
+                if (dueTags.Count > 1 && asset is IBatchAsset batchAsset)
+                {
+                    if (!await ReadTagBatchAsync(assetId, batchAsset, dueTags, shutdownToken).ConfigureAwait(false))
+                    {
+                        return;
+                    }
+
+                    continue;
+                }
+
+                foreach (AssetTag tag in dueTags)
                 {
                     try
                     {
-                        int effectivePollingIntervalMs = tag.PollingInterval <= 0 ? 1000 : tag.PollingInterval;
-                        if (nowMs % effectivePollingIntervalMs >= 1000)
-                        {
-                            // not on a poll boundary for this tag this second
-                            continue;
-                        }
-
                         if (!IsReconnectAttemptDue(assetId))
                         {
                             // we are inside a backoff window — surface BadDataUnavailable but don't hammer the asset
@@ -2940,6 +3016,91 @@ namespace Opc.Ua.Edge.Translator
                     }
                 }
             }
+        }
+
+        // Reads all due tags of an asset that transfers many tags in one request with one call.
+        // A tag the asset could not read turns bad on its own; when the request as a whole fails,
+        // all tags turn bad and the asset reconnects, as when a single read throws.
+        // Returns false when the host is shutting down.
+        private async Task<bool> ReadTagBatchAsync(string assetId, IBatchAsset asset, List<AssetTag> tags, CancellationToken shutdownToken)
+        {
+            if (!IsReconnectAttemptDue(assetId))
+            {
+                // we are inside a backoff window — surface BadDataUnavailable but don't hammer the asset
+                foreach (AssetTag tag in tags)
+                {
+                    UpdateUAServerVariable(tag, 0, false);
+                    UpdateUAServerProperty(tag, 0, false);
+                }
+
+                return true;
+            }
+
+            Program.Telemetry.TagReads.Add(tags.Count);
+            IReadOnlyList<AssetTagResult> results;
+            try
+            {
+                results = await asset.ReadManyAsync(tags, shutdownToken).ConfigureAwait(false);
+                if (results == null || results.Count != tags.Count)
+                {
+                    throw new InvalidOperationException($"The asset returned {results?.Count ?? 0} results for {tags.Count} tags.");
+                }
+            }
+            catch (OperationCanceledException) when (shutdownToken.IsCancellationRequested)
+            {
+                return false;
+            }
+            catch (Exception ex)
+            {
+                Program.Telemetry.TagReadErrors.Add(tags.Count);
+                foreach (AssetTag tag in tags)
+                {
+                    UpdateUAServerVariable(tag, 0, false);
+                    UpdateUAServerProperty(tag, 0, false);
+                }
+
+                Log.Logger.Error(ex, "Failed to read {Count} tags of asset {AssetId}", tags.Count, assetId);
+                await TryReconnectAsync(assetId, asset, shutdownToken).ConfigureAwait(false);
+                return !shutdownToken.IsCancellationRequested;
+            }
+
+            bool connected = asset.IsConnected;
+            for (int i = 0; i < tags.Count; i++)
+            {
+                AssetTag tag = tags[i];
+                AssetTagResult result = results[i];
+                if (result?.IsSuccess != true)
+                {
+                    Program.Telemetry.TagReadErrors.Add(1);
+                    UpdateUAServerVariable(tag, 0, false);
+                    UpdateUAServerProperty(tag, 0, false);
+                    Log.Logger.Error(result?.Error, "Failed to read tag: {TagName}, Asset: {AssetId}", tag.Name, assetId);
+                    continue;
+                }
+
+                try
+                {
+                    UpdateUAServerVariable(tag, result.Value, connected);
+                    UpdateUAServerProperty(tag, result.Value, connected);
+                }
+                catch (Exception ex)
+                {
+                    Program.Telemetry.TagReadErrors.Add(1);
+                    Log.Logger.Error(ex, "Failed to update tag: {TagName}, Asset: {AssetId}", tag.Name, assetId);
+                }
+            }
+
+            if (connected)
+            {
+                ResetReconnectState(assetId);
+            }
+            else
+            {
+                Program.Telemetry.TagReadErrors.Add(1);
+                await TryReconnectAsync(assetId, asset, shutdownToken).ConfigureAwait(false);
+            }
+
+            return !shutdownToken.IsCancellationRequested;
         }
 
         private bool IsReconnectAttemptDue(string assetId)

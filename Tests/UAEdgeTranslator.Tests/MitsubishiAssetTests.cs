@@ -21,7 +21,7 @@ namespace UAEdgeTranslator.Tests
     /// endpoints, device addresses, data types and the forms of Thing Descriptions, against an in-memory
     /// MELSEC controller answering the 3E and 4E frames in binary and ASCII code.
     /// </summary>
-    public class MitsubishiAssetTests
+    public partial class MitsubishiAssetTests
     {
         private const string Base = "mcp://192.168.3.39:5007/0,255/";
 
@@ -1428,6 +1428,15 @@ namespace UAEdgeTranslator.Tests
 
             public ushort EndCode { get; set; }
 
+            /// <summary>Commands answered with end code 0xC059, command not supported.</summary>
+            public HashSet<ushort> RejectedCommands { get; } = [];
+
+            /// <summary>Devices any request touching is answered with end code 0xC056, device out of range.</summary>
+            public HashSet<string> RejectedDevices { get; } = [];
+
+            /// <summary>The blocks of Multiple Block Batch Read and Write and the bits of Random Write.</summary>
+            public List<(ushort Command, string Device, uint Number, int Points)> Blocks { get; } = [];
+
             public bool Silent { get; set; }
 
             public int Connections { get; private set; }
@@ -1522,6 +1531,11 @@ namespace UAEdgeTranslator.Tests
                     timer = (ushort)Hex(s, p + 14, 4);
                     command = (ushort)Hex(s, p + 18, 4);
                     subcommand = (ushort)Hex(s, p + 22, 4);
+                    if (IsMultiple(command))
+                    {
+                        return HandleMultiple(new Cursor(this, s, null, p + 26), serial, network, station, ioNumber, moduleStation, timer, command, subcommand);
+                    }
+
                     string code = s.Substring(p + 26, 2);
                     device = McDevice.All.Single(d => d.AsciiCode == code);
                     number = Convert.ToUInt32(s.Substring(p + 28, 6), device.Radix(Settings.Series));
@@ -1566,6 +1580,11 @@ namespace UAEdgeTranslator.Tests
                     timer = U16(frame, p + 7);
                     command = U16(frame, p + 9);
                     subcommand = U16(frame, p + 11);
+                    if (IsMultiple(command))
+                    {
+                        return HandleMultiple(new Cursor(this, null, frame, p + 13), serial, network, station, ioNumber, moduleStation, timer, command, subcommand);
+                    }
+
                     number = (uint)(frame[p + 13] | (frame[p + 14] << 8) | (frame[p + 15] << 16));
                     byte code = frame[p + 16];
                     device = McDevice.All.Single(d => d.Code == code);
@@ -1604,7 +1623,8 @@ namespace UAEdgeTranslator.Tests
 
                 List<ushort> readWords = [];
                 List<bool> readBits = [];
-                if (EndCode == 0)
+                ushort endCode = RejectedDevices.Contains(device.Name) ? (ushort)0xC056 : EndCode;
+                if (endCode == 0)
                 {
                     if (command == McCommands.BatchWrite)
                     {
@@ -1636,11 +1656,117 @@ namespace UAEdgeTranslator.Tests
                     }
                 }
 
-                if (ascii)
+                return Respond(serial, network, station, ioNumber, moduleStation, command, subcommand, endCode, readWords, readBits);
+            }
+
+            private static bool IsMultiple(ushort command)
+            {
+                return command == McCommands.MultipleBlockRead || command == McCommands.MultipleBlockWrite || command == McCommands.RandomWrite;
+            }
+
+            private byte[] HandleMultiple(Cursor cursor, ushort serial, int network, int station, int ioNumber, int moduleStation, ushort timer, ushort command, ushort subcommand)
+            {
+                List<(McDevice Device, uint Number, int Points, ushort[] Data)> blocks = [];
+                List<(McDevice Device, uint Number, bool Value)> bits = [];
+                int wordBlocks = 0;
+                if (command == McCommands.RandomWrite)
+                {
+                    Assert.Equal(McCommands.BitUnits, subcommand);
+                    int count = cursor.Count();
+                    for (int i = 0; i < count; i++)
+                    {
+                        (McDevice device, uint number) = cursor.Device();
+                        Assert.True(device.IsBit, "Random Write in bit units of a word device");
+                        bits.Add((device, number, cursor.BitValue()));
+                    }
+
+                    Assert.InRange(count, 1, McCommands.MaxRandomBits);
+                }
+                else
+                {
+                    Assert.Equal(McCommands.WordUnits, subcommand);
+                    wordBlocks = cursor.Count();
+                    int bitBlocks = cursor.Count();
+                    for (int i = 0; i < wordBlocks + bitBlocks; i++)
+                    {
+                        (McDevice device, uint number) = cursor.Device();
+                        Assert.Equal(i >= wordBlocks, device.IsBit);
+                        int points = cursor.Points();
+                        ushort[] data = command == McCommands.MultipleBlockWrite
+                            ? Enumerable.Range(0, points).Select(_ => cursor.Word()).ToArray()
+                            : null;
+                        blocks.Add((device, number, points, data));
+                    }
+
+                    int total = blocks.Sum(b => b.Points) + (command == McCommands.MultipleBlockWrite ? 4 * blocks.Count : 0);
+                    Assert.InRange(blocks.Count, 1, McCommands.MaxBlocks);
+                    Assert.InRange(total, 1, McCommands.MaxBlockPoints);
+                }
+
+                Assert.True(cursor.AtEnd, "data after the last block");
+                Requests.Add(new McRequest(command, subcommand, null, 0, blocks.Count + bits.Count, timer));
+                Destinations.Add((network, station, ioNumber, moduleStation));
+                foreach ((McDevice device, uint number, int points, _) in blocks)
+                {
+                    Blocks.Add((command, device.Name, number, points));
+                }
+
+                foreach ((McDevice device, uint number, _) in bits)
+                {
+                    Blocks.Add((command, device.Name, number, 1));
+                }
+
+                if (Silent)
+                {
+                    return null;
+                }
+
+                ushort endCode = EndCode;
+                if (RejectedCommands.Contains(command))
+                {
+                    endCode = 0xC059;
+                }
+                else if ((endCode == 0) && (blocks.Any(b => RejectedDevices.Contains(b.Device.Name)) || bits.Any(b => RejectedDevices.Contains(b.Device.Name))))
+                {
+                    endCode = 0xC056;
+                }
+
+                List<ushort> readWords = [];
+                if (endCode == 0)
+                {
+                    foreach ((McDevice device, uint number, int points, ushort[] data) in blocks)
+                    {
+                        for (int i = 0; i < points; i++)
+                        {
+                            uint index = number + ((uint)i * (device.IsBit ? 16u : 1u));
+                            if (data != null)
+                            {
+                                WriteWord(device, index, data[i]);
+                            }
+                            else
+                            {
+                                readWords.Add(ReadWord(device, index));
+                            }
+                        }
+                    }
+
+                    foreach ((McDevice device, uint number, bool value) in bits)
+                    {
+                        Bits[(device.Name, number)] = value;
+                    }
+                }
+
+                return Respond(serial, network, station, ioNumber, moduleStation, command, subcommand, endCode, readWords, []);
+            }
+
+            private byte[] Respond(ushort serial, int network, int station, int ioNumber, int moduleStation, ushort command, ushort subcommand, ushort endCode, List<ushort> readWords, List<bool> readBits)
+            {
+                bool fourE = Settings.Frame == McFrameFormat.Frame4E;
+                if (Settings.DataCode == McDataCode.Ascii)
                 {
                     StringBuilder body = new();
-                    body.Append(EndCode.ToString("X4", CultureInfo.InvariantCulture));
-                    if (EndCode != 0)
+                    body.Append(endCode.ToString("X4", CultureInfo.InvariantCulture));
+                    if (endCode != 0)
                     {
                         body.Append(network.ToString("X2", CultureInfo.InvariantCulture)).Append(station.ToString("X2", CultureInfo.InvariantCulture))
                             .Append(ioNumber.ToString("X4", CultureInfo.InvariantCulture)).Append(moduleStation.ToString("X2", CultureInfo.InvariantCulture))
@@ -1665,8 +1791,8 @@ namespace UAEdgeTranslator.Tests
                 }
 
                 List<byte> response = [];
-                response.AddRange(BitConverter.GetBytes(EndCode));
-                if (EndCode != 0)
+                response.AddRange(BitConverter.GetBytes(endCode));
+                if (endCode != 0)
                 {
                     response.AddRange([(byte)network, (byte)station, (byte)ioNumber, (byte)(ioNumber >> 8), (byte)moduleStation]);
                     response.AddRange(BitConverter.GetBytes(command));
@@ -1693,6 +1819,67 @@ namespace UAEdgeTranslator.Tests
             private static int Hex(string text, int start, int length) => int.Parse(text.AsSpan(start, length), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture);
 
             private static ushort U16(byte[] data, int offset) => (ushort)(data[offset] | (data[offset + 1] << 8));
+
+            /// <summary>Reads the body of a multiple block or random request, in ASCII or binary code.</summary>
+            private sealed class Cursor(FakeMcPlc plc, string text, byte[] bytes, int position)
+            {
+                private int _position = position;
+
+                public bool AtEnd => _position == (text?.Length ?? bytes.Length);
+
+                public int Count()
+                {
+                    return text != null ? Take(2) : bytes[_position++];
+                }
+
+                public int Points()
+                {
+                    return text != null ? Take(4) : Take16();
+                }
+
+                public ushort Word()
+                {
+                    return text != null ? (ushort)Take(4) : Take16();
+                }
+
+                public bool BitValue()
+                {
+                    int value = text != null ? Take(2) : bytes[_position++];
+                    Assert.True(value <= 1, $"bit value {value}");
+                    return value == 1;
+                }
+
+                public (McDevice Device, uint Number) Device()
+                {
+                    if (text != null)
+                    {
+                        string code = text.Substring(_position, 2);
+                        McDevice device = McDevice.All.Single(d => d.AsciiCode == code);
+                        uint number = Convert.ToUInt32(text.Substring(_position + 2, 6), device.Radix(plc.Settings.Series));
+                        _position += 8;
+                        return (device, number);
+                    }
+
+                    uint binaryNumber = (uint)(bytes[_position] | (bytes[_position + 1] << 8) | (bytes[_position + 2] << 16));
+                    byte binaryCode = bytes[_position + 3];
+                    _position += 4;
+                    return (McDevice.All.Single(d => d.Code == binaryCode), binaryNumber);
+                }
+
+                private int Take(int length)
+                {
+                    int value = Hex(text, _position, length);
+                    _position += length;
+                    return value;
+                }
+
+                private ushort Take16()
+                {
+                    ushort value = U16(bytes, _position);
+                    _position += 2;
+                    return value;
+                }
+            }
         }
 
         /// <summary>The connection to a <see cref="FakeMcPlc"/>: each write is one request, whose response is then read.</summary>

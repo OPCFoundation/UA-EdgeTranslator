@@ -2,6 +2,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
 {
     using Opc.Ua.Edge.Translator.Models;
     using System;
+    using System.Collections.Generic;
     using System.Globalization;
     using System.IO;
     using System.Net.Sockets;
@@ -23,7 +24,34 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
 
         /// <summary>The subcommand of the Q/L format in bit units.</summary>
         public const ushort BitUnits = 0x0001;
+
+        /// <summary>Multiple Block Batch Read: several blocks of word devices and of bit devices in word units.</summary>
+        public const ushort MultipleBlockRead = 0x0406;
+
+        /// <summary>Multiple Block Batch Write: several blocks of word devices and of bit devices in word units.</summary>
+        public const ushort MultipleBlockWrite = 0x1406;
+
+        /// <summary>Random Write: separate devices, used in bit units to set or reset single bits.</summary>
+        public const ushort RandomWrite = 0x1402;
+
+        /// <summary>The blocks of one Multiple Block Batch Read or Write.</summary>
+        public const int MaxBlocks = 120;
+
+        /// <summary>
+        /// The points of one Multiple Block Batch Read; a Multiple Block Batch Write counts four more points per
+        /// block for its block specifications.
+        /// </summary>
+        public const int MaxBlockPoints = 960;
+
+        /// <summary>The bits of one Random Write in bit units.</summary>
+        public const int MaxRandomBits = 188;
     }
+
+    /// <summary>A block of consecutive devices: words of a word device, or 16-bit words of a bit device.</summary>
+    public readonly record struct McBlock(McDevice Device, uint Number, int Points);
+
+    /// <summary>A single bit device and the state a Random Write sets it to.</summary>
+    public readonly record struct McBitPoint(McDevice Device, uint Number, bool Value);
 
     /// <summary>A request the controller answered with an end code other than zero.</summary>
     public sealed class McProtocolException : Exception
@@ -108,6 +136,168 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                 }
             }
 
+            return BinaryFrame(settings, route, serial, timer, body);
+        }
+
+        /// <summary>
+        /// Builds a Multiple Block Batch Read of word device blocks and bit device blocks; the response holds the
+        /// words of the word blocks, then those of the bit blocks, in the order of the blocks.
+        /// </summary>
+        public static byte[] BuildMultiBlockRead(McSettings settings, McEndpoint route, ushort serial, ushort timer, IReadOnlyList<McBlock> wordBlocks, IReadOnlyList<McBlock> bitBlocks)
+        {
+            return BuildMultiBlock(settings, route, serial, timer, McCommands.MultipleBlockRead, wordBlocks, null, bitBlocks, null);
+        }
+
+        /// <summary>Builds a Multiple Block Batch Write of word device blocks and bit device blocks with their words.</summary>
+        public static byte[] BuildMultiBlockWrite(
+            McSettings settings,
+            McEndpoint route,
+            ushort serial,
+            ushort timer,
+            IReadOnlyList<McBlock> wordBlocks,
+            IReadOnlyList<ushort[]> wordData,
+            IReadOnlyList<McBlock> bitBlocks,
+            IReadOnlyList<ushort[]> bitData)
+        {
+            ArgumentNullException.ThrowIfNull(wordData);
+            ArgumentNullException.ThrowIfNull(bitData);
+            return BuildMultiBlock(settings, route, serial, timer, McCommands.MultipleBlockWrite, wordBlocks, wordData, bitBlocks, bitData);
+        }
+
+        /// <summary>Builds a Random Write in bit units, which sets or resets each bit device on its own.</summary>
+        public static byte[] BuildRandomBitWrite(McSettings settings, McEndpoint route, ushort serial, ushort timer, IReadOnlyList<McBitPoint> points)
+        {
+            ArgumentNullException.ThrowIfNull(settings);
+            ArgumentNullException.ThrowIfNull(route);
+            ArgumentNullException.ThrowIfNull(points);
+
+            if (settings.DataCode == McDataCode.Ascii)
+            {
+                StringBuilder text = new();
+                text.Append(Hex(McCommands.RandomWrite, 4)).Append(Hex(McCommands.BitUnits, 4)).Append(Hex((uint)points.Count, 2));
+                foreach (McBitPoint point in points)
+                {
+                    AppendAsciiDevice(text, settings, point.Device, point.Number);
+                    text.Append(point.Value ? "01" : "00");
+                }
+
+                return AsciiFrame(settings, route, serial, timer, text);
+            }
+
+            using MemoryStream body = new();
+            WriteUInt16(body, McCommands.RandomWrite);
+            WriteUInt16(body, McCommands.BitUnits);
+            body.WriteByte((byte)points.Count);
+            foreach (McBitPoint point in points)
+            {
+                WriteBinaryDevice(body, point.Device, point.Number);
+                body.WriteByte(point.Value ? (byte)0x01 : (byte)0x00);
+            }
+
+            return BinaryFrame(settings, route, serial, timer, body);
+        }
+
+        private static byte[] BuildMultiBlock(
+            McSettings settings,
+            McEndpoint route,
+            ushort serial,
+            ushort timer,
+            ushort command,
+            IReadOnlyList<McBlock> wordBlocks,
+            IReadOnlyList<ushort[]> wordData,
+            IReadOnlyList<McBlock> bitBlocks,
+            IReadOnlyList<ushort[]> bitData)
+        {
+            ArgumentNullException.ThrowIfNull(settings);
+            ArgumentNullException.ThrowIfNull(route);
+            ArgumentNullException.ThrowIfNull(wordBlocks);
+            ArgumentNullException.ThrowIfNull(bitBlocks);
+
+            if (settings.DataCode == McDataCode.Ascii)
+            {
+                StringBuilder text = new();
+                text.Append(Hex(command, 4)).Append(Hex(McCommands.WordUnits, 4))
+                    .Append(Hex((uint)wordBlocks.Count, 2)).Append(Hex((uint)bitBlocks.Count, 2));
+                AppendAsciiBlocks(text, settings, wordBlocks, wordData);
+                AppendAsciiBlocks(text, settings, bitBlocks, bitData);
+                return AsciiFrame(settings, route, serial, timer, text);
+            }
+
+            using MemoryStream body = new();
+            WriteUInt16(body, command);
+            WriteUInt16(body, McCommands.WordUnits);
+            body.WriteByte((byte)wordBlocks.Count);
+            body.WriteByte((byte)bitBlocks.Count);
+            WriteBinaryBlocks(body, wordBlocks, wordData);
+            WriteBinaryBlocks(body, bitBlocks, bitData);
+            return BinaryFrame(settings, route, serial, timer, body);
+        }
+
+        private static void WriteBinaryBlocks(MemoryStream body, IReadOnlyList<McBlock> blocks, IReadOnlyList<ushort[]> data)
+        {
+            for (int i = 0; i < blocks.Count; i++)
+            {
+                WriteBinaryDevice(body, blocks[i].Device, blocks[i].Number);
+                WriteUInt16(body, (ushort)blocks[i].Points);
+                if (data != null)
+                {
+                    foreach (ushort word in BlockData(blocks[i], data[i]))
+                    {
+                        WriteUInt16(body, word);
+                    }
+                }
+            }
+        }
+
+        private static void AppendAsciiBlocks(StringBuilder text, McSettings settings, IReadOnlyList<McBlock> blocks, IReadOnlyList<ushort[]> data)
+        {
+            for (int i = 0; i < blocks.Count; i++)
+            {
+                AppendAsciiDevice(text, settings, blocks[i].Device, blocks[i].Number);
+                text.Append(Hex((uint)blocks[i].Points, 4));
+                if (data != null)
+                {
+                    foreach (ushort word in BlockData(blocks[i], data[i]))
+                    {
+                        text.Append(Hex(word, 4));
+                    }
+                }
+            }
+        }
+
+        private static ushort[] BlockData(McBlock block, ushort[] words)
+        {
+            if ((words == null) || (words.Length != block.Points))
+            {
+                throw new ArgumentException($"The block {block.Device.Name}{block.Number} of {block.Points} points has {words?.Length ?? 0} words of data.");
+            }
+
+            return words;
+        }
+
+        private static void WriteBinaryDevice(MemoryStream body, McDevice device, uint number)
+        {
+            ArgumentNullException.ThrowIfNull(device);
+            body.WriteByte((byte)number);
+            body.WriteByte((byte)(number >> 8));
+            body.WriteByte((byte)(number >> 16));
+            body.WriteByte(device.Code);
+        }
+
+        private static void AppendAsciiDevice(StringBuilder text, McSettings settings, McDevice device, uint number)
+        {
+            ArgumentNullException.ThrowIfNull(device);
+            string digits = device.FormatNumber(number, settings.Series);
+            if (digits.Length > 6)
+            {
+                throw new ArgumentOutOfRangeException(nameof(number), $"The device number {digits} of {device.Name} does not fit in the six characters of ASCII code.");
+            }
+
+            text.Append(device.AsciiCode).Append(digits.PadLeft(6, '0'));
+        }
+
+        private static byte[] BinaryFrame(McSettings settings, McEndpoint route, ushort serial, ushort timer, MemoryStream body)
+        {
             using MemoryStream frame = new();
             if (settings.Frame == McFrameFormat.Frame4E)
             {
@@ -171,6 +361,11 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                 }
             }
 
+            return AsciiFrame(settings, route, serial, timer, body);
+        }
+
+        private static byte[] AsciiFrame(McSettings settings, McEndpoint route, ushort serial, ushort timer, StringBuilder body)
+        {
             StringBuilder frame = new();
             frame.Append(settings.Frame == McFrameFormat.Frame4E ? "5400" + Hex(serial, 4) + "0000" : "5000");
             frame.Append(Hex(route.Network, 2))
@@ -448,6 +643,68 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             ExpectNoData(data);
         }
 
+        /// <summary>
+        /// Reads several blocks with Multiple Block Batch Read: the words of the word device blocks, then the
+        /// words of the bit device blocks, in the order of the blocks.
+        /// </summary>
+        public async Task<ushort[]> ReadBlocksAsync(IReadOnlyList<McBlock> wordBlocks, IReadOnlyList<McBlock> bitBlocks, ushort timer, TimeSpan timeout, CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(wordBlocks);
+            ArgumentNullException.ThrowIfNull(bitBlocks);
+            int points = 0;
+            foreach (McBlock block in wordBlocks)
+            {
+                points += block.Points;
+            }
+
+            foreach (McBlock block in bitBlocks)
+            {
+                points += block.Points;
+            }
+
+            byte[] data = await SendAsync(
+                serial => McFrames.BuildMultiBlockRead(Settings, Endpoint, serial, timer, wordBlocks, bitBlocks),
+                $"{wordBlocks.Count + bitBlocks.Count} blocks",
+                "read",
+                timeout,
+                cancellationToken).ConfigureAwait(false);
+            return McFrames.DecodeWords(Settings, data, points);
+        }
+
+        /// <summary>Writes several blocks with Multiple Block Batch Write.</summary>
+        public async Task WriteBlocksAsync(
+            IReadOnlyList<McBlock> wordBlocks,
+            IReadOnlyList<ushort[]> wordData,
+            IReadOnlyList<McBlock> bitBlocks,
+            IReadOnlyList<ushort[]> bitData,
+            ushort timer,
+            TimeSpan timeout,
+            CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(wordBlocks);
+            ArgumentNullException.ThrowIfNull(bitBlocks);
+            byte[] data = await SendAsync(
+                serial => McFrames.BuildMultiBlockWrite(Settings, Endpoint, serial, timer, wordBlocks, wordData, bitBlocks, bitData),
+                $"{wordBlocks.Count + bitBlocks.Count} blocks",
+                "write",
+                timeout,
+                cancellationToken).ConfigureAwait(false);
+            ExpectNoData(data);
+        }
+
+        /// <summary>Sets or resets bit devices with Random Write in bit units.</summary>
+        public async Task WriteRandomBitsAsync(IReadOnlyList<McBitPoint> points, ushort timer, TimeSpan timeout, CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(points);
+            byte[] data = await SendAsync(
+                serial => McFrames.BuildRandomBitWrite(Settings, Endpoint, serial, timer, points),
+                $"{points.Count} bits",
+                "write",
+                timeout,
+                cancellationToken).ConfigureAwait(false);
+            ExpectNoData(data);
+        }
+
         private static void ExpectNoData(byte[] data)
         {
             if (data.Length != 0)
@@ -480,7 +737,16 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         {
             ArgumentNullException.ThrowIfNull(device);
             string target = device.Name + device.FormatNumber(number, Settings.Series);
+            return await SendAsync(
+                serial => McFrames.BuildRequest(Settings, Endpoint, serial, timer, command, subcommand, device, number, points, words, bits),
+                target,
+                operation,
+                timeout,
+                cancellationToken).ConfigureAwait(false);
+        }
 
+        private async Task<byte[]> SendAsync(Func<ushort, byte[]> build, string target, string operation, TimeSpan timeout, CancellationToken cancellationToken)
+        {
             using CancellationTokenSource timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeoutSource.CancelAfter(timeout);
             CancellationToken token = timeoutSource.Token;
@@ -500,7 +766,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                 Stream stream = _stream;
 
                 ushort serial = unchecked(++_serial);
-                byte[] request = McFrames.BuildRequest(Settings, Endpoint, serial, timer, command, subcommand, device, number, points, words, bits);
+                byte[] request = build(serial);
                 await stream.WriteAsync(request, token).ConfigureAwait(false);
                 await stream.FlushAsync(token).ConfigureAwait(false);
 

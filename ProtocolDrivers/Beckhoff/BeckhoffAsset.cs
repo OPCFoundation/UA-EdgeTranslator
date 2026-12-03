@@ -10,6 +10,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
     using System.Collections;
     using System.Collections.Concurrent;
     using System.Collections.Generic;
+    using System.Diagnostics;
     using System.Globalization;
     using System.IO;
     using System.Linq;
@@ -55,7 +56,14 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
     /// <c>adsv:scale</c> and <c>adsv:offset</c>, and observes with device notifications when a
     /// form names the AddDeviceNotification service.
     /// </summary>
-    public class BeckhoffAsset : IAsset
+    /// <remarks>
+    /// Variables are polled with ReadByHandle by default: each symbol gets one handle, which is kept until the
+    /// asset disconnects, and many variables are read or written with one ADS sum command. Device notifications
+    /// move the polling into the real-time context of the PLC, so they are used only where a form asks for them,
+    /// at most <see cref="MaxDeviceNotifications"/> per device; further forms are polled. When the PLC program is
+    /// downloaded again, the symbol version changes, and the asset registers its notifications and handles anew.
+    /// </remarks>
+    public partial class BeckhoffAsset : IBatchAsset
     {
         /// <summary>The environment variable that configures the source AMS Net ID of this translator.</summary>
         public const string SourceNetIdVariable = "ADS_SOURCE_AMS_NET_ID";
@@ -97,6 +105,14 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
 
         private readonly SemaphoreSlim _notificationLock = new(1, 1);
 
+        private readonly ConcurrentDictionary<string, bool> _polledNotifications = new();
+
+        private int _symbolVersion = -1;
+
+        private long _nextSymbolVersionCheck;
+
+        private volatile bool _symbolVersionUnsupported;
+
         private AdsClient _adsClient = null;
 
         private AdsEndpoint _endpoint = null;
@@ -104,6 +120,15 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         private string _remoteEndpoint = string.Empty;
 
         public bool IsConnected { get; private set; } = false;
+
+        /// <summary>
+        /// The most device notifications the asset adds on the device. TwinCAT allows about 500 per connection,
+        /// and each one loads the real-time context of the PLC; forms beyond the limit are polled.
+        /// </summary>
+        public int MaxDeviceNotifications { get; set; } = 500;
+
+        /// <summary>How often reads of notified forms check whether the PLC program was downloaded again.</summary>
+        public TimeSpan SymbolVersionCheckInterval { get; set; } = TimeSpan.FromSeconds(1);
 
         static BeckhoffAsset()
         {
@@ -203,10 +228,16 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             List<NotificationState> notifications = [.. _notifications.Values];
             _notifications.Clear();
             _notificationsByHandle.Clear();
+            _polledNotifications.Clear();
             _lastValues.Clear();
+            List<uint> handles = TakeHandles();
+            _symbolVersion = -1;
+            _nextSymbolVersionCheck = 0;
+            _symbolVersionUnsupported = false;
 
             if (client == null)
             {
+                _sumCommandsUnsupported = false;
                 return;
             }
 
@@ -229,8 +260,8 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                         }
                     }
 
-                    // release the cached symbol handles (SYM_RELEASEHND) so they do not pile up in the TwinCAT runtime
-                    await client.ReleaseActiveSymhandlesAsync(timeout.Token).ConfigureAwait(false);
+                    // release the symbol handles (SYM_RELEASEHND) so they do not pile up in the TwinCAT runtime
+                    await ReleaseHandlesAsync(client, handles, timeout.Token).ConfigureAwait(false);
                 }
             }
             catch (Exception ex)
@@ -239,6 +270,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             }
             finally
             {
+                _sumCommandsUnsupported = false;
                 client.OnNotification -= OnNotification;
                 client.ClearSymhandleDictionary();
                 client.Dispose();
@@ -396,22 +428,40 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             AdsForm form = parsed.Form;
 
             byte[] bytes;
-            if (form.UsesDeviceNotification)
+            if (IsNotified(parsed))
             {
                 bytes = await ReadNotifiedAsync(client, parsed, cancellationToken).ConfigureAwait(false);
             }
-            else if (!form.HasOp(AdsForm.ReadProperty) && !form.HasOp(AdsForm.ObserveProperty)
-                && _lastValues.TryGetValue(parsed.Address.Key, out byte[] cached) && (cached.Length == form.TotalSize))
+            else if (TryGetWrittenValue(parsed, out byte[] cached))
             {
-                // a write-only form does not read the device while a written value is known
                 bytes = cached;
             }
             else
             {
-                bytes = await ReadBytesAsync(client, parsed, cancellationToken).ConfigureAwait(false);
+                bytes = await ReadPolledAsync(client, parsed, cancellationToken).ConfigureAwait(false);
             }
 
             return Decode(form, bytes);
+        }
+
+        /// <summary>Whether a form is served by a device notification rather than by polling.</summary>
+        private bool IsNotified(ParsedTag parsed)
+        {
+            return parsed.Form.UsesDeviceNotification && !_polledNotifications.ContainsKey(NotificationKey(parsed));
+        }
+
+        /// <summary>A write-only form does not read the device while a written value is known.</summary>
+        private bool TryGetWrittenValue(ParsedTag parsed, out byte[] bytes)
+        {
+            AdsForm form = parsed.Form;
+            if (!form.HasOp(AdsForm.ReadProperty) && !form.HasOp(AdsForm.ObserveProperty)
+                && _lastValues.TryGetValue(parsed.Address.Key, out bytes) && (bytes.Length == form.TotalSize))
+            {
+                return true;
+            }
+
+            bytes = null;
+            return false;
         }
 
         public async Task WriteAsync(AssetTag tag, object value, CancellationToken cancellationToken = default)
@@ -421,7 +471,6 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             // encode first, so that a value the variable cannot hold never reaches the device
             byte[] bytes = Encode(parsed.Form, value);
             AdsClient client = _adsClient ?? throw new InvalidOperationException("Not connected to the Beckhoff PLC.");
-            AdsAddress address = parsed.Address;
 
             if (parsed.Form.IsStructure)
             {
@@ -431,6 +480,12 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                 bytes = Encode(parsed.Form, value, current);
             }
 
+            await WriteBytesAsync(client, parsed, bytes, cancellationToken).ConfigureAwait(false);
+        }
+
+        private async Task WriteBytesAsync(AdsClient client, ParsedTag parsed, byte[] bytes, CancellationToken cancellationToken)
+        {
+            AdsAddress address = parsed.Address;
             await WithTimeoutAsync(
                 parsed.Form,
                 async token =>
@@ -466,7 +521,13 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         public async Task UnobserveAsync(AssetTag tag, CancellationToken cancellationToken = default)
         {
             ParsedTag parsed = ParseTag(tag);
-            if (!parsed.Form.UsesDeviceNotification || !_notifications.TryRemove(NotificationKey(parsed), out NotificationState notification))
+            if (!parsed.Form.UsesDeviceNotification)
+            {
+                return;
+            }
+
+            _polledNotifications.TryRemove(NotificationKey(parsed), out _);
+            if (!_notifications.TryRemove(NotificationKey(parsed), out NotificationState notification))
             {
                 return;
             }
@@ -683,21 +744,26 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             return form.ToObject<AdsForm>();
         }
 
-        private static async Task<T> WithTimeoutAsync<T>(AdsForm form, Func<CancellationToken, Task<T>> operation, CancellationToken cancellationToken)
+        private static Task<T> WithTimeoutAsync<T>(AdsForm form, Func<CancellationToken, Task<T>> operation, CancellationToken cancellationToken)
+        {
+            return WithTimeoutAsync(form.EffectiveTimeout, operation, cancellationToken);
+        }
+
+        private static async Task<T> WithTimeoutAsync<T>(long milliseconds, Func<CancellationToken, Task<T>> operation, CancellationToken cancellationToken)
         {
             using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(TimeSpan.FromMilliseconds(form.EffectiveTimeout));
+            timeout.CancelAfter(TimeSpan.FromMilliseconds(milliseconds));
             try
             {
                 return await operation(timeout.Token).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
-                throw new TimeoutException($"The Beckhoff ADS device did not respond within {form.EffectiveTimeout} ms.");
+                throw new TimeoutException($"The Beckhoff ADS device did not respond within {milliseconds} ms.");
             }
         }
 
-        private static Task<byte[]> ReadBytesAsync(AdsClient client, ParsedTag parsed, CancellationToken cancellationToken)
+        private Task<byte[]> ReadBytesAsync(AdsClient client, ParsedTag parsed, CancellationToken cancellationToken)
         {
             AdsForm form = parsed.Form;
             AdsAddress address = parsed.Address;
@@ -742,10 +808,14 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
 
         /// <summary>
         /// The value of a form observed with device notifications: the first read adds the notification
-        /// on the device, later reads return the value of the latest notification.
+        /// on the device, later reads return the value of the latest notification. When the device has no
+        /// notification left for the form, the form is polled instead.
         /// </summary>
         private async Task<byte[]> ReadNotifiedAsync(AdsClient client, ParsedTag parsed, CancellationToken cancellationToken)
         {
+            // a silent device sends no notifications, so this check also notices a lost connection
+            await CheckSymbolVersionAsync(client, parsed.Form, cancellationToken).ConfigureAwait(false);
+
             string key = NotificationKey(parsed);
             if (_notifications.TryGetValue(key, out NotificationState notification) && (notification.Value != null))
             {
@@ -755,16 +825,35 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             await _notificationLock.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
-                if (!_notifications.TryGetValue(key, out notification))
+                if (!_notifications.TryGetValue(key, out notification) && !_polledNotifications.ContainsKey(key))
                 {
-                    notification = await AddNotificationAsync(client, parsed, cancellationToken).ConfigureAwait(false);
-                    _notificationsByHandle[notification.Handle] = notification;
-                    _notifications[key] = notification;
+                    if (_notifications.Count >= MaxDeviceNotifications)
+                    {
+                        PollInstead(key, parsed, $"the asset already uses {MaxDeviceNotifications} device notifications");
+                    }
+                    else
+                    {
+                        try
+                        {
+                            notification = await AddNotificationAsync(client, parsed, cancellationToken).ConfigureAwait(false);
+                            _notificationsByHandle[notification.Handle] = notification;
+                            _notifications[key] = notification;
+                        }
+                        catch (AdsException ex) when (ex.ErrorCode == AdsError.NoMoreNotificationHandles)
+                        {
+                            PollInstead(key, parsed, "the device has no notification handles left");
+                        }
+                    }
                 }
             }
             finally
             {
                 _notificationLock.Release();
+            }
+
+            if (notification == null)
+            {
+                return await ReadPolledAsync(client, parsed, cancellationToken).ConfigureAwait(false);
             }
 
             byte[] value = notification.Value;
@@ -778,7 +867,100 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             return notification.Value ?? value;
         }
 
-        private static async Task<NotificationState> AddNotificationAsync(AdsClient client, ParsedTag parsed, CancellationToken cancellationToken)
+        private void PollInstead(string key, ParsedTag parsed, string reason)
+        {
+            if (_polledNotifications.TryAdd(key, true))
+            {
+                Log.Logger.Warning("Beckhoff ADS device {Endpoint}: {Address} is polled instead of observed with a device notification, because {Reason}.", _remoteEndpoint, parsed.Address, reason);
+            }
+        }
+
+        /// <summary>
+        /// Reads the symbol version of the PLC (ADSIGRP_SYM_VERSION), at most once per <see cref="SymbolVersionCheckInterval"/>.
+        /// It changes when the PLC program is downloaded again; the notifications and symbol handles of the old program
+        /// are then deleted, and each form registers anew on its next read.
+        /// </summary>
+        private async Task CheckSymbolVersionAsync(AdsClient client, AdsForm form, CancellationToken cancellationToken)
+        {
+            if (_symbolVersionUnsupported)
+            {
+                return;
+            }
+
+            long now = Stopwatch.GetTimestamp();
+            long due = Interlocked.Read(ref _nextSymbolVersionCheck);
+            long next = now + (long)(SymbolVersionCheckInterval.TotalSeconds * Stopwatch.Frequency);
+            if ((now < due) || (Interlocked.CompareExchange(ref _nextSymbolVersionCheck, next, due) != due))
+            {
+                return;
+            }
+
+            byte[] bytes;
+            try
+            {
+                bytes = await WithTimeoutAsync(form, token => ReadByIndexAsync(client, SymbolVersion, 0, 1, token), cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is NotSupportedException || ((ex is AdsException ads) && (ads.ErrorCode is AdsError.ServiceNotSupported or AdsError.InvalidIndexGroup or AdsError.InvalidIndexOffset)))
+            {
+                _symbolVersionUnsupported = true;
+                Log.Logger.Information("The Beckhoff ADS device {Endpoint} has no symbol version ({Message}); device notifications are not renewed after a program download.", _remoteEndpoint, ex.Message);
+                return;
+            }
+
+            if ((bytes == null) || (bytes.Length < 1))
+            {
+                return;
+            }
+
+            int previous = Interlocked.Exchange(ref _symbolVersion, bytes[0]);
+            if ((previous >= 0) && (previous != bytes[0]))
+            {
+                Log.Logger.Information("The PLC program of the Beckhoff ADS device {Endpoint} changed; its device notifications and symbol handles are registered anew.", _remoteEndpoint);
+                await ResetSymbolsAsync(client, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        private async Task ResetSymbolsAsync(AdsClient client, CancellationToken cancellationToken)
+        {
+            await _notificationLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                List<NotificationState> notifications = [.. _notifications.Values];
+                _notifications.Clear();
+                _notificationsByHandle.Clear();
+                _polledNotifications.Clear();
+                List<uint> handles = TakeHandles();
+
+                using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                timeout.CancelAfter(s_cleanupTimeout);
+                try
+                {
+                    foreach (NotificationState notification in notifications)
+                    {
+                        try
+                        {
+                            await client.DeleteNotificationAsync(notification.Handle, timeout.Token).ConfigureAwait(false);
+                        }
+                        catch (AdsException)
+                        {
+                            // the notification ended with the old program
+                        }
+                    }
+
+                    await ReleaseHandlesAsync(client, handles, timeout.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
+                    // the next read notices when the device is gone
+                }
+            }
+            finally
+            {
+                _notificationLock.Release();
+            }
+        }
+
+        private async Task<NotificationState> AddNotificationAsync(AdsClient client, ParsedTag parsed, CancellationToken cancellationToken)
         {
             AdsForm form = parsed.Form;
             AdsAddress address = parsed.Address;
@@ -787,33 +969,24 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
 
             return await WithTimeoutAsync(
                 form,
-                async token =>
-                {
-                    uint indexGroup;
-                    uint indexOffset;
-                    if (address.IsIndexAddress)
-                    {
-                        indexGroup = address.IndexGroup.Value;
-                        indexOffset = address.IndexOffset.Value;
-                    }
-                    else
-                    {
-                        indexGroup = 0xF005;
-                        indexOffset = await client.GetSymhandleByNameAsync(address.Symbol, token).ConfigureAwait(false);
-                    }
-
-                    AdsAddDeviceNotificationCommand command = new(indexGroup, indexOffset, size, mode)
-                    {
-                        // ADS counts both times in 100 ns; the CycleTime setter converts milliseconds itself
-                        CycleTime = (uint)(form.CycleTime ?? 0),
-                        MaxDelay = (uint)((form.MaxDelay ?? 0) * 10000)
-                    };
-
-                    AdsAddDeviceNotificationCommandResponse response = await command.RunAsync(client.Ams, token).ConfigureAwait(false);
-                    command.Notification.NotificationHandle = response.NotificationHandle;
-                    return new NotificationState(response.NotificationHandle, address.Key, (int)size);
-                },
+                token => address.IsIndexAddress
+                    ? AddAsync(address.IndexGroup.Value, address.IndexOffset.Value, token)
+                    : WithSymbolHandleAsync(client, address.Symbol, handle => AddAsync(SymbolValueByHandle, handle, token), token),
                 cancellationToken).ConfigureAwait(false);
+
+            async Task<NotificationState> AddAsync(uint indexGroup, uint indexOffset, CancellationToken token)
+            {
+                AdsAddDeviceNotificationCommand command = new(indexGroup, indexOffset, size, mode)
+                {
+                    // ADS counts both times in 100 ns; the CycleTime setter converts milliseconds itself
+                    CycleTime = (uint)(form.CycleTime ?? 0),
+                    MaxDelay = (uint)((form.MaxDelay ?? 0) * 10000)
+                };
+
+                AdsAddDeviceNotificationCommandResponse response = await command.RunAsync(client.Ams, token).ConfigureAwait(false);
+                command.Notification.NotificationHandle = response.NotificationHandle;
+                return new NotificationState(response.NotificationHandle, address.Key, (int)size);
+            }
         }
 
         private static string NotificationKey(ParsedTag parsed)
@@ -829,12 +1002,12 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         }
 
         /// <summary>
-        /// Runs an ADS operation against the handle of a symbol. The ADS client caches one handle per symbol,
+        /// Runs an ADS operation against the handle of a symbol. The asset caches one handle per symbol,
         /// so repeated polls reuse it; the cached handles are released on disconnect.
         /// </summary>
-        private static async Task<T> WithSymbolHandleAsync<T>(AdsClient client, string symbol, Func<uint, Task<T>> operation, CancellationToken cancellationToken)
+        private async Task<T> WithSymbolHandleAsync<T>(AdsClient client, string symbol, Func<uint, Task<T>> operation, CancellationToken cancellationToken)
         {
-            uint handle = await client.GetSymhandleByNameAsync(symbol, cancellationToken).ConfigureAwait(false);
+            uint handle = await GetHandleAsync(client, symbol, cancellationToken).ConfigureAwait(false);
 
             try
             {
@@ -843,16 +1016,8 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             catch (AdsException ex) when (IsStaleHandle(ex.ErrorCode))
             {
                 // TwinCAT invalidates handles when the PLC program is downloaded again, so get a fresh one and retry once.
-                try
-                {
-                    await client.ReleaseSymhandleAsync(handle, cancellationToken).ConfigureAwait(false);
-                }
-                catch (AdsException)
-                {
-                    // the handle is already gone on the PLC side
-                }
-
-                handle = await client.GetSymhandleByNameAsync(symbol, cancellationToken).ConfigureAwait(false);
+                await DropHandlesAsync(client, [(symbol, handle)], cancellationToken).ConfigureAwait(false);
+                handle = await GetHandleAsync(client, symbol, cancellationToken).ConfigureAwait(false);
                 return await operation(handle).ConfigureAwait(false);
             }
         }

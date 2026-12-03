@@ -10,6 +10,7 @@ namespace UAEdgeTranslator.Tests
     using System.Threading.Tasks;
     using Newtonsoft.Json;
     using Newtonsoft.Json.Linq;
+    using Opc.Ua.Edge.Translator.Interfaces;
     using Opc.Ua.Edge.Translator.Models;
     using Opc.Ua.Edge.Translator.ProtocolDrivers;
     using Viscon.Communication.Ads;
@@ -802,6 +803,250 @@ namespace UAEdgeTranslator.Tests
             Assert.False(plc.Connected);
         }
 
+        [Fact]
+        public async Task ReadMany_gets_handles_and_values_of_many_variables_with_one_sum_command_each()
+        {
+            FakeAdsDevice plc = new();
+            plc.Symbols["MAIN.a"] = BitConverter.GetBytes(1);
+            plc.Symbols["MAIN.b"] = BitConverter.GetBytes(2);
+            plc.Symbols["MAIN.c"] = BitConverter.GetBytes(3.5f);
+            plc.Memory[(0xF020, 0)] = BitConverter.GetBytes((ushort)9);
+            await using BeckhoffAsset asset = await ConnectAsync(plc);
+            AssetTag[] tags = [Tag("MAIN.a?4", "Integer"), Tag("MAIN.b?4", "Integer"), Tag("MAIN.c?4", "Float"), SpecTag(Form("0xF020/0", "adsv:WORD"))];
+
+            IReadOnlyList<AssetTagResult> results = await asset.ReadManyAsync(tags);
+
+            Assert.Equal([1, 2, 3.5f, (ushort)9], results.Select(r => r.Value));
+            Assert.All(results, r => Assert.True(r.IsSuccess));
+            Assert.Equal([(0xF082u, 3u), (0xF080u, 4u)], plc.SumRequests);
+            Assert.Equal(3, plc.HandleRequests.Count);
+
+            // the handles are kept, so the next poll is a single request
+            plc.Symbols["MAIN.b"] = BitConverter.GetBytes(20);
+            int requests = plc.Requests.Count;
+            results = await asset.ReadManyAsync(tags);
+
+            Assert.Equal([1, 20, 3.5f, (ushort)9], results.Select(r => r.Value));
+            Assert.Equal(requests + 1, plc.Requests.Count);
+            Assert.Equal((0xF080u, 4u), plc.SumRequests.Last());
+        }
+
+        [Fact]
+        public async Task ReadMany_fails_only_the_variables_the_device_does_not_know()
+        {
+            FakeAdsDevice plc = new();
+            plc.Symbols["MAIN.a"] = BitConverter.GetBytes(1);
+            plc.Symbols["MAIN.b"] = BitConverter.GetBytes(2);
+            await using BeckhoffAsset asset = await ConnectAsync(plc);
+
+            IReadOnlyList<AssetTagResult> results = await asset.ReadManyAsync([Tag("MAIN.a?4", "Integer"), Tag("MAIN.missing?4", "Integer"), Tag("MAIN.b?4", "Integer"), Tag("?4", "Integer")]);
+
+            Assert.Equal(1, results[0].Value);
+            Assert.Equal(AdsError.SymbolNotFound, Assert.IsType<AdsException>(results[1].Error).ErrorCode);
+            Assert.Equal(2, results[2].Value);
+            Assert.IsAssignableFrom<ArgumentException>(results[3].Error);
+        }
+
+        [Fact]
+        public async Task ReadMany_gets_fresh_handles_after_a_program_download()
+        {
+            FakeAdsDevice plc = new();
+            plc.Symbols["MAIN.a"] = BitConverter.GetBytes(1);
+            plc.Symbols["MAIN.b"] = BitConverter.GetBytes(2);
+            await using BeckhoffAsset asset = await ConnectAsync(plc);
+            AssetTag[] tags = [Tag("MAIN.a?4", "Integer"), Tag("MAIN.b?4", "Integer")];
+            await asset.ReadManyAsync(tags);
+            List<uint> staleHandles = [.. plc.ActiveHandles.Keys];
+
+            plc.DownloadProgram();
+            IReadOnlyList<AssetTagResult> results = await asset.ReadManyAsync(tags);
+
+            Assert.Equal([1, 2], results.Select(r => r.Value));
+            Assert.All(staleHandles, h => Assert.Contains(h, plc.ReleasedHandles));
+            Assert.Equal(4, plc.HandleRequests.Count);
+            Assert.Equal(2, plc.ActiveHandles.Count);
+        }
+
+        [Fact]
+        public async Task WriteMany_writes_many_variables_with_one_sum_command()
+        {
+            FakeAdsDevice plc = new();
+            plc.Symbols["MAIN.a"] = new byte[4];
+            plc.Symbols["MAIN.b"] = new byte[4];
+            plc.Memory[(0xF020, 0)] = new byte[2];
+            await using BeckhoffAsset asset = await ConnectAsync(plc);
+            AssetTag a = Tag("MAIN.a?4", "Integer");
+            AssetTag b = Tag("MAIN.b?4", "Integer");
+            AssetTag word = SpecTag(Form("0xF020/0", "adsv:WORD"));
+
+            IReadOnlyList<AssetTagResult> results = await asset.WriteManyAsync([a, b, word], [5, 6, 7]);
+
+            Assert.All(results, r => Assert.True(r.IsSuccess));
+            Assert.Equal((5, 6, (ushort)7), (BitConverter.ToInt32(plc.Symbols["MAIN.a"]), BitConverter.ToInt32(plc.Symbols["MAIN.b"]), BitConverter.ToUInt16(plc.Memory[(0xF020, 0)])));
+            Assert.Equal([(0xF082u, 2u), (0xF081u, 3u)], plc.SumRequests);
+
+            // a variable the device does not know, or a value the variable cannot hold, fails alone
+            results = await asset.WriteManyAsync([a, Tag("MAIN.missing?4", "Integer"), b], [8, 1, "not a number"]);
+
+            Assert.True(results[0].IsSuccess);
+            Assert.Equal(AdsError.SymbolNotFound, Assert.IsType<AdsException>(results[1].Error).ErrorCode);
+            Assert.False(results[2].IsSuccess);
+            Assert.Equal((8, 6), (BitConverter.ToInt32(plc.Symbols["MAIN.a"]), BitConverter.ToInt32(plc.Symbols["MAIN.b"])));
+        }
+
+        [Fact]
+        public async Task Disconnect_releases_all_symbol_handles_with_one_sum_command()
+        {
+            FakeAdsDevice plc = new();
+            plc.Symbols["MAIN.a"] = new byte[4];
+            plc.Symbols["MAIN.b"] = new byte[4];
+            plc.Symbols["MAIN.c"] = new byte[4];
+            BeckhoffAsset asset = await ConnectAsync(plc);
+            await asset.ReadManyAsync([Tag("MAIN.a?4", "Integer"), Tag("MAIN.b?4", "Integer"), Tag("MAIN.c?4", "Integer")]);
+
+            await asset.DisconnectAsync();
+
+            Assert.Equal((0xF081u, 3u), plc.SumRequests.Last());
+            Assert.Empty(plc.ActiveHandles);
+            Assert.Equal(3, plc.ReleasedHandles.Count);
+        }
+
+        [Fact]
+        public async Task Devices_without_sum_commands_are_read_and_written_one_variable_at_a_time()
+        {
+            FakeAdsDevice plc = new() { SumCommandsSupported = false };
+            plc.Symbols["MAIN.a"] = BitConverter.GetBytes(1);
+            plc.Symbols["MAIN.b"] = BitConverter.GetBytes(2);
+            plc.Symbols["MAIN.c"] = BitConverter.GetBytes(3);
+            await using BeckhoffAsset asset = await ConnectAsync(plc);
+            AssetTag[] tags = [Tag("MAIN.a?4", "Integer"), Tag("MAIN.b?4", "Integer")];
+
+            IReadOnlyList<AssetTagResult> results = await asset.ReadManyAsync(tags);
+            IReadOnlyList<AssetTagResult> written = await asset.WriteManyAsync(tags, [10, 20]);
+            object c = await asset.ReadAsync(Tag("MAIN.c?4", "Integer"));
+
+            Assert.Equal([1, 2], results.Select(r => r.Value));
+            Assert.All(written, r => Assert.True(r.IsSuccess));
+            Assert.Equal((10, 20, 3), (BitConverter.ToInt32(plc.Symbols["MAIN.a"]), BitConverter.ToInt32(plc.Symbols["MAIN.b"]), c));
+
+            // the device refused the first sum command, so the asset sends no more
+            Assert.Single(plc.Requests, r => r.Group is >= 0xF080 and <= 0xF082);
+        }
+
+        [Fact]
+        public async Task Concurrent_reads_share_sum_reads()
+        {
+            FakeAdsDevice plc = new();
+            AssetTag[] tags = new AssetTag[10];
+            for (int i = 0; i < tags.Length; i++)
+            {
+                plc.Symbols[$"MAIN.v{i}"] = BitConverter.GetBytes(i);
+                tags[i] = Tag($"MAIN.v{i}?4", "Integer");
+            }
+
+            await using BeckhoffAsset asset = await ConnectAsync(plc);
+
+            object[] values = await Task.WhenAll(tags.Select(t => asset.ReadAsync(t)));
+
+            Assert.Equal(Enumerable.Range(0, 10).Cast<object>(), values);
+            int reads = plc.Requests.Count(r => ((r.Command == 2) && (r.Group == 0xF005)) || ((r.Command == 9) && (r.Group == 0xF080)));
+            Assert.InRange(reads, 1, 9);
+        }
+
+        [Fact]
+        public async Task Notifications_beyond_the_limit_of_the_asset_are_polled()
+        {
+            FakeAdsDevice plc = new();
+            plc.Symbols["MAIN.a"] = BitConverter.GetBytes(1.5f);
+            plc.Symbols["MAIN.b"] = BitConverter.GetBytes(2.5f);
+            await using BeckhoffAsset asset = await ConnectAsync(plc);
+            asset.MaxDeviceNotifications = 1;
+            AssetTag a = NotifiedTag("MAIN.a");
+            AssetTag b = NotifiedTag("MAIN.b");
+
+            Assert.Equal(1.5f, await asset.ReadAsync(a));
+            Assert.Equal(2.5f, await asset.ReadAsync(b));
+            Assert.Single(plc.Notifications);
+
+            plc.Symbols["MAIN.b"] = BitConverter.GetBytes(3.5f);
+            Assert.Equal(3.5f, await asset.ReadAsync(b));
+            Assert.Equal([1.5f, 3.5f], (await asset.ReadManyAsync([a, b])).Select(r => r.Value));
+        }
+
+        [Fact]
+        public async Task Notifications_the_device_refuses_are_polled()
+        {
+            FakeAdsDevice plc = new() { MaxNotifications = 1 };
+            plc.Symbols["MAIN.a"] = BitConverter.GetBytes(1.5f);
+            plc.Symbols["MAIN.b"] = BitConverter.GetBytes(2.5f);
+            await using BeckhoffAsset asset = await ConnectAsync(plc);
+            AssetTag a = NotifiedTag("MAIN.a");
+            AssetTag b = NotifiedTag("MAIN.b");
+
+            Assert.Equal(1.5f, await asset.ReadAsync(a));
+            Assert.Equal(2.5f, await asset.ReadAsync(b));
+            plc.Symbols["MAIN.b"] = BitConverter.GetBytes(3.5f);
+
+            Assert.Equal(3.5f, await asset.ReadAsync(b));
+            Assert.Single(plc.Notifications);
+            Assert.Equal(2, plc.Requests.Count(r => r.Command == 6));
+        }
+
+        [Fact]
+        public async Task Notifications_are_registered_anew_after_a_program_download()
+        {
+            FakeAdsDevice plc = new();
+            plc.Symbols["MAIN.temp"] = BitConverter.GetBytes(1.5f);
+            await using BeckhoffAsset asset = await ConnectAsync(plc);
+            asset.SymbolVersionCheckInterval = TimeSpan.Zero;
+            AssetTag tag = NotifiedTag("MAIN.temp");
+
+            Assert.Equal(1.5f, await asset.ReadAsync(tag));
+            FakeAdsDevice.Subscription first = Assert.Single(plc.Notifications.Values);
+            plc.Push(first.Handle, BitConverter.GetBytes(7.25f));
+            Assert.Equal(7.25f, await WaitForAsync(() => asset.ReadAsync(tag), 7.25f));
+
+            // the new program ends the notification and invalidates the handle it was added on
+            plc.DownloadProgram();
+            plc.Symbols["MAIN.temp"] = BitConverter.GetBytes(9.5f);
+
+            Assert.Equal(9.5f, await asset.ReadAsync(tag));
+            FakeAdsDevice.Subscription second = Assert.Single(plc.Notifications.Values);
+            Assert.NotEqual(first.Handle, second.Handle);
+            Assert.Equal("MAIN.temp", plc.ActiveHandles[second.IndexOffset]);
+            Assert.Contains(first.Handle, plc.DeletedNotifications);
+
+            plc.Push(second.Handle, BitConverter.GetBytes(11.0f));
+            Assert.Equal(11.0f, await WaitForAsync(() => asset.ReadAsync(tag), 11.0f));
+        }
+
+        [Fact]
+        public async Task Notified_reads_notice_a_device_that_stopped_answering()
+        {
+            FakeAdsDevice plc = new();
+            plc.Symbols["MAIN.temp"] = BitConverter.GetBytes(1.5f);
+            await using BeckhoffAsset asset = await ConnectAsync(plc);
+            asset.SymbolVersionCheckInterval = TimeSpan.Zero;
+            JObject form = NotifiedForm("MAIN.temp");
+            form["adsv:timeout"] = 200;
+            AssetTag tag = SpecTag(form);
+            Assert.Equal(1.5f, await asset.ReadAsync(tag));
+
+            plc.Silent = true;
+
+            await Assert.ThrowsAsync<TimeoutException>(() => asset.ReadAsync(tag));
+        }
+
+        private static JObject NotifiedForm(string symbol)
+        {
+            JObject form = Form(symbol, "adsv:REAL");
+            form["op"] = "observeproperty";
+            form["adsv:service"] = "AddDeviceNotification";
+            return form;
+        }
+
+        private static AssetTag NotifiedTag(string symbol) => SpecTag(NotifiedForm(symbol));
+
         [Theory]
         [InlineData("REAL", 4, TypeEnum.Number, "adsv:REAL", null)]
         [InlineData("LREAL", 8, TypeEnum.Number, "adsv:LREAL", null)]
@@ -1218,9 +1463,13 @@ namespace UAEdgeTranslator.Tests
             private const uint SymbolHandleByName = 0xF003;
             private const uint SymbolValueByHandle = 0xF005;
             private const uint SymbolReleaseHandle = 0xF006;
+            private const uint SymbolVersionGroup = 0xF008;
             private const uint SymbolUpload = 0xF00B;
             private const uint SymbolUploadInfo2 = 0xF00F;
             private const uint DataTypeUpload = 0xF00E;
+            private const uint SumRead = 0xF080;
+            private const uint SumWrite = 0xF081;
+            private const uint SumReadWrite = 0xF082;
 
             private const ushort ReadCommand = 2;
             private const ushort WriteCommand = 3;
@@ -1318,15 +1567,40 @@ namespace UAEdgeTranslator.Tests
 
             public uint WriteError { get; set; }
 
+            /// <summary>The sum commands received: their index group and number of sub-requests.</summary>
+            public List<(uint Group, uint Count)> SumRequests { get; } = [];
+
+            /// <summary>Every request received: its command and index group.</summary>
+            public List<(ushort Command, uint Group)> Requests { get; } = [];
+
+            /// <summary>When cleared, the device refuses sum commands, as some TwinCAT 2 controllers do.</summary>
+            public bool SumCommandsSupported { get; set; } = true;
+
+            /// <summary>The symbol version (ADSIGRP_SYM_VERSION), which a program download increments.</summary>
+            public byte SymbolVersion { get; set; } = 1;
+
+            /// <summary>The most device notifications the device accepts.</summary>
+            public int MaxNotifications { get; set; } = int.MaxValue;
+
             /// <summary>When set, requests are not answered.</summary>
             public bool Silent { get; set; }
 
             public bool Connected { get; private set; }
 
-            /// <summary>Invalidates all handles, as TwinCAT does when a new PLC program is downloaded.</summary>
+            /// <summary>
+            /// Invalidates all handles and ends the notifications on them, as TwinCAT does when a new PLC program is downloaded.
+            /// </summary>
             public void DownloadProgram()
             {
-                ActiveHandles.Clear();
+                lock (_gate)
+                {
+                    ActiveHandles.Clear();
+                    SymbolVersion++;
+                    foreach (Subscription subscription in Notifications.Values.Where(s => s.IndexGroup == SymbolValueByHandle).ToList())
+                    {
+                        Notifications.TryRemove(subscription.Handle, out _);
+                    }
+                }
             }
 
             /// <summary>Sends a device notification with one sample, as the PLC does when an observed value changes.</summary>
@@ -1392,112 +1666,39 @@ namespace UAEdgeTranslator.Tests
                 {
                     _plcAddress = request.Skip(AmsHeader).Take(8).ToArray();
                     _clientAddress = request.Skip(AmsHeader + 8).Take(8).ToArray();
+                    Requests.Add((command, indexGroup));
 
                     switch (command)
                     {
-                        case ReadWriteCommand when indexGroup == SymbolHandleByName:
-                            uint nameLength = BitConverter.ToUInt32(request, Data + 12);
-                            string name = Encoding.ASCII.GetString(request, Data + 16, (int)nameLength).TrimEnd('\0');
-                            HandleRequests.Add(name);
-                            if (Symbols.ContainsKey(name))
-                            {
-                                uint handle = _nextHandle++;
-                                ActiveHandles[handle] = name;
-                                payload = BitConverter.GetBytes(handle);
-                            }
-                            else
-                            {
-                                result = (uint)AdsError.SymbolNotFound;
-                            }
-
-                            break;
-
-                        case ReadCommand when indexGroup == SymbolValueByHandle:
-                            if (ActiveHandles.TryGetValue(indexOffset, out string readSymbol))
-                            {
-                                payload = Symbols[readSymbol].Take((int)length).ToArray();
-                            }
-                            else
-                            {
-                                result = (uint)AdsError.SymbolVersionInvalid;
-                            }
-
-                            break;
-
-                        case WriteCommand when indexGroup == SymbolValueByHandle:
-                            if (!ActiveHandles.TryGetValue(indexOffset, out string writeSymbol))
-                            {
-                                result = (uint)AdsError.SymbolVersionInvalid;
-                            }
-                            else if (WriteError != 0)
-                            {
-                                result = WriteError;
-                            }
-                            else
-                            {
-                                Symbols[writeSymbol] = request.Skip(Data + 12).Take((int)length).ToArray();
-                            }
-
-                            break;
-
-                        case ReadCommand when indexGroup == SymbolUploadInfo2:
-                            // symbol count, symbol table length, data type count and length, extra count and length
-                            payload = [
-                                .. BitConverter.GetBytes((uint)SymbolTable.Count),
-                                .. BitConverter.GetBytes((uint)EncodeSymbolTable().Length),
-                                .. BitConverter.GetBytes((uint)DataTypeTable.Count),
-                                .. BitConverter.GetBytes((uint)DataTypeTable.Sum(e => e.Length)),
-                                .. new byte[8]];
-                            break;
-
-                        case ReadCommand when indexGroup == DataTypeUpload:
-                            payload = [.. DataTypeTable.SelectMany(e => e).Take((int)length)];
-                            break;
-
-                        case ReadCommand when indexGroup == SymbolUpload:
-                            payload = EncodeSymbolTable();
-                            break;
-
-                        case WriteCommand when indexGroup == SymbolReleaseHandle:
-                            uint released = BitConverter.ToUInt32(request, Data + 12);
-                            ReleasedHandles.Add(released);
-                            if (!ActiveHandles.TryRemove(released, out _))
-                            {
-                                result = (uint)AdsError.SymbolVersionInvalid;
-                            }
-
-                            break;
-
                         case ReadCommand:
-                            IndexReads.Add((indexGroup, indexOffset, length));
-                            if (Memory.TryGetValue((indexGroup, indexOffset), out byte[] memory))
-                            {
-                                payload = memory.Take((int)length).ToArray();
-                            }
-                            else
-                            {
-                                result = (uint)AdsError.InvalidIndexOffset;
-                            }
-
+                            result = Execute(command, indexGroup, indexOffset, length, [], out payload);
                             break;
 
                         case WriteCommand:
-                            if (WriteError != 0)
-                            {
-                                result = WriteError;
-                            }
-                            else if (Memory.ContainsKey((indexGroup, indexOffset)))
-                            {
-                                Memory[(indexGroup, indexOffset)] = request.Skip(Data + 12).Take((int)length).ToArray();
-                            }
-                            else
-                            {
-                                result = (uint)AdsError.InvalidIndexOffset;
-                            }
+                            result = Execute(command, indexGroup, indexOffset, length, request.Skip(Data + 12).Take((int)length).ToArray(), out payload);
+                            break;
 
+                        case ReadWriteCommand:
+                            uint writeLength = BitConverter.ToUInt32(request, Data + 12);
+                            byte[] written = request.Skip(Data + 16).Take((int)writeLength).ToArray();
+                            result = (SumCommandsSupported && indexGroup is SumRead or SumWrite or SumReadWrite)
+                                ? ExecuteSum(indexGroup, indexOffset, written, out payload)
+                                : Execute(command, indexGroup, indexOffset, length, written, out payload);
                             break;
 
                         case AddNotificationCommand:
+                            if (Notifications.Count >= MaxNotifications)
+                            {
+                                result = (uint)AdsError.NoMoreNotificationHandles;
+                                break;
+                            }
+
+                            if ((indexGroup == SymbolValueByHandle) && !ActiveHandles.ContainsKey(indexOffset))
+                            {
+                                result = (uint)AdsError.SymbolVersionInvalid;
+                                break;
+                            }
+
                             uint notification = _nextNotification++;
                             Notifications[notification] = new Subscription(
                                 notification,
@@ -1548,6 +1749,158 @@ namespace UAEdgeTranslator.Tests
                 reply.AddRange(request.Skip(AmsHeader + 28).Take(4));
                 reply.AddRange(data);
                 return reply.ToArray();
+            }
+
+            /// <summary>Runs one ADS Read, Write or ReadWrite request, alone or as a sub-request of a sum command.</summary>
+            private uint Execute(ushort command, uint indexGroup, uint indexOffset, uint length, byte[] written, out byte[] payload)
+            {
+                payload = null;
+                switch (command)
+                {
+                    case ReadWriteCommand when indexGroup == SymbolHandleByName:
+                        string name = Encoding.ASCII.GetString(written).TrimEnd('\0');
+                        HandleRequests.Add(name);
+                        if (!Symbols.ContainsKey(name))
+                        {
+                            return (uint)AdsError.SymbolNotFound;
+                        }
+
+                        uint handle = _nextHandle++;
+                        ActiveHandles[handle] = name;
+                        payload = BitConverter.GetBytes(handle);
+                        return 0;
+
+                    case ReadCommand when indexGroup == SymbolValueByHandle:
+                        if (!ActiveHandles.TryGetValue(indexOffset, out string readSymbol))
+                        {
+                            return (uint)AdsError.SymbolVersionInvalid;
+                        }
+
+                        payload = Symbols[readSymbol].Take((int)length).ToArray();
+                        return 0;
+
+                    case WriteCommand when indexGroup == SymbolValueByHandle:
+                        if (!ActiveHandles.TryGetValue(indexOffset, out string writeSymbol))
+                        {
+                            return (uint)AdsError.SymbolVersionInvalid;
+                        }
+
+                        if (WriteError != 0)
+                        {
+                            return WriteError;
+                        }
+
+                        Symbols[writeSymbol] = written;
+                        return 0;
+
+                    case ReadCommand when indexGroup == SymbolVersionGroup:
+                        payload = [SymbolVersion];
+                        return 0;
+
+                    case ReadCommand when indexGroup == SymbolUploadInfo2:
+                        // symbol count, symbol table length, data type count and length, extra count and length
+                        payload = [
+                            .. BitConverter.GetBytes((uint)SymbolTable.Count),
+                            .. BitConverter.GetBytes((uint)EncodeSymbolTable().Length),
+                            .. BitConverter.GetBytes((uint)DataTypeTable.Count),
+                            .. BitConverter.GetBytes((uint)DataTypeTable.Sum(e => e.Length)),
+                            .. new byte[8]];
+                        return 0;
+
+                    case ReadCommand when indexGroup == DataTypeUpload:
+                        payload = [.. DataTypeTable.SelectMany(e => e).Take((int)length)];
+                        return 0;
+
+                    case ReadCommand when indexGroup == SymbolUpload:
+                        payload = EncodeSymbolTable();
+                        return 0;
+
+                    case WriteCommand when indexGroup == SymbolReleaseHandle:
+                        uint released = BitConverter.ToUInt32(written, 0);
+                        ReleasedHandles.Add(released);
+                        return ActiveHandles.TryRemove(released, out _) ? 0 : (uint)AdsError.SymbolVersionInvalid;
+
+                    case ReadCommand:
+                        IndexReads.Add((indexGroup, indexOffset, length));
+                        if (!Memory.TryGetValue((indexGroup, indexOffset), out byte[] memory))
+                        {
+                            return (uint)AdsError.InvalidIndexOffset;
+                        }
+
+                        payload = memory.Take((int)length).ToArray();
+                        return 0;
+
+                    case WriteCommand:
+                        if (WriteError != 0)
+                        {
+                            return WriteError;
+                        }
+
+                        if (!Memory.ContainsKey((indexGroup, indexOffset)))
+                        {
+                            return (uint)AdsError.InvalidIndexOffset;
+                        }
+
+                        Memory[(indexGroup, indexOffset)] = written;
+                        return 0;
+
+                    default:
+                        return (uint)AdsError.ServiceNotSupported;
+                }
+            }
+
+            /// <summary>
+            /// Runs the sub-requests of a sum command like TwinCAT: the response carries the error code of every
+            /// sub-request and, for reads, their data, each as long as requested.
+            /// </summary>
+            private uint ExecuteSum(uint indexGroup, uint count, byte[] written, out byte[] payload)
+            {
+                SumRequests.Add((indexGroup, count));
+                int entrySize = (indexGroup == SumReadWrite) ? 16 : 12;
+                int dataOffset = (int)count * entrySize;
+                List<byte> header = [];
+                List<byte> data = [];
+                for (int i = 0; i < count; i++)
+                {
+                    uint group = BitConverter.ToUInt32(written, i * entrySize);
+                    uint offset = BitConverter.ToUInt32(written, (i * entrySize) + 4);
+                    uint length = BitConverter.ToUInt32(written, (i * entrySize) + 8);
+                    byte[] result;
+                    uint error;
+                    switch (indexGroup)
+                    {
+                        case SumRead:
+                            error = Execute(ReadCommand, group, offset, length, [], out result);
+                            header.AddRange(BitConverter.GetBytes(error));
+                            byte[] padded = new byte[length];
+                            if (error == 0)
+                            {
+                                result.AsSpan(0, Math.Min(result.Length, (int)length)).CopyTo(padded);
+                            }
+
+                            data.AddRange(padded);
+                            break;
+
+                        case SumWrite:
+                            error = Execute(WriteCommand, group, offset, length, written.Skip(dataOffset).Take((int)length).ToArray(), out _);
+                            dataOffset += (int)length;
+                            header.AddRange(BitConverter.GetBytes(error));
+                            break;
+
+                        default:
+                            uint writeLength = BitConverter.ToUInt32(written, (i * entrySize) + 12);
+                            error = Execute(ReadWriteCommand, group, offset, length, written.Skip(dataOffset).Take((int)writeLength).ToArray(), out result);
+                            dataOffset += (int)writeLength;
+                            result = (error == 0) ? (result ?? []) : [];
+                            header.AddRange(BitConverter.GetBytes(error));
+                            header.AddRange(BitConverter.GetBytes((uint)result.Length));
+                            data.AddRange(result);
+                            break;
+                    }
+                }
+
+                payload = [.. header, .. data];
+                return 0;
             }
 
             /// <summary>Encodes the symbol table entries the way TwinCAT uploads them (ADSIGRP_SYM_UPLOAD).</summary>

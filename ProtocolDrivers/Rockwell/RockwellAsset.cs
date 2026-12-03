@@ -16,7 +16,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
     /// path of the endpoint, Logix primitive types, raw byte offsets, linear value
     /// conversion and UDT structure definitions whose nested offsets are relative.
     /// </summary>
-    public class RockwellAsset : IAsset
+    public partial class RockwellAsset : IBatchAsset
     {
         private static readonly TimeSpan s_defaultTimeout = TimeSpan.FromSeconds(10);
 
@@ -171,6 +171,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         private void DisconnectCore()
         {
             IsConnected = false;
+            ReleaseCachedTags();
         }
 
         public string GetRemoteEndpoint()
@@ -193,7 +194,12 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
 
             Tag plcTag = NewTag(reference.TagPath, form);
             plcTag.Read();
+            return DecodeRead(tag, form, reference, plcTag);
+        }
 
+        /// <summary>Decodes the value of a tag from the buffer of a libplctag tag that has been read.</summary>
+        private object DecodeRead(AssetTag tag, EIPForm form, EipTagReference reference, Tag plcTag)
+        {
             // An array of structures: one field dictionary per element.
             if (form != null && form.IsArray && form.StructureDefinition?.Fields != null)
             {
@@ -309,7 +315,13 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             // Read first: a write must preserve the bytes no field covers, such as padding.
             Tag plcTag = NewTag(reference.TagPath, form);
             plcTag.Read();
+            EncodeWrite(tag, form, reference, plcTag, value);
+            plcTag.Write();
+        }
 
+        /// <summary>Encodes a value into the buffer of a libplctag tag that has been read, ready to be written.</summary>
+        private void EncodeWrite(AssetTag tag, EIPForm form, EipTagReference reference, Tag plcTag, object value)
+        {
             if (form != null && form.IsArray && form.StructureDefinition?.Fields != null)
             {
                 WriteStructureArray(plcTag, reference.Offset, form.EffectiveElementCount, form.StructureDefinition, value);
@@ -355,8 +367,6 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             {
                 throw new NotSupportedException($"Tag {reference.TagPath} has neither an eipv:type nor an eipv:structureDefinition.");
             }
-
-            plcTag.Write();
         }
 
         private string ExecuteActionCore(MethodState method, IList<object> inputArgs, ref IList<object> outputArgs)

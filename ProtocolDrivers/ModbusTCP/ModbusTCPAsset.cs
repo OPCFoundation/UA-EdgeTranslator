@@ -14,7 +14,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
     /// Modbus TCP implementation of IAsset using NModbus.
     /// Connect(ipAddress, port): ipAddress = host, port = TCP port.
     /// </summary>
-    public class ModbusTCPAsset : IAsset
+    public class ModbusTCPAsset : IBatchAsset
     {
         public enum FunctionCode : byte
         {
@@ -245,6 +245,102 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                     return Task.FromResult<byte[]>(null);
                 }
             }
+        }
+
+        /// <summary>
+        /// Reads several tags with as few Modbus requests as possible: tags of the same unit
+        /// and table whose ranges touch or overlap are read with one request (up to 125
+        /// registers or 2000 bits). A Modbus exception for a coalesced request (for example
+        /// an illegal address between two tags) makes its tags read one by one.
+        /// </summary>
+        public Task<IReadOnlyList<AssetTagResult>> ReadManyAsync(IReadOnlyList<AssetTag> tags, CancellationToken cancellationToken = default)
+        {
+            return ModbusBatch.ReadManyAsync(tags, ReadBlockAsync, ReadAsync, _ => !IsConnected, ex => ex is SlaveException, cancellationToken);
+        }
+
+        /// <summary>
+        /// Writes several tags with as few Modbus requests as possible: adjacent holding
+        /// registers (or coils) of the same unit are written with one request. The write
+        /// throttle applies once per request instead of once per tag.
+        /// </summary>
+        public Task<IReadOnlyList<AssetTagResult>> WriteManyAsync(IReadOnlyList<AssetTag> tags, IReadOnlyList<object> values, CancellationToken cancellationToken = default)
+        {
+            return ModbusBatch.WriteManyAsync(tags, values, WriteBlockAsync, WriteAsync, _ => !IsConnected, ex => ex is SlaveException, cancellationToken);
+        }
+
+        private Task<byte[]> ReadBlockAsync(ModbusReadBlock block, CancellationToken cancellationToken)
+        {
+            lock (_lock)
+            {
+                IModbusMaster master = RequireMaster();
+                try
+                {
+                    byte[] data = block.Table switch
+                    {
+                        ModbusTable.HoldingRegister => ModbusValueCodec.RegistersToWireBytes(master.ReadHoldingRegisters(block.UnitId, block.Start, block.Quantity)),
+                        ModbusTable.InputRegister => ModbusValueCodec.RegistersToWireBytes(master.ReadInputRegisters(block.UnitId, block.Start, block.Quantity)),
+                        ModbusTable.Coil => ModbusValueCodec.CoilsToWireBytes(master.ReadCoils(block.UnitId, block.Start, block.Quantity)),
+                        _ => ModbusValueCodec.CoilsToWireBytes(master.ReadInputs(block.UnitId, block.Start, block.Quantity))
+                    };
+
+                    return Task.FromResult(data);
+                }
+                catch (Exception ex) when (IsConnectionLost(ex))
+                {
+                    Log.Logger.Warning("Modbus connection to {Endpoint} lost: {Reason}", _endpoint, ex.Message);
+                    DisconnectCore();
+                    throw;
+                }
+            }
+        }
+
+        private async Task WriteBlockAsync(ModbusWriteBlock block, CancellationToken cancellationToken)
+        {
+            await Task.Delay(_writeThrottleMilliseconds, cancellationToken).ConfigureAwait(false);
+
+            lock (_lock)
+            {
+                IModbusMaster master = RequireMaster();
+                try
+                {
+                    if (block.IsCoil)
+                    {
+                        if (block.Coils.Length == 1)
+                        {
+                            master.WriteSingleCoil(block.UnitId, block.Start, block.Coils[0]);
+                        }
+                        else
+                        {
+                            master.WriteMultipleCoils(block.UnitId, block.Start, block.Coils);
+                        }
+                    }
+                    else if (block.Registers.Length == 1)
+                    {
+                        master.WriteSingleRegister(block.UnitId, block.Start, block.Registers[0]);
+                    }
+                    else
+                    {
+                        master.WriteMultipleRegisters(block.UnitId, block.Start, block.Registers);
+                    }
+                }
+                catch (Exception ex) when (IsConnectionLost(ex))
+                {
+                    Log.Logger.Warning("Modbus connection to {Endpoint} lost: {Reason}", _endpoint, ex.Message);
+                    DisconnectCore();
+                    throw;
+                }
+            }
+        }
+
+        private IModbusMaster RequireMaster()
+        {
+            if (_master == null)
+            {
+                IsConnected = false;
+                throw new InvalidOperationException("Modbus asset " + _endpoint + " is not connected.");
+            }
+
+            return _master;
         }
 
         private static bool IsConnectionLost(Exception ex)

@@ -21,7 +21,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
     /// addresses, S7 data types in big-endian order, single-bit BOOL access and
     /// linear value conversion.
     /// </summary>
-    public class SiemensAsset : IAsset
+    public partial class SiemensAsset : IBatchAsset
     {
         // S7Comm area codes; Sharp7's enum lacks peripheral (0x80) and local data (0x86).
         private const int AreaPeripheral = 0x80;
@@ -59,6 +59,15 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
 
         private void ConnectCore()
         {
+            lock (_s7Lock)
+            {
+                ConnectLocked();
+            }
+        }
+
+        private void ConnectLocked()
+        {
+            _multiVariableRefused = false;
             try
             {
                 S7 = new S7Client { PLCPort = _port };
@@ -101,13 +110,16 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
 
         private void DisconnectCore()
         {
-            if (S7 != null)
+            lock (_s7Lock)
             {
-                S7.Disconnect();
-                S7 = null;
-            }
+                if (S7 != null)
+                {
+                    S7.Disconnect();
+                    S7 = null;
+                }
 
-            IsConnected = false;
+                IsConnected = false;
+            }
         }
 
         /// <summary>
@@ -134,10 +146,14 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             }
 
             S7DataType type = address.Type.Value;
-            ApplyTimeout(form);
-
             byte[] buffer = new byte[WireSize(address)];
-            int err = S7.ReadArea(AreaCode(address), DbNumber(address), Start(address), Amount(address), (int)WordLength(address), buffer);
+            int err;
+            lock (_s7Lock)
+            {
+                ApplyTimeout(form);
+                err = S7.ReadArea(AreaCode(address), DbNumber(address), Start(address), Amount(address), (int)WordLength(address), buffer);
+            }
+
             if (err != 0)
             {
                 Log.Logger.Error("S7 read failed for {tag}: {err}", tag.Name, S7.ErrorText(err));
@@ -155,20 +171,26 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                 return;
             }
 
-            S7DataType type = address.Type.Value;
-            ApplyTimeout(form);
+            byte[] buffer = EncodeForWrite(form, address, value);
 
-            // A BOOL is written as a single bit, so the neighboring bits are not affected.
-            byte[] buffer = type == S7DataType.BOOL
-                ? new[] { (byte)(ConvertToBool(value) ? 1 : 0) }
-                : Encode(form.ToControllerValue(value, type), type, address);
+            int err;
+            lock (_s7Lock)
+            {
+                ApplyTimeout(form);
+                err = S7.WriteArea(AreaCode(address), DbNumber(address), Start(address), Amount(address), (int)WordLength(address), buffer);
+            }
 
-            int err = S7.WriteArea(AreaCode(address), DbNumber(address), Start(address), Amount(address), (int)WordLength(address), buffer);
             if (err != 0)
             {
                 Log.Logger.Error("S7 write failed for {tag}: {err}", tag.Name, S7.ErrorText(err));
             }
         }
+
+        // A BOOL is written as a single bit, so the neighboring bits are not affected.
+        private static byte[] EncodeForWrite(S7Form form, S7Address address, object value) =>
+            address.Type == S7DataType.BOOL
+                ? new[] { (byte)(ConvertToBool(value) ? 1 : 0) }
+                : Encode(form.ToControllerValue(value, address.Type.Value), address.Type.Value, address);
 
         private string ExecuteActionCore(MethodState method, IList<object> inputArgs, ref IList<object> outputArgs)
         {

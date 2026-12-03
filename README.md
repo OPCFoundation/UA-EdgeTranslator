@@ -121,9 +121,17 @@ UA Edge Translator is available as a pre-built Docker container (supporting both
 
 > **Note**: The Beckhoff driver implements the [W3C WoT ADS binding](https://w3c.github.io/wot-binding-templates/bindings/protocols/ads/index.html) (vocabulary `https://www.w3.org/2026/wot/ads`, prefix `adsv`, which a Thing Description declares in its `@context`). The `base` of a Beckhoff asset has the format `ads://{host}[:{tcpPort}][/{amsNetId}:{amsPort}/]`, for example `ads://192.168.178.26/192.168.178.26.1.1:851/`: `{host}` is the IPv4 address or host name of the PLC, `{tcpPort}` the ADS/TCP port (default 48898), `{amsNetId}` the AMS Net ID of the PLC (default `{host}.1.1`, required when `{host}` is a host name) and `{amsPort}` the ADS port of the PLC runtime (default 851, the first TwinCAT 3 runtime). The binding does not name the AMS Net ID of the translator itself: it is taken from the `ADS_SOURCE_AMS_NET_ID` environment variable, or else is the first local IPv4 address followed by `.1.1`; the PLC needs an AMS route to it. Each form has an `href` that names a symbol (`MAIN.sine`, `GVL.values[3]`; `[`, `]`, `%`, `?`, `#`, `:` and spaces are percent-encoded) or an `{indexGroup}/{indexOffset}` address (`0x4020/4`, `16417/35` for bit 3 of byte 4), the operations in `op`, `contentType` `application/octet-stream` and the ADS data type in `adsv:type`. All 22 binding types are supported: `adsv:BOOL`, `BYTE`, `WORD`, `DWORD`, `LWORD`, `SINT`, `USINT`, `INT`, `UINT`, `DINT`, `UDINT`, `LINT`, `ULINT`, `REAL`, `LREAL`, `STRING` and `WSTRING` (with `adsv:length` in characters, default 80), and `TIME`, `LTIME`, `TOD`, `DATE` and `DT`, which are exposed as ISO 8601 strings (`PT1.5S`, `13:45:30.250`, `2024-05-17`, `2024-05-17T13:45:30`). A one-dimensional array of a non-string type is a property of `type` `array` whose `minItems` and `maxItems` equal the `adsv:elementCount` of its form; it is read and written in one ADS request and a write must supply every element. A structure (TwinCAT DUT) is a property of `type` `object` whose form carries `adsv:structureDefinition` instead of `adsv:type`: its `adsv:typeName`, `adsv:byteSize` and `adsv:fields`, each field with an `adsv:name`, an `adsv:type` or a nested `adsv:structureDefinition`, an `adsv:byteOffset` and optionally `adsv:length` or `adsv:elementCount`; together with `adsv:elementCount` the form transfers an array of structures. A structure is read in one ADS request and exposed in OPC UA as a value of a structured DataType that the driver registers for each `adsv:typeName`; a write reads the structure first and replaces only the members supplied, so padding and omitted members keep their device values. The optional terms `adsv:indexGroup`/`adsv:indexOffset`, `adsv:scale`/`adsv:offset` (numeric types only), `adsv:timeout` (default 5000 ms) and `adsv:pollingTime` (default 1000 ms) are honoured. A form with `observeproperty` and `adsv:service` `AddDeviceNotification` is observed with ADS device notifications (`adsv:transmissionMode` `onChange` or `cyclic`, `adsv:cycleTime`, `adsv:maxDelay`) instead of polling; the notifications are deleted on `unobserveproperty` and when the asset disconnects. A form with only `writeproperty` reports the value it last wrote. Forms that break a rule of the binding, or whose `href` resolves to a different device than the `base`, are rejected when the asset is created. Thing Descriptions in the older format (`base` `ads://{localAddress}:{plcAddress}:{amsPort}` and `href` `{symbol}?{byteCount}` with an `xsd:` `type`) are still accepted and mapped onto the binding. See [Samples/cx-257846.td.jsonld](Samples/cx-257846.td.jsonld) and the Thing Model [Samples/Simple PLC.tm.jsonld](Samples/Simple%20PLC.tm.jsonld).
 
+> **Note**: The Beckhoff driver reads and writes variables by handle (`ReadByHandle`/`WriteByHandle`): it gets one handle per symbol on first use, keeps it until the asset disconnects and then releases all handles. Polling is the default and is preferred over device notifications, because a notification moves the polling into the real-time context of the PLC, where many notifications risk cycle overruns. When several variables of a Beckhoff asset are due in the same poll cycle, or one OPC UA Write sends several values to it, the driver transfers them with ADS sum commands, as the TwinCAT OPC UA Server does: one `ADSIGRP_SUMUP_READWRITE` (`0xF082`) gets all missing handles, one `ADSIGRP_SUMUP_READ` (`0xF080`) reads all values, one `ADSIGRP_SUMUP_WRITE` (`0xF081`) writes them or releases the handles. A sum command carries at most 500 sub-requests and 64 KiB, larger batches are split. Polls that arrive while a request is in flight are bundled into the next sum read as well. A variable the PLC rejects fails on its own, without failing the others or the connection. A device that refuses sum commands, such as some TwinCAT 2 controllers, is served one variable at a time. Device notifications are limited to 500 per asset (TwinCAT allows about 500 per connection); further forms that ask for `AddDeviceNotification`, and forms the PLC has no notification handle left for, are polled instead, with a log warning. While notifications are in use, the driver reads the symbol version of the PLC (`ADSIGRP_SYM_VERSION`) at most once per second: when the PLC program is downloaded again, it deletes the notifications and handles of the old program and registers each form anew on its next read; this check also notices a PLC that stopped answering. A handle that turns stale is refreshed and the request retried once.
+
 > **Note**: The Beckhoff driver also implements `BrowseAndGenerateTD`, so a running PLC can be onboarded without a Thing Description: call `CreateAssetForEndpoint` with an `ads://{host}[:{tcpPort}][/{amsNetId}:{amsPort}/]` endpoint, for example `ads://192.168.178.26`. The translator then connects over the AMS route and uploads the PLC's symbol table (`ADSIGRP_SYM_UPLOADINFO2` / `ADSIGRP_SYM_UPLOAD`). It also uploads the data type table (`ADSIGRP_SYM_DT_UPLOAD`) for the layout of structures. Each symbol of an elementary type, each structure and each one-dimensional array of a non-string elementary type or of structures becomes a read-only, observable property with a binding form, using the same type mapping as the [`.tmc` import](#beckhoff-twincat--exporting-a-tmc-file). Multi-dimensional arrays, arrays of strings and pointers are skipped with a log warning, as are structure members the binding cannot describe (bit members, pointers, references, multi-dimensional arrays); if the data type table cannot be read, structures are skipped. The driver does not implement network discovery, so a Beckhoff PLC is not listed by `DiscoverAssets`.
 
 > **Note**: The Mitsubishi driver implements the [W3C WoT MC Protocol binding](https://w3c.github.io/wot-binding-templates/bindings/protocols/mcp/index.html) (vocabulary `https://www.w3.org/2026/wot/mcp`, prefix `mcpv`, which a Thing Description declares in its `@context`) with its own MC protocol client. The `base` of a Mitsubishi asset has the format `mcp://{host}:{port}[/{network},{station}/]`, for example `mcp://192.168.3.39:5007/0,255/`: `{host}` is the IPv4 address or host name of the PLC, `{port}` (required) the MC protocol TCP port configured in the PLC, `{network}` the network number (0-239, default 0) and `{station}` the station number (1-120, or 255 for the connected station, the default). The Thing-level terms `mcpv:series` (`iQ-R`, `iQ-L`, `iQ-F`, `Q`, `L` or `QnA`, default `Q`), `mcpv:frame` (`3E` or `4E`, default `3E`), `mcpv:dataCode` (`binary` or `ascii`, default `binary`), `mcpv:ioNumber` (default `0x03FF`) and `mcpv:moduleStation` (default 0) must match the PLC's settings. Each form has an `href` of the format `./{device}{number}:{type}[({length})]`, for example `./D100:REAL` (a REAL in D100/D101), `./W1A0:DINT`, `./X1F:BOOL` or `./D300:STRING(15)`, the operations in `op`, `contentType` `application/octet-stream` and the data type in `mcpv:type`. The supported bit devices are `X Y M L F V B SM SB DX DY TS TC SS SC CS CC`, and the supported word devices are `D W R ZR SD SW TN SN CN Z`; device numbers are hexadecimal for `X`, `Y`, `B`, `W`, `SB`, `SW`, `DX` and `DY` (octal for `X` and `Y` on iQ-F) and decimal for all other devices. All 12 binding types are supported: `mcpv:BOOL` (bit devices only, read and written bit-wise), `WORD`, `INT`, `UINT`, `DWORD`, `DINT`, `UDINT`, `REAL`, `LREAL`, `STRING` (Shift_JIS) and `WSTRING` (UTF-16) with `mcpv:length` in characters, and `TIME`, which is exposed as an ISO 8601 duration (`PT1.5S`). Multi-word values are transferred least significant word first and a value on a bit device occupies 16 bits per word; a value must fit in one Batch Read or Batch Write request of at most 960 words (or 7168 bits). A form with `mcpv:elementCount` transfers a one-dimensional array of consecutive devices as a whole, for example `./D400:REAL` with `mcpv:elementCount` 10 for D400 to D419, on an `array` property whose `minItems`/`maxItems` equal the element count; `mcpv:BOOL` arrays are transferred bit-wise, strings have the stride of their `mcpv:length`, `mcpv:scale`/`mcpv:offset` apply to each element and a write must supply every element. A form with `mcpv:structureDefinition` instead of `mcpv:type` (`mcpv:typeName`, `mcpv:wordSize` and `mcpv:fields` with `mcpv:name`, `mcpv:type` or a nested `mcpv:structureDefinition`, `mcpv:wordOffset`, `mcpv:bitOffset` for `BOOL` members, `mcpv:length` for strings and `mcpv:elementCount`) transfers a structure label assigned to devices in one request, for example `./D2000`; its `object` property is exposed as an OPC UA structured DataType, one per `mcpv:typeName`, and a write reads the structure first so that members missing from the value and unused words and bits are kept. The optional terms `mcpv:device`/`mcpv:deviceNumber` (which must agree with the `href`), `mcpv:service` (`BatchRead` or `BatchWrite`), `mcpv:scale`/`mcpv:offset` (numeric types only), `mcpv:timeout` (default 5000 ms, sent as the monitoring timer) and `mcpv:pollingTime` (default 1000 ms) are honoured; `observeproperty` is realized by polling. Forms that break a rule of the binding, or whose `href` resolves to a different PLC than the `base`, are rejected when the asset is created. Thing Descriptions in the older format (`base` `mcp://{host}:{port}` and `href` `{device}{number}[?{byteCount}]` with an `xsd:` `type`) are still accepted and mapped onto the binding (`xsd:float` to `REAL` or `LREAL`, `xsd:integer` to `INT` or `DINT`, `xsd:boolean` to `BOOL` and `xsd:string` to `STRING`); unlike before, the `S` (step relay) device is no longer supported and `xsd:boolean` forms on word devices are rejected. The driver implements neither network discovery nor `BrowseAndGenerateTD`. See [Samples/Mitsubishi_MC_PLC.td.jsonld](Samples/Mitsubishi_MC_PLC.td.jsonld).
+
+> **Note**: Like the Beckhoff driver, the Siemens, Rockwell, Mitsubishi, Modbus TCP and Modbus RTU drivers implement `IBatchAsset`, so all tags of an asset that are due in the same poll cycle, and all values one OPC UA Write sends to it, are transferred with as few requests as the protocol allows. In every driver, a tag the device rejects fails on its own without failing the others, and only a lost connection or a timeout fails the whole batch and reconnects the asset.
+> * **Siemens**: S7Comm multi-variable requests (Read Var and Write Var with up to 20 items), packed so that both the request and the response fit the negotiated PDU size; an item larger than the PDU is transferred on its own. A CPU that refuses multi-variable requests is served one item at a time until the next connect.
+> * **Rockwell**: forms that name the same tag (and element count) are read once and decoded for each form, and the distinct tags are read concurrently, so that libplctag packs the requests into CIP Multiple Service Packets. Writes to members of the same tag are serialized, each tag is read, modified and written once for all its members, and the tags stay open between batches.
+> * **Mitsubishi**: Multiple Block Batch Read (`0406`) reads up to 120 blocks with 960 points in one request, where the `mcpv:BOOL` values of a bit device share the 16-bit words of their block. Values of word types are written with Multiple Block Batch Write (`1406`, 120 blocks, 960 points including four points per block) and `mcpv:BOOL` values with Random Write in bit units (`1402`, 188 bits). Structures, which are written over the words the PLC holds, and the contacts and coils of timers and counters (`TS TC SS SC CS CC`) use Batch Read and Batch Write. A PLC that answers a multiple block or random command with end code `C059` (not supported) is served one tag at a time until the next connect; a tag the PLC rejects in a batch is transferred on its own from then on.
+> * **Modbus TCP and RTU**: tags of the same unit and data table whose address ranges touch or overlap are coalesced into one request, up to 125 registers or 2000 bits per read (FC 1 to 4) and 123 registers or 1968 coils per write (FC 15 and 16). When a coalesced block fails with a Modbus exception, for example because of an unmapped register between two tags, its tags are retried one by one.
 
 > **Note**: Avoid `--privileged` in production deployments — it disables the user namespace, capability set, and seccomp/AppArmor confinement that the rest of the hardening relies on.
 
@@ -494,6 +502,91 @@ To build your own protocol driver, create a new .NET 11 Class Library project an
 </ItemGroup>
 ```
 Then implement the IProtocolDriver and IAsset interface and publish your project into the `..\..\UAServer\drivers\<yourdrivername>` folder and restart UA Edge Translator to load your new protocol driver.
+
+### Optional asset and driver interfaces
+
+`IProtocolDriver` and `IAsset` are all a driver needs. To unlock more host features, a driver can also implement the optional interfaces in `Opc.Ua.Edge.Translator.Interfaces`. The host detects them with a type check at runtime, so drivers that do not implement them keep working unchanged.
+
+| Interface | Implemented on | What UA Edge Translator does with it | In-tree implementers |
+| --- | --- | --- | --- |
+| `IBatchAsset` | asset | Reads all tags of an asset that are due in the same poll cycle with one call, and hands all writes to one asset from one OPC UA Write request over in one call | Beckhoff, Siemens, Rockwell, Mitsubishi, Modbus TCP, Modbus RTU |
+| `IEventingAsset` | asset | Adds an `Alarms` event notifier under the asset and raises the driver's alarms as OPC UA events | BACnet, OPC AE |
+| `IConditionAsset` | asset | Like `IEventingAsset`, and also maps the OPC UA Acknowledge, Enable/Disable and ConditionRefresh methods onto the driver | BACnet, OPC AE |
+| `IHistoricalAsset` | asset | Serves OPC UA HistoryRead and HistoryUpdate for the asset's variables | PI, OPC HDA |
+| `IProtocolDriverSchemeAliases` | driver | Also routes Thing Descriptions that use legacy URI schemes to the driver | OPC DA, OPC AE |
+| `IProtocolDriver.RegisterStructureTypes` (default interface method) | driver | Lets the driver register structured OPC UA DataTypes before the asset's variables are created | Beckhoff, Rockwell, Mitsubishi, OPC DA, OPC AE, OPC HDA |
+
+#### IBatchAsset
+
+```csharp
+Task<IReadOnlyList<AssetTagResult>> ReadManyAsync(IReadOnlyList<AssetTag> tags, CancellationToken cancellationToken = default);
+Task<IReadOnlyList<AssetTagResult>> WriteManyAsync(IReadOnlyList<AssetTag> tags, IReadOnlyList<object> values, CancellationToken cancellationToken = default);
+```
+
+Implement this when the protocol can read or write several items in one request, e.g. ADS sum commands, S7 multi-variable reads, CIP Multiple Service Packets, MC multiple-block commands or coalesced Modbus register ranges.
+
+* The poll loop calls `ReadManyAsync` whenever more than one tag of the asset is due in the same cycle. A single due tag still goes through `ReadAsync`.
+* The OPC UA Write service calls `WriteManyAsync` when one Write request contains more than one value for the asset. A single write still goes through `WriteAsync`.
+* Return exactly one `AssetTagResult` per tag, in the order of `tags`. Use `AssetTagResult.Success(value)` (`Success()` for writes) or `AssetTagResult.Failure(exception)`. A failed tag only gets a bad status on its own variable.
+* Throw only when the whole request failed, e.g. the connection dropped. The host then marks all tags of the batch bad and reconnects the asset, exactly as for a failing `ReadAsync`.
+* The driver is responsible for splitting a batch into protocol-sized chunks (PDU size, item limits) and may fall back to single requests for items that do not fit.
+
+#### IEventingAsset
+
+```csharp
+event EventHandler<AlarmEvent> AlarmReceived;
+void StartEventSubscription();
+void RefreshEventSubscription();
+void StopEventSubscription();
+```
+
+Implement this when the device pushes alarms or events.
+
+* When the asset is created, UA Edge Translator adds an `Alarms` object with the `EventNotifier` attribute under the asset, subscribes to `AlarmReceived` and calls `StartEventSubscription()`. It calls `StartEventSubscription()` again after a reconnect, and `StopEventSubscription()` when the asset is deleted.
+* Each `AlarmEvent` is reported as an OPC UA event (or as an alarm condition, see `IConditionAsset`) with the `Alarms` object as its source. Events go through a bounded queue of 512 entries, so raising `AlarmReceived` never blocks the driver. When the queue is full, new events are dropped.
+* `RefreshEventSubscription()` is for drivers that need to re-arm a device subscription. The host does not call it itself.
+
+#### IConditionAsset
+
+```csharp
+Task<uint> AcknowledgeAsync(byte[] eventId, string comment, string acknowledgerId, CancellationToken cancellationToken = default);
+Task<uint> SetConditionEnabledAsync(string source, string conditionName, bool enable, CancellationToken cancellationToken = default);
+Task<IReadOnlyList<AlarmEvent>> RefreshConditionsAsync(CancellationToken cancellationToken = default);
+```
+
+`IConditionAsset` extends `IEventingAsset` for devices that keep a condition state.
+
+* The OPC UA Acknowledge, Enable and Disable methods of a condition are forwarded to `AcknowledgeAsync` and `SetConditionEnabledAsync`. Return an OPC UA status code (`StatusCodes.Good` on success); it is passed back to the client.
+* An OPC UA ConditionRefresh calls `RefreshConditionsAsync`. Return the current state of the device's conditions; the host reports them between the RefreshStart and RefreshEnd events.
+
+#### IHistoricalAsset
+
+```csharp
+Task<AssetHistoryCapabilities> GetHistoryCapabilitiesAsync(AssetTag tag, CancellationToken cancellationToken = default);
+Task<AssetHistoryReadResult<AssetValue>> ReadRawAsync(AssetTag tag, DateTime? startTime, DateTime? endTime, uint maxValues, bool returnBounds, CancellationToken cancellationToken = default);
+Task<AssetHistoryReadResult<AssetModifiedValue>> ReadModifiedAsync(AssetTag tag, DateTime? startTime, DateTime? endTime, uint maxValues, CancellationToken cancellationToken = default);
+Task<AssetHistoryReadResult<AssetValue>> ReadProcessedAsync(AssetTag tag, DateTime startTime, DateTime endTime, TimeSpan processingInterval, string aggregate, CancellationToken cancellationToken = default);
+Task<AssetHistoryReadResult<AssetValue>> ReadAtTimeAsync(AssetTag tag, IReadOnlyList<DateTime> timestamps, CancellationToken cancellationToken = default);
+Task<IReadOnlyList<uint>> UpdateAsync(AssetTag tag, AssetHistoryUpdateType updateType, IReadOnlyList<AssetValue> values, CancellationToken cancellationToken = default);
+Task<uint> DeleteRawAsync(AssetTag tag, DateTime? startTime, DateTime? endTime, CancellationToken cancellationToken = default);
+Task<IReadOnlyList<uint>> DeleteAtTimeAsync(AssetTag tag, IReadOnlyList<DateTime> timestamps, CancellationToken cancellationToken = default);
+```
+
+Implement this when the device or system stores history (a historian, an HDA server).
+
+* `GetHistoryCapabilitiesAsync` is called once per variable. Return `null` if the tag has no history. Otherwise the variable gets the HistoryRead access level, HistoryWrite as well if `SupportsUpdates` is set, and `Historizing` is set.
+* HistoryRead (raw, modified, processed and at-time) and HistoryUpdate (insert, replace, insert-replace and delete) are mapped onto the methods above. `aggregate` is the browse name of the OPC UA aggregate, e.g. `Average`.
+* All times are UTC. A `null` start or end time is unspecified. A start time later than the end time means the values are returned in reverse order.
+* `UpdateAsync` and `DeleteAtTimeAsync` return one OPC UA status code per value or timestamp.
+
+#### Driver-level extensions
+
+* `IProtocolDriverSchemeAliases.SchemeAliases` lists further URI schemes (e.g. older spellings) that the driver also accepts besides `IProtocolDriver.Scheme`.
+* `IProtocolDriver.RegisterStructureTypes(ThingDescription td, UANodeManager nodeManager)` has an empty default implementation. Override it to register structured DataTypes (for example PLC structures or UDTs) with the node manager. It is called when the Thing Description is loaded, in the Thing Description's own namespace and before its variables are created, so the variables can use those DataTypes.
+
+#### Concurrency
+
+The host can call an asset from the poll loop, the OPC UA Write and Call services and the reconnect logic at the same time, so every `IAsset` (and optional interface) implementation must be safe for concurrent use. `IsConnected` and `GetRemoteEndpoint()` must not perform I/O.
 
 ### Asynchronous driver interfaces (breaking change)
 
