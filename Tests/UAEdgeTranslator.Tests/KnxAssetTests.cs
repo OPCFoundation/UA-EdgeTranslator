@@ -94,7 +94,7 @@ namespace UAEdgeTranslator.Tests
         public async Task A_gateway_that_does_not_answer_the_connect_request_leaves_the_asset_disconnected()
         {
             FakeKnxGateway gateway = new() { AnswerConnect = false };
-            await using KnxAsset asset = await ConnectAsync(gateway);
+            await using KnxAsset asset = await ConnectAsync(gateway, configure: client => client.ControlTimeout = TimeSpan.FromMilliseconds(500));
 
             Assert.False(asset.IsConnected);
         }
@@ -140,12 +140,16 @@ namespace UAEdgeTranslator.Tests
         public async Task A_tunnel_without_heartbeat_responses_is_lost()
         {
             FakeKnxGateway gateway = new() { AnswerConnectionState = false };
+            KnxNetIpClient knx = null;
             await using KnxAsset asset = await ConnectAsync(gateway, configure: client =>
             {
+                knx = client;
                 client.HeartbeatInterval = TimeSpan.FromMilliseconds(50);
-                client.ControlTimeout = TimeSpan.FromMilliseconds(100);
             });
+            Assert.True(asset.IsConnected);
 
+            // shortened only now, so that the connect response is not held to it
+            knx.ControlTimeout = TimeSpan.FromMilliseconds(100);
             await WaitUntilAsync(() => !asset.IsConnected);
 
             Assert.Equal(3, gateway.SentOf(KnxServices.ConnectionStateRequest).Count);
@@ -278,8 +282,8 @@ namespace UAEdgeTranslator.Tests
             await client.ConnectAsync();
             KnxGroupAddress address = KnxGroupAddress.Parse("3/1/0");
 
-            Task<KnxGroupData> first = client.ReadAsync(address, TimeSpan.FromMilliseconds(500));
-            Task<KnxGroupData> second = client.ReadAsync(address, TimeSpan.FromMilliseconds(500));
+            Task<KnxGroupData> first = client.ReadAsync(address, TimeSpan.FromSeconds(10));
+            Task<KnxGroupData> second = client.ReadAsync(address, TimeSpan.FromSeconds(10));
             await WaitUntilAsync(() => gateway.ReadRequests(address) == 1);
             gateway.PushIndication(address, KnxCemi.GroupValueResponse, new KnxGroupData([0x0C, 0x1A], false));
 
@@ -479,7 +483,7 @@ namespace UAEdgeTranslator.Tests
             FakeKnxGateway gateway = new();
             gateway.Bus[KnxGroupAddress.Parse("3/1/0")] = new KnxGroupData([0x0C, 0x1A], false);
             gateway.Bus[KnxGroupAddress.Parse("1/1/1")] = KnxGroupData.Short(1);
-            await using KnxAsset asset = await ConnectAsync(gateway, timeout: 200);
+            await using KnxAsset asset = await ConnectAsync(gateway, timeout: 1000);
             Assert.IsAssignableFrom<IBatchAsset>(asset);
 
             IReadOnlyList<AssetTagResult> results = await asset.ReadManyAsync(
@@ -543,8 +547,10 @@ namespace UAEdgeTranslator.Tests
             {
                 ConfigureClient = client =>
                 {
-                    client.ControlTimeout = TimeSpan.FromMilliseconds(500);
-                    client.AckTimeout = TimeSpan.FromMilliseconds(500);
+                    // The fake answers at once, but the receive loop runs on the thread pool, which a busy
+                    // test run may not serve for a while; tests that expect no answer shorten these.
+                    client.ControlTimeout = TimeSpan.FromSeconds(10);
+                    client.AckTimeout = TimeSpan.FromSeconds(10);
                     configure?.Invoke(client);
                 }
             };
@@ -575,9 +581,9 @@ namespace UAEdgeTranslator.Tests
             Stopwatch watch = Stopwatch.StartNew();
             while (!await condition())
             {
-                if (watch.Elapsed > TimeSpan.FromSeconds(5))
+                if (watch.Elapsed > TimeSpan.FromSeconds(30))
                 {
-                    Assert.Fail("The condition was not met within 5 s.");
+                    Assert.Fail("The condition was not met within 30 s.");
                 }
 
                 await Task.Delay(10);

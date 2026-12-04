@@ -37,8 +37,17 @@ namespace UAEdgeTranslator.Tests
 
         private static SiemensAsset Connect(FakeS7Cpu cpu)
         {
+            // Sharp7 pings the CPU with BeginConnect and gives up after its 2 s connect
+            // timeout; that completion needs a thread-pool thread, which a busy test run
+            // (many parallel fixtures) may not have at hand, so retry while the pool grows.
             SiemensAsset asset = new();
-            asset.Connect(new S7Endpoint("127.0.0.1", cpu.Port, 0, 1), new S7ConnectionTerms());
+            DateTime deadline = DateTime.UtcNow.AddSeconds(30);
+            do
+            {
+                asset.Connect(new S7Endpoint("127.0.0.1", cpu.Port, 0, 1), new S7ConnectionTerms());
+            }
+            while (!asset.IsConnected && DateTime.UtcNow < deadline);
+
             Assert.True(asset.IsConnected);
             return asset;
         }
@@ -278,7 +287,7 @@ namespace UAEdgeTranslator.Tests
             public FakeS7Cpu()
             {
                 _listener.Start();
-                _ = AcceptAsync();
+                StartThread(Accept);
             }
 
             public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
@@ -346,23 +355,27 @@ namespace UAEdgeTranslator.Tests
                 _stop.Dispose();
             }
 
-            private async Task AcceptAsync()
+            // Dedicated threads with blocking I/O: Sharp7 waits synchronously with short
+            // timeouts, so replies must not depend on the availability of thread-pool threads.
+            private static void StartThread(ThreadStart work) => new Thread(work) { IsBackground = true, Name = "FakeS7Cpu" }.Start();
+
+            private void Accept()
             {
                 try
                 {
                     while (!_stop.IsCancellationRequested)
                     {
-                        TcpClient client = await _listener.AcceptTcpClientAsync(_stop.Token).ConfigureAwait(false);
+                        TcpClient client = _listener.AcceptTcpClient();
                         _clients.Add(client);
-                        _ = ServeAsync(client);
+                        StartThread(() => Serve(client));
                     }
                 }
-                catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException or SocketException)
+                catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException or SocketException)
                 {
                 }
             }
 
-            private async Task ServeAsync(TcpClient client)
+            private void Serve(TcpClient client)
             {
                 try
                 {
@@ -370,17 +383,17 @@ namespace UAEdgeTranslator.Tests
                     byte[] header = new byte[4];
                     while (!_stop.IsCancellationRequested)
                     {
-                        await stream.ReadExactlyAsync(header, _stop.Token).ConfigureAwait(false);
+                        stream.ReadExactly(header);
                         int length = BinaryPrimitives.ReadUInt16BigEndian(header.AsSpan(2));
                         byte[] packet = new byte[length];
                         header.CopyTo(packet, 0);
-                        await stream.ReadExactlyAsync(packet.AsMemory(4, length - 4), _stop.Token).ConfigureAwait(false);
+                        stream.ReadExactly(packet.AsSpan(4, length - 4));
 
                         byte[] reply = Handle(packet);
-                        await stream.WriteAsync(reply, _stop.Token).ConfigureAwait(false);
+                        stream.Write(reply);
                     }
                 }
-                catch (Exception ex) when (ex is IOException or OperationCanceledException or ObjectDisposedException or EndOfStreamException or SocketException)
+                catch (Exception ex) when (ex is IOException or InvalidOperationException or ObjectDisposedException or EndOfStreamException or SocketException)
                 {
                 }
             }
