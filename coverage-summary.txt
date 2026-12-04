@@ -1,23 +1,23 @@
 Summary
-  Generated on: 12/03/2026 - 21:50:21
-  Coverage date: 12/03/2026 - 21:50:19
+  Generated on: 12/04/2026 - 16:41:28
+  Coverage date: 12/04/2026 - 16:41:26
   Parser: Cobertura
   Assemblies: 1
   Classes: 78
   Files: 66
   Line coverage: 83%
-  Covered lines: 6522
-  Uncovered lines: 1328
-  Coverable lines: 7850
-  Total lines: 20383
-  Branch coverage: 73% (3421 of 4685)
-  Covered branches: 3421
-  Total branches: 4685
-  Method coverage: 93.8% (719 of 766)
-  Full method coverage: 63% (483 of 766)
-  Covered methods: 719
-  Fully covered methods: 483
-  Total methods: 766
+  Covered lines: 6542
+  Uncovered lines: 1335
+  Coverable lines: 7877
+  Total lines: 20455
+  Branch coverage: 72.9% (3439 of 4711)
+  Covered branches: 3439
+  Total branches: 4711
+  Method coverage: 93.8% (721 of 768)
+  Full method coverage: 62.7% (482 of 768)
+  Covered methods: 721
+  Fully covered methods: 482
+  Total methods: 768
 
 UAEdgeTranslator                                                    83%
   Opc.Ua.Cloud.ConsoleTelemetry                                   98.7%
@@ -44,7 +44,7 @@ UAEdgeTranslator                                                    83%
   Opc.Ua.Edge.Translator.Components.Shared.PageHeader              100%
   Opc.Ua.Edge.Translator.Components.Shared.StatusPill              100%
   Opc.Ua.Edge.Translator.Diagnostics.AddressSpaceNode                0%
-  Opc.Ua.Edge.Translator.Diagnostics.AddressSpaceService          86.6%
+  Opc.Ua.Edge.Translator.Diagnostics.AddressSpaceService          86.5%
   Opc.Ua.Edge.Translator.Diagnostics.DiagnosticsService             81%
   Opc.Ua.Edge.Translator.Diagnostics.DiagnosticsWebHost           95.6%
   Opc.Ua.Edge.Translator.Diagnostics.NodeMappingInfo               100%
@@ -77,7 +77,7 @@ UAEdgeTranslator                                                    83%
   Opc.Ua.Edge.Translator.TlsServerCertificates                    65.3%
   Opc.Ua.Edge.Translator.TranslatorSettings                       87.1%
   Opc.Ua.Edge.Translator.UACloudLibraryClient                     89.5%
-  Opc.Ua.Edge.Translator.UANodeManager                            75.2%
+  Opc.Ua.Edge.Translator.UANodeManager                            75.1%
   Opc.Ua.Edge.Translator.UANodeManagerFactory                      100%
   Opc.Ua.Edge.Translator.UAServer                                 97.4%
   Opc.Ua.Edge.Translator.VariantConversion                        93.7%
