@@ -8,6 +8,13 @@ ARG BUILD_CONFIGURATION=Debug
 FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS base
 WORKDIR /app
 
+# The native libplctag core (2.7+, extracted at runtime by libplctag.NativeImport for the
+# Rockwell driver) links against libatomic.so.1 on x64 and arm64, which the aspnet image
+# does not ship; without it loading "plctag" fails with DllNotFoundException.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libatomic1 \
+ && rm -rf /var/lib/apt/lists/*
+
 EXPOSE 4840
 EXPOSE 5000
 EXPOSE 5001
