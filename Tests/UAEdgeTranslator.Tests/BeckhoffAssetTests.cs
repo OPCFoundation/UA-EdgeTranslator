@@ -392,6 +392,177 @@ namespace UAEdgeTranslator.Tests
             Assert.Equal(baseUri, endpoint.ToBaseUri());
         }
 
+        [Theory]
+        [InlineData("ads://192.168.0.2", true)]
+        [InlineData("ads://192.168.0.2:851", true)]
+        [InlineData(LegacyBase, true)]
+        [InlineData(Base, false)]
+        [InlineData("ads://plc01/5.24.37.144.1.1:851/", false)]
+        public void An_endpoint_without_an_AMS_Net_ID_assumes_one(string uri, bool assumed)
+        {
+            Assert.Null(AdsEndpoint.TryParse(uri, out AdsEndpoint endpoint));
+
+            Assert.Equal(assumed, endpoint.TargetNetIdAssumed);
+        }
+
+        [Fact]
+        public void A_copy_with_another_AMS_Net_ID_keeps_the_rest_of_the_endpoint()
+        {
+            Assert.Null(AdsEndpoint.TryParse(LegacyBase, out AdsEndpoint legacy));
+
+            AdsEndpoint copy = legacy.WithTargetNetId("5.24.37.144.1.1");
+
+            Assert.Equal(
+                ("192.168.0.2", 48898, "5.24.37.144.1.1", 851, "192.168.0.1.1.1", true, false),
+                (copy.Host, copy.TcpPort, copy.TargetNetId, copy.AmsPort, copy.SourceNetId, copy.IsLegacy, copy.TargetNetIdAssumed));
+            Assert.Equal("192.168.0.2.1.1", legacy.TargetNetId);
+        }
+
+        [Fact]
+        public async Task Discovery_asks_the_device_for_its_AMS_Net_ID()
+        {
+            using DiscoveryResponder responder = new(Response(26, 0x80000001));
+
+            string netId = await BeckhoffAsset.DiscoverNetIdAsync("127.0.0.1", responder.Port, TimeSpan.FromSeconds(5));
+
+            Assert.Equal("192.168.178.26.1.1", netId);
+            byte[] request = await responder.Request.Task;
+            Assert.Equal(24, request.Length);
+            Assert.Equal(new byte[] { 0x03, 0x66, 0x14, 0x71, 0, 0, 0, 0, 1, 0, 0, 0 }, request[..12]);
+            Assert.Equal(new byte[] { 0x10, 0x27 }, request[18..20]);
+        }
+
+        [Fact]
+        public async Task Discovery_skips_answers_that_are_not_search_responses()
+        {
+            using DiscoveryResponder responder = new(new byte[] { 1, 2, 3 }, Response(27, 0x00000001), Response(28, 0x80000001));
+
+            string netId = await BeckhoffAsset.DiscoverNetIdAsync("127.0.0.1", responder.Port, TimeSpan.FromSeconds(5));
+
+            Assert.Equal("192.168.178.28.1.1", netId);
+        }
+
+        [Fact]
+        public async Task Discovery_yields_nothing_when_the_device_does_not_answer()
+        {
+            using DiscoveryResponder responder = new();
+
+            string netId = await BeckhoffAsset.DiscoverNetIdAsync("127.0.0.1", responder.Port, TimeSpan.FromMilliseconds(200));
+
+            Assert.Null(netId);
+        }
+
+        [Fact]
+        public async Task Connecting_without_an_AMS_Net_ID_uses_the_one_the_device_tells()
+        {
+            using DiscoveryResponder responder = new(Response(26, 0x80000001));
+            System.Net.Sockets.TcpListener closed = new(System.Net.IPAddress.Loopback, 0);
+            closed.Start();
+            int tcpPort = ((System.Net.IPEndPoint)closed.LocalEndpoint).Port;
+            closed.Stop();
+
+            await using BeckhoffAsset asset = new() { DiscoveryPort = responder.Port, DiscoveryTimeout = TimeSpan.FromSeconds(5) };
+            Assert.Null(AdsEndpoint.TryParse($"ads://127.0.0.1:{tcpPort}/", out AdsEndpoint endpoint));
+
+            // nothing listens on the AMS/TCP port, and the failure must not escape from closing the connection
+            await asset.ConnectAsync(endpoint);
+
+            Assert.False(asset.IsConnected);
+            Assert.Equal("192.168.178.26.1.1", asset.Endpoint.TargetNetId);
+            Assert.Equal($"ads://127.0.0.1:{tcpPort}/192.168.178.26.1.1:851/", asset.GetRemoteEndpoint());
+            Assert.Contains($"Nothing accepted a connection on the AMS/TCP port {tcpPort} of 127.0.0.1", asset.LastConnectError);
+        }
+
+        [Fact]
+        public async Task A_device_that_accepts_but_does_not_answer_points_to_the_AMS_route()
+        {
+            System.Net.Sockets.TcpListener silent = new(System.Net.IPAddress.Loopback, 0);
+            silent.Start();
+            try
+            {
+                int tcpPort = ((System.Net.IPEndPoint)silent.LocalEndpoint).Port;
+                await using BeckhoffAsset asset = new();
+                Assert.Null(AdsEndpoint.TryParse($"ads://127.0.0.1:{tcpPort}/5.24.37.144.1.1:851/", out AdsEndpoint endpoint));
+                using CancellationTokenSource cancel = new(TimeSpan.FromSeconds(1));
+
+                await asset.ConnectAsync(endpoint, cancel.Token);
+
+                Assert.False(asset.IsConnected);
+                Assert.Contains("did not answer in time", asset.LastConnectError);
+                Assert.Contains("to the AMS Net ID 5.24.37.144.1.1, AMS port 851", asset.LastConnectError);
+                Assert.Contains(BeckhoffAsset.SourceNetIdVariable, asset.LastConnectError);
+                Assert.Contains($"ads://127.0.0.1:{tcpPort}/5.24.37.144.1.1:851/", asset.LastConnectError);
+            }
+            finally
+            {
+                silent.Stop();
+            }
+        }
+
+        [Fact]
+        public async Task Connecting_with_an_AMS_Net_ID_does_not_ask_the_device()
+        {
+            using DiscoveryResponder responder = new(Response(26, 0x80000001));
+            System.Net.Sockets.TcpListener closed = new(System.Net.IPAddress.Loopback, 0);
+            closed.Start();
+            int tcpPort = ((System.Net.IPEndPoint)closed.LocalEndpoint).Port;
+            closed.Stop();
+
+            await using BeckhoffAsset asset = new() { DiscoveryPort = responder.Port, DiscoveryTimeout = TimeSpan.FromSeconds(5) };
+            Assert.Null(AdsEndpoint.TryParse($"ads://127.0.0.1:{tcpPort}/127.0.0.1.1.1:851/", out AdsEndpoint endpoint));
+
+            await asset.ConnectAsync(endpoint);
+
+            Assert.False(asset.IsConnected);
+            Assert.Equal("127.0.0.1.1.1", asset.Endpoint.TargetNetId);
+            Assert.False(responder.Request.Task.IsCompleted);
+        }
+
+        private static byte[] Response(byte netIdOctet, uint service)
+        {
+            byte[] response = new byte[24];
+            BitConverter.GetBytes(0x71146603u).CopyTo(response, 0);
+            BitConverter.GetBytes(service).CopyTo(response, 8);
+            new byte[] { 192, 168, 178, netIdOctet, 1, 1 }.CopyTo(response, 12);
+            BitConverter.GetBytes((ushort)10000).CopyTo(response, 18);
+            return response;
+        }
+
+        /// <summary>Answers the UDP search of the TwinCAT router like a TwinCAT device.</summary>
+        private sealed class DiscoveryResponder : IDisposable
+        {
+            private readonly System.Net.Sockets.UdpClient _udp = new(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 0));
+
+            public DiscoveryResponder(params byte[][] responses)
+            {
+                Port = ((System.Net.IPEndPoint)_udp.Client.LocalEndPoint).Port;
+                _ = AnswerAsync(responses);
+            }
+
+            public int Port { get; }
+
+            public TaskCompletionSource<byte[]> Request { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            public void Dispose() => _udp.Dispose();
+
+            private async Task AnswerAsync(byte[][] responses)
+            {
+                try
+                {
+                    System.Net.Sockets.UdpReceiveResult received = await _udp.ReceiveAsync();
+                    Request.TrySetResult(received.Buffer);
+                    foreach (byte[] response in responses)
+                    {
+                        await _udp.SendAsync(response, response.Length, received.RemoteEndPoint);
+                    }
+                }
+                catch (Exception ex) when (ex is ObjectDisposedException or System.Net.Sockets.SocketException)
+                {
+                    Request.TrySetCanceled();
+                }
+            }
+        }
+
         [Fact]
         public void A_legacy_endpoint_keeps_its_source_address_but_the_binding_names_none()
         {
@@ -1090,10 +1261,36 @@ namespace UAEdgeTranslator.Tests
             Assert.Null(form.Validate());
             Assert.True(property.ReadOnly);
             Assert.True(property.Observable);
+            Assert.Equal(AdsTypeMapping.BuiltInMapToType(form.DataType.Value), property.OpcUaType);
         }
 
         [Theory]
-        [InlineData("REAL", 8)]
+        [InlineData(Opc.Ua.Edge.Translator.Models.AdsDataType.BOOL, 1)]
+        [InlineData(Opc.Ua.Edge.Translator.Models.AdsDataType.SINT, 2)]
+        [InlineData(Opc.Ua.Edge.Translator.Models.AdsDataType.BYTE, 3)]
+        [InlineData(Opc.Ua.Edge.Translator.Models.AdsDataType.USINT, 3)]
+        [InlineData(Opc.Ua.Edge.Translator.Models.AdsDataType.INT, 4)]
+        [InlineData(Opc.Ua.Edge.Translator.Models.AdsDataType.WORD, 5)]
+        [InlineData(Opc.Ua.Edge.Translator.Models.AdsDataType.UINT, 5)]
+        [InlineData(Opc.Ua.Edge.Translator.Models.AdsDataType.DINT, 6)]
+        [InlineData(Opc.Ua.Edge.Translator.Models.AdsDataType.DWORD, 7)]
+        [InlineData(Opc.Ua.Edge.Translator.Models.AdsDataType.UDINT, 7)]
+        [InlineData(Opc.Ua.Edge.Translator.Models.AdsDataType.LINT, 8)]
+        [InlineData(Opc.Ua.Edge.Translator.Models.AdsDataType.LWORD, 9)]
+        [InlineData(Opc.Ua.Edge.Translator.Models.AdsDataType.ULINT, 9)]
+        [InlineData(Opc.Ua.Edge.Translator.Models.AdsDataType.REAL, 10)]
+        [InlineData(Opc.Ua.Edge.Translator.Models.AdsDataType.LREAL, 11)]
+        [InlineData(Opc.Ua.Edge.Translator.Models.AdsDataType.STRING, 12)]
+        [InlineData(Opc.Ua.Edge.Translator.Models.AdsDataType.WSTRING, 12)]
+        [InlineData(Opc.Ua.Edge.Translator.Models.AdsDataType.TIME, 12)]
+        [InlineData(Opc.Ua.Edge.Translator.Models.AdsDataType.LTIME, 12)]
+        [InlineData(Opc.Ua.Edge.Translator.Models.AdsDataType.TOD, 12)]
+        [InlineData(Opc.Ua.Edge.Translator.Models.AdsDataType.DATE, 12)]
+        [InlineData(Opc.Ua.Edge.Translator.Models.AdsDataType.DT, 12)]
+        public void Elementary_types_map_to_the_built_in_DataType_of_their_value(Opc.Ua.Edge.Translator.Models.AdsDataType type, int dataTypeId)
+        {
+            Assert.Equal("nsu=http://opcfoundation.org/UA/;i=" + dataTypeId, AdsTypeMapping.BuiltInMapToType(type));
+        }
         [InlineData("LREAL", 4)]
         [InlineData("INT", 8)]
         [InlineData("INT", 4)]
@@ -1297,6 +1494,7 @@ namespace UAEdgeTranslator.Tests
             Assert.Equal(count, form.ElementCount);
             Assert.Equal("MAIN.x", form.Href);
             Assert.Null(form.Validate());
+            Assert.Null(property.OpcUaType);
         }
 
         [Theory]

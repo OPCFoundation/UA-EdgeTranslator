@@ -430,6 +430,16 @@ namespace Opc.Ua.Edge.Translator.Tests.Integration
 
             DataValue value = await _session.ReadValueAsync(nodeId).ConfigureAwait(false);
             Assert.NotNull(value);
+
+            // The base namespace is not owned by the translator's node manager; the
+            // DataType must still resolve instead of falling back to Float.
+            ReadResponse readResponse = await _session.ReadAsync(
+                null,
+                0,
+                TimestampsToReturn.Neither,
+                new ArrayOf<ReadValueId>(new[] { new ReadValueId { NodeId = nodeId, AttributeId = Attributes.DataType } }),
+                System.Threading.CancellationToken.None).ConfigureAwait(false);
+            Assert.Equal(DataTypeIds.Double, readResponse.Results[0].WrappedValue.GetNodeId());
         }
 
         [Fact]

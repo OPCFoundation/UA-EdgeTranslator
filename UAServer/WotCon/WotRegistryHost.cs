@@ -335,7 +335,7 @@ namespace Opc.Ua.Edge.Translator.WotCon
         {
             IReadOnlyList<string> namespaces = WotImportNormalizer.MappingTypeNamespaces(thingDescription);
 
-            RegisterOwnStructureTypes(thingDescription, namespaces);
+            await RegisterOwnStructureTypesAsync(thingDescription, namespaces, cancellationToken).ConfigureAwait(false);
 
             foreach (string namespaceUri in namespaces)
             {
@@ -351,7 +351,7 @@ namespace Opc.Ua.Edge.Translator.WotCon
         /// looked the asset's namespace up in the Cloud Library, failed, and materialized
         /// the mapped variables without their structure type.
         /// </summary>
-        private static void RegisterOwnStructureTypes(byte[] thingDescription, IReadOnlyList<string> mappingNamespaces)
+        private static async Task RegisterOwnStructureTypesAsync(byte[] thingDescription, IReadOnlyList<string> mappingNamespaces, CancellationToken cancellationToken)
         {
             UANodeManager manager = UANodeManager.Instance;
             if (manager == null || mappingNamespaces.Count == 0)
@@ -367,9 +367,12 @@ namespace Opc.Ua.Edge.Translator.WotCon
                     return;
                 }
 
-                manager.RegisterOwnStructureTypes(td);
+                if (manager.RegisterOwnStructureTypes(td))
+                {
+                    await manager.EnsureNamespaceMetadataAsync(UANodeManager.AssetNamespaceUri(td.Name), cancellationToken).ConfigureAwait(false);
+                }
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 Log.Logger.Warning(ex, "Could not register the protocol driver's structure types for a Thing Description.");
             }

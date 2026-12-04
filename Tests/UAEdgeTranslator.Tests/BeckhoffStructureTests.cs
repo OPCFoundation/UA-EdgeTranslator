@@ -454,6 +454,7 @@ namespace UAEdgeTranslator.Tests
 
             Assert.True(AdsTypeMapping.TryCreateProperty("MAIN.state", "E_Mode", 2, dataTypes, "plc", out Property mode));
             Assert.Equal(("adsv:UINT", TypeEnum.Integer), (((AdsForm)mode.Forms[0]).Type, mode.Type));
+            Assert.Equal("nsu=http://opcfoundation.org/UA/;i=5", mode.OpcUaType);
 
             Assert.True(AdsTypeMapping.TryCreateProperty("MAIN.x", "INT", 2, dataTypes, "plc", out Property elementary));
             Assert.Equal(TypeEnum.Integer, elementary.Type);

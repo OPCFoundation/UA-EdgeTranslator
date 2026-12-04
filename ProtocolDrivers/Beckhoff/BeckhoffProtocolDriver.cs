@@ -44,7 +44,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                 asset.ConnectAsync(endpoint).GetAwaiter().GetResult();
                 if (!asset.IsConnected)
                 {
-                    throw new Exception($"Could not connect to the Beckhoff PLC at {assetEndpoint}. Check that an AMS route to this translator exists on the PLC.");
+                    throw new Exception($"Could not connect to the Beckhoff PLC at {assetEndpoint}: {asset.LastConnectError ?? "Check that an AMS route to this translator exists on the PLC."}");
                 }
 
                 return BrowseAsync(asset, assetName, assetEndpoint).GetAwaiter().GetResult();
@@ -74,6 +74,17 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                     endpoint.SourceNetId,
                     BeckhoffAsset.SourceNetIdVariable,
                     endpoint.SourceNetId);
+            }
+
+            // the asset may have asked the device for the AMS Net ID the endpoint does not name
+            AdsEndpoint connected = asset.Endpoint;
+            if ((connected != null)
+                && string.Equals(connected.Host, endpoint.Host, StringComparison.OrdinalIgnoreCase)
+                && (connected.TcpPort == endpoint.TcpPort)
+                && (connected.AmsPort == endpoint.AmsPort)
+                && endpoint.TargetNetIdAssumed)
+            {
+                endpoint = connected;
             }
 
             ThingDescription td = new()

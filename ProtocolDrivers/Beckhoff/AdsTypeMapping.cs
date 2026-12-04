@@ -49,6 +49,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                 Maximum = maximum,
                 ReadOnly = true,
                 Observable = true,
+                OpcUaType = BuiltInMapToType(type),
                 Forms = new object[1] { CreateForm(symbolName, type, length, null) }
             };
 
@@ -186,6 +187,36 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         public static string MapToType(string assetName, string typeName)
         {
             return "nsu=http://opcfoundation.org/UA/" + assetName + "/;s=" + typeName + "Type";
+        }
+
+        /// <summary>
+        /// The uav:mapToType of an elementary type: the OPC UA built-in DataType of the value the driver reads for it.
+        /// Durations, times of day and dates are read as text, so they map to String.
+        /// </summary>
+        public static string BuiltInMapToType(AdsDataType type)
+        {
+            int id;
+            switch (type)
+            {
+                case AdsDataType.BOOL: id = 1; break;
+                case AdsDataType.SINT: id = 2; break;
+                case AdsDataType.BYTE:
+                case AdsDataType.USINT: id = 3; break;
+                case AdsDataType.INT: id = 4; break;
+                case AdsDataType.WORD:
+                case AdsDataType.UINT: id = 5; break;
+                case AdsDataType.DINT: id = 6; break;
+                case AdsDataType.DWORD:
+                case AdsDataType.UDINT: id = 7; break;
+                case AdsDataType.LINT: id = 8; break;
+                case AdsDataType.LWORD:
+                case AdsDataType.ULINT: id = 9; break;
+                case AdsDataType.REAL: id = 10; break;
+                case AdsDataType.LREAL: id = 11; break;
+                default: id = 12; break;
+            }
+
+            return "nsu=http://opcfoundation.org/UA/;i=" + id.ToString(CultureInfo.InvariantCulture);
         }
 
         /// <summary>

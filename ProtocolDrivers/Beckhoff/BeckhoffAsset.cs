@@ -68,6 +68,15 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         /// <summary>The environment variable that configures the source AMS Net ID of this translator.</summary>
         public const string SourceNetIdVariable = "ADS_SOURCE_AMS_NET_ID";
 
+        /// <summary>The UDP port on which TwinCAT answers broadcast searches with its AMS Net ID.</summary>
+        public const int DefaultDiscoveryPort = 48899;
+
+        private const uint DiscoveryMagic = 0x71146603;
+
+        private const uint DiscoveryService = 1;
+
+        private const uint DiscoveryResponse = 0x80000000;
+
         private static readonly TimeSpan s_connectTimeout = TimeSpan.FromSeconds(10);
 
         private static readonly TimeSpan s_cleanupTimeout = TimeSpan.FromSeconds(2);
@@ -130,6 +139,15 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         /// <summary>How often reads of notified forms check whether the PLC program was downloaded again.</summary>
         public TimeSpan SymbolVersionCheckInterval { get; set; } = TimeSpan.FromSeconds(1);
 
+        /// <summary>The UDP port the asset asks for the AMS Net ID of a device whose endpoint names none.</summary>
+        public int DiscoveryPort { get; set; } = DefaultDiscoveryPort;
+
+        /// <summary>How long the asset waits for a device to tell its AMS Net ID.</summary>
+        public TimeSpan DiscoveryTimeout { get; set; } = TimeSpan.FromSeconds(2);
+
+        /// <summary>Why the last connect failed, or null when it succeeded.</summary>
+        public string LastConnectError { get; private set; }
+
         static BeckhoffAsset()
         {
             Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
@@ -187,11 +205,30 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
 
             _endpoint = endpoint;
             _remoteEndpoint = endpoint.ToBaseUri();
+            LastConnectError = null;
 
             AdsClient client = null;
+            string sourceNetId = null;
             try
             {
-                string sourceNetId = ResolveSourceNetId(endpoint);
+                if (endpoint.TargetNetIdAssumed)
+                {
+                    // the AMS Net ID of a TwinCAT device need not follow its IP address, so ask the device
+                    string discovered = await DiscoverNetIdAsync(endpoint.Host, DiscoveryPort, DiscoveryTimeout, cancellationToken).ConfigureAwait(false);
+                    if (discovered != null)
+                    {
+                        if (discovered != endpoint.TargetNetId)
+                        {
+                            Log.Logger.Information("Beckhoff ADS device {Host} has the AMS Net ID {NetId}, not {Assumed}.", endpoint.Host, discovered, endpoint.TargetNetId);
+                        }
+
+                        endpoint = endpoint.WithTargetNetId(discovered);
+                        _endpoint = endpoint;
+                        _remoteEndpoint = endpoint.ToBaseUri();
+                    }
+                }
+
+                sourceNetId = ResolveSourceNetId(endpoint);
                 IAmsSocket socket = CreateSocket(endpoint);
                 client = (socket != null)
                     ? new AdsClient(sourceNetId, socket, endpoint.TargetNetId, (ushort)endpoint.AmsPort)
@@ -210,12 +247,131 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             }
             catch (Exception ex)
             {
-                Log.Logger.Error("Connecting to Beckhoff ADS device {Endpoint} failed: {Message}", _remoteEndpoint, ex.Message);
+                LastConnectError = DescribeConnectError(endpoint, sourceNetId, IsSocketConnected(client), ex);
+                Log.Logger.Error("Connecting to Beckhoff ADS device {Endpoint} failed: {Message}", _remoteEndpoint, LastConnectError);
                 IsConnected = false;
             }
             finally
             {
+                DisposeClient(client);
+            }
+        }
+
+        /// <summary>
+        /// Asks a TwinCAT device for its AMS Net ID with the UDP search of the TwinCAT router, which also answers
+        /// devices without an AMS route to this translator. Returns null when the device does not answer in time.
+        /// </summary>
+        public static async Task<string> DiscoverNetIdAsync(string host, int port = DefaultDiscoveryPort, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(host);
+
+            using CancellationTokenSource wait = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            wait.CancelAfter(timeout ?? TimeSpan.FromSeconds(2));
+            try
+            {
+                if (!IPAddress.TryParse(host, out IPAddress address))
+                {
+                    address = (await Dns.GetHostAddressesAsync(host, wait.Token).ConfigureAwait(false))
+                        .FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork);
+                    if (address == null)
+                    {
+                        return null;
+                    }
+                }
+
+                using UdpClient udp = new(AddressFamily.InterNetwork);
+                udp.Connect(address, port);
+                await udp.SendAsync(CreateDiscoveryRequest(), wait.Token).ConfigureAwait(false);
+                while (true)
+                {
+                    UdpReceiveResult result = await udp.ReceiveAsync(wait.Token).ConfigureAwait(false);
+                    string netId = ParseDiscoveryResponse(result.Buffer);
+                    if (netId != null)
+                    {
+                        return netId;
+                    }
+                }
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                Log.Logger.Debug("Beckhoff ADS device {Host} did not tell its AMS Net ID on UDP port {Port}.", host, port);
+                return null;
+            }
+            catch (SocketException ex)
+            {
+                Log.Logger.Debug("Asking Beckhoff ADS device {Host} for its AMS Net ID failed: {Message}", host, ex.Message);
+                return null;
+            }
+        }
+
+        /// <summary>The UDP search request of the TwinCAT router for the AMS Net ID of a device.</summary>
+        internal static byte[] CreateDiscoveryRequest()
+        {
+            byte[] request = new byte[24];
+            BinaryPrimitives.WriteUInt32LittleEndian(request.AsSpan(0), DiscoveryMagic);
+            BinaryPrimitives.WriteUInt32LittleEndian(request.AsSpan(4), 0);
+            BinaryPrimitives.WriteUInt32LittleEndian(request.AsSpan(8), DiscoveryService);
+            request.AsSpan(12, 6).Fill(1);
+            BinaryPrimitives.WriteUInt16LittleEndian(request.AsSpan(18), 10000);
+            BinaryPrimitives.WriteUInt32LittleEndian(request.AsSpan(20), 0);
+            return request;
+        }
+
+        /// <summary>The AMS Net ID in a response to <see cref="CreateDiscoveryRequest"/>, or null when it is none.</summary>
+        internal static string ParseDiscoveryResponse(byte[] response)
+        {
+            if ((response == null)
+                || (response.Length < 20)
+                || (BinaryPrimitives.ReadUInt32LittleEndian(response.AsSpan(0)) != DiscoveryMagic)
+                || (BinaryPrimitives.ReadUInt32LittleEndian(response.AsSpan(8)) != (DiscoveryResponse | DiscoveryService)))
+            {
+                return null;
+            }
+
+            return string.Join('.', response.Skip(12).Take(6).Select(b => b.ToString(CultureInfo.InvariantCulture)));
+        }
+
+        private static string DescribeConnectError(AdsEndpoint endpoint, string sourceNetId, bool socketConnected, Exception ex)
+        {
+            string message = (ex is OperationCanceledException) ? "the device did not answer in time" : ex.Message;
+            if (sourceNetId == null)
+            {
+                return message;
+            }
+
+            if (!socketConnected)
+            {
+                return $"{message}. Nothing accepted a connection on the AMS/TCP port {endpoint.TcpPort.ToString(CultureInfo.InvariantCulture)} of {endpoint.Host}; "
+                    + "check that this is the address of the network adapter the TwinCAT router of the PLC listens on.";
+            }
+
+            return $"{message}. The translator connected from the AMS Net ID {sourceNetId} to the AMS Net ID {endpoint.TargetNetId}, AMS port {endpoint.AmsPort}. "
+                + $"Check that the PLC has an AMS route to {sourceNetId} (or set {SourceNetIdVariable} to an AMS Net ID it has a route to), "
+                + $"and that {endpoint.TargetNetId} is the AMS Net ID of the PLC; give it in the endpoint, as in {endpoint.ToBaseUri()}, if it differs.";
+        }
+
+        private static bool IsSocketConnected(AdsClient client)
+        {
+            try
+            {
+                return client?.Ams?.AmsSocket?.Connected == true;
+            }
+            catch (Exception ex) when (ex is ObjectDisposedException or SocketException)
+            {
+                return false;
+            }
+        }
+
+        private static void DisposeClient(AdsClient client)
+        {
+            try
+            {
                 client?.Dispose();
+            }
+            catch (Exception ex)
+            {
+                // closing a socket whose receive loop failed rethrows the failure, which must not hide the original error
+                Log.Logger.Debug("Closing the Beckhoff ADS connection failed: {Message}", ex.Message);
             }
         }
 
@@ -273,7 +429,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                 _sumCommandsUnsupported = false;
                 client.OnNotification -= OnNotification;
                 client.ClearSymhandleDictionary();
-                client.Dispose();
+                DisposeClient(client);
             }
         }
 
@@ -607,6 +763,14 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                 }
 
                 uri = $"ads://{text}/{text}.1.1:{port.ToString(CultureInfo.InvariantCulture)}/";
+                string assumedError = AdsEndpoint.TryParse(uri, out AdsEndpoint assumed);
+                if (assumed == null)
+                {
+                    throw new ArgumentException(assumedError);
+                }
+
+                assumed.TargetNetIdAssumed = true;
+                return assumed;
             }
 
             string error = AdsEndpoint.TryParse(uri, out AdsEndpoint endpoint);

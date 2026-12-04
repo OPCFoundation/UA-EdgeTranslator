@@ -823,8 +823,15 @@ namespace Opc.Ua.Edge.Translator.Diagnostics
 
             ArrayOf<BrowseResult> results = browseResponse.Item1;
 
-            if (results.IsNull || results.Count == 0 || StatusCode.IsBad(results[0].StatusCode))
+            if (results.IsNull || results.Count == 0)
             {
+                return ArrayOf<ReferenceDescription>.Empty;
+            }
+
+            if (StatusCode.IsBad(results[0].StatusCode))
+            {
+                // Otherwise the tree just shows an empty node, with no hint why.
+                Log.Logger.Warning("The Explorer could not browse {NodeId}: {StatusCode}", nodeId, results[0].StatusCode);
                 return ArrayOf<ReferenceDescription>.Empty;
             }
 

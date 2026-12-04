@@ -991,6 +991,27 @@ namespace Opc.Ua.Edge.Translator.Models
         /// <summary>True when the endpoint was written in the legacy format.</summary>
         public bool IsLegacy { get; set; }
 
+        /// <summary>
+        /// True when the endpoint names no AMS Net ID, so the target AMS Net ID is assumed to be the IPv4 address of
+        /// the host followed by ".1.1". TwinCAT does not require that, so the asset asks the device for its AMS Net ID.
+        /// </summary>
+        public bool TargetNetIdAssumed { get; set; }
+
+        /// <summary>A copy of the endpoint that addresses the AMS Net ID <paramref name="targetNetId"/>.</summary>
+        public AdsEndpoint WithTargetNetId(string targetNetId)
+        {
+            return new AdsEndpoint
+            {
+                Host = Host,
+                TcpPort = TcpPort,
+                TargetNetId = targetNetId,
+                AmsPort = AmsPort,
+                SourceNetId = SourceNetId,
+                IsLegacy = IsLegacy,
+                TargetNetIdAssumed = false
+            };
+        }
+
         /// <summary>The endpoint as the base URI of a Thing Description, with the AMS Net ID and AMS port and a trailing slash.</summary>
         public string ToBaseUri()
         {
@@ -1055,7 +1076,8 @@ namespace Opc.Ua.Edge.Translator.Models
                     TargetNetId = legacy.Groups[2].Value + ".1.1",
                     SourceNetId = legacy.Groups[1].Value + ".1.1",
                     AmsPort = amsPort,
-                    IsLegacy = true
+                    IsLegacy = true,
+                    TargetNetIdAssumed = true
                 };
 
                 return null;
@@ -1260,7 +1282,8 @@ namespace Opc.Ua.Edge.Translator.Models
                 Host = host,
                 TcpPort = tcpPort,
                 TargetNetId = targetNetId,
-                AmsPort = amsPort
+                AmsPort = amsPort,
+                TargetNetIdAssumed = !netId.Success
             };
 
             path = remainder;

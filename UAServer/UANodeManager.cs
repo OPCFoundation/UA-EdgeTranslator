@@ -1703,6 +1703,7 @@ namespace Opc.Ua.Edge.Translator
             // add the Thing Description's own namespace and let its protocol driver register
             // any structure types (e.g. EIP UDTs) before we create variables that reference them
             RegisterOwnStructureTypes(td);
+            await EnsureNamespaceMetadataAsync(AssetNamespaceUri(td.Name)).ConfigureAwait(false);
 
             byte unitId = 1;
             bool requiresEventConnection = td.Events?.Count > 0;
@@ -1790,6 +1791,35 @@ namespace Opc.Ua.Edge.Translator
         public void AddPredefinedNodePublic(NodeState node)
         {
             AddPredefinedNode(SystemContext, node);
+        }
+
+        /// <summary>
+        /// Gives a namespace registered at runtime its NamespaceMetadata Object under
+        /// Server/Namespaces. Browse checks the namespace's default permissions without
+        /// awaiting, and while another node manager (for example the WoT Connectivity
+        /// registry) has linked metadata the server has not resolved yet, a namespace
+        /// without its own metadata cannot be answered that way: every browse of a node
+        /// referencing it fails with BadWouldBlock, so the asset showed no children.
+        /// </summary>
+        public async Task EnsureNamespaceMetadataAsync(string namespaceUri, CancellationToken cancellationToken = default)
+        {
+            IConfigurationNodeManager configuration = Server?.ConfigurationNodeManager;
+            if (configuration == null || string.IsNullOrWhiteSpace(namespaceUri) || Server.NamespaceUris.GetIndex(namespaceUri) < 0)
+            {
+                return;
+            }
+
+            try
+            {
+                if (await configuration.CreateNamespaceMetadataStateAsync(namespaceUri, cancellationToken).ConfigureAwait(false) == null)
+                {
+                    Log.Logger.Warning("Could not create the NamespaceMetadata of {NamespaceUri}; browsing its nodes may fail.", namespaceUri);
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Log.Logger.Warning(ex, "Could not create the NamespaceMetadata of {NamespaceUri}; browsing its nodes may fail.", namespaceUri);
+            }
         }
 
         private void AddNamespace(string namespaceUri)
@@ -2184,6 +2214,11 @@ namespace Opc.Ua.Edge.Translator
             {
                 // An array property becomes a one-dimensional array of its element type.
                 AddVariableOnce(variableId, () => CreateArrayVariable(assetFolder, variableName, property.Value, assetNamespaceIndex));
+            }
+            else if (string.IsNullOrEmpty(property.Value.OpcUaFieldPath) && TryGetCoreScalarDataType(property.Value.OpcUaType, out NodeId coreDataType))
+            {
+                // A built-in DataType of the OPC UA base namespace, such as Boolean or Double.
+                AddVariableOnce(variableId, () => _nodeFactory.CreateVariable(assetFolder, variableName, coreDataType, assetNamespaceIndex, !property.Value.ReadOnly));
             }
             else if (!string.IsNullOrEmpty(property.Value.OpcUaType))
             {
@@ -2600,6 +2635,33 @@ namespace Opc.Ua.Edge.Translator
             }
 
             return ExpandedNodeId.Null;
+        }
+
+        /// <summary>
+        /// Resolves a <c>uav:mapToType</c> of the form <c>nsu=http://opcfoundation.org/UA/;i=&lt;id&gt;</c> naming a
+        /// non-structure DataType of the OPC UA base namespace. That namespace is not owned by this node manager,
+        /// so <see cref="ParseExpandedNodeId"/> and <c>Find</c> do not resolve it.
+        /// </summary>
+        private bool TryGetCoreScalarDataType(string opcUaType, out NodeId dataType)
+        {
+            dataType = NodeId.Null;
+
+            const string prefix = "nsu=" + Ua.Namespaces.OpcUa + ";i=";
+            if (string.IsNullOrEmpty(opcUaType)
+                || !opcUaType.StartsWith(prefix, StringComparison.Ordinal)
+                || !uint.TryParse(opcUaType.AsSpan(prefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out uint id))
+            {
+                return false;
+            }
+
+            NodeId candidate = new(id);
+            if (!Server.TypeTree.IsTypeOf(candidate, DataTypeIds.BaseDataType) || Server.TypeTree.IsTypeOf(candidate, DataTypeIds.Structure))
+            {
+                return false;
+            }
+
+            dataType = candidate;
+            return true;
         }
 
         // Returns whether the server is in provisioning mode (no issuer certificates
