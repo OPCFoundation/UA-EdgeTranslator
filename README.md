@@ -346,6 +346,9 @@ All environment variables of UA Edge Translator itself can also be viewed and ch
 * REDFISH_PASSWORD - Password for authentication to Redfish assets.
 * `DISABLE_WOTCON_REGISTRY` - Set to `1` to turn off the WoT Connectivity 1.1 registry (**preview**, enabled by default). See [WoT Connectivity 1.1 registry (preview)](#wot-connectivity-11-registry-preview).
 * `WOTCON_MANAGEMENT_ROLE` - NodeId of the role required to call the asset-management methods (`CreateAsset`, `DeleteAsset`, `CreateAssetForEndpoint`, `DiscoverAssets`, `ConnectionTest`, WoT file writes). Defaults to the well-known `ConfigureAdmin` role (`i=15716`).
+* `COPILOT_GITHUB_TOKEN` - GitHub token with GitHub Copilot access. When set, together with an installed [GitHub Copilot CLI](https://github.com/github/copilot-cli), **Suggest projection** on the dashboard's [Projections](#projections-projections) page uses a GitHub Copilot agent. Unset by default, in which case only the built-in heuristic is used.
+* `COPILOT_CLI_PATH` - Path to the GitHub Copilot CLI executable used by the agent. Defaults to `copilot` (`copilot.exe` on Windows) on the `PATH`.
+* `COPILOT_MODEL` - Model the GitHub Copilot agent uses. Defaults to the Copilot CLI default.
 
 ## WoT Connectivity 1.1 registry (preview)
 
@@ -457,7 +460,41 @@ The [UA WoT Mapper](#ua-wot-mapper) built into the dashboard: it maps the proper
 * **Left pane - WoT properties.** Choose a Thing Description from `settings/` in the **WoT file** dropdown, or open a Thing Model or Thing Description with **Open File**. Each property shows its target `NodeId`, which defaults to `s=<property name>` and can be edited inline by clicking it (**Enter** applies, **Escape** discards), and, once mapped, the OPC UA type and field path. **Remove mapping** removes a projection again. A Thing Model has a **Create Thing Description...** button that fills in its `{{placeholders}}`, removes the `tm:ThingModel` marker and sets the Thing Description `name`.
 * **Right pane - OPC UA types.** The server's `Types` folder, core types and every loaded companion model included, with the **Namespace** dropdown highlighting the types of one namespace. More companion models can be loaded into the running server: by namespace URI with **Load**, from the `nodesets/` folder or the [UA Cloud Library](https://uacloudlibrary.opcfoundation.org/) (when `UACLURL`, `UACLUsername` and `UACLPassword` are set), with their required models, or by uploading a `NodeSet2` file with **Upload NodeSet2**, which is stored in `nodesets/` too. While the [WoT Connectivity registry](#wot-connectivity-11-registry-preview) is enabled, they are loaded the way its projections load them; otherwise they are loaded the way onboarding a Thing Description loads the namespaces of its `@context`.
 * **Mapping.** Drag a DataType, an ObjectType or a Variable (which maps onto its DataType) onto a property, or select it in the tree and press **Map selected type** on the property. Structures are mapped through one of their fields and ObjectTypes through one of their variables, picked in a dialog that preselects the one named like the property. Each companion namespace a mapping uses is declared in the document's `@context`.
+* **Suggest projection.** Proposes mappings for every unmapped property. It classifies the asset from the document's title, description, `@type`, protocol and property names (for example an energy meter, a pump or a drive), then matches each property against the fields and variables of the loaded companion-model types by name (with synonyms, abbreviations and phase names such as `L1`/`L2`/`L3` -> `A`/`B`/`C` or `L1-L2` -> `A_b`), unit and data-type compatibility. Properties that land on fields of the same structure, for example `CurrentL1`..`CurrentL3` on the three fields of a phase structure, share one target `NodeId` (`s=Current`). If too few properties fit the loaded types, it ranks the companion models available in `nodesets/` and the UA Cloud Library for the asset, previews the best candidates, and loads the one that maps the most properties (up to two models) with its required models before mapping again. Suggested properties show a **Suggested NN%** badge whose tooltip gives the reason. Review the suggestions, change or remove any of them, and press **Save & Apply**; nothing is saved until then. When the GitHub Copilot settings below are configured, a [GitHub Copilot SDK](https://github.com/github/copilot-sdk) agent does the work with tools that describe the Thing, search the loaded types and the companion models, preview and load a model, and propose a mapping (proposals with incompatible data types are rejected). The heuristic then maps any properties the agent left, and it runs on its own when the agent is not configured or fails.
 * **Save & Apply.** Saves the Thing Description to `settings/<name>.jsonld` and onboards its asset with the projections, replacing the asset and file it was opened from, through the same code paths as the [WoT Files](#wot-files-wot) page. When the registry is enabled, the file is also imported into it. **Download** saves the mapped document locally instead.
+
+#### How Suggest projection works
+
+The suggester (in `UAServer/Suggestions/`) has two layers: a deterministic heuristic that always works, and an optional GitHub Copilot agent that uses the same building blocks. The heuristic always maps whatever the agent leaves unmapped.
+
+1. **Profiling the document.** The title, description, `@type`, `base` protocol and property names, titles and units are split into tokens.
+   * Synonyms and abbreviations are normalized: `temp` -> `temperature`, `SN` -> `serial`.
+   * Phase names are normalized: `L1`/`Ph1`/`PhaseA` -> phase 1, and `L1-L2` -> phases 1-2.
+   * Units add their quantity, for example `V` adds voltage.
+   * The asset is then classified into a category, such as an energy meter, pump, drive, robot or machine tool. Header tokens count more than property names.
+2. **Matching properties to types.** Every unmapped property is scored against every field of each loaded structure DataType and every variable of each loaded ObjectType.
+   * An identical name scores 1.0. Otherwise the score combines the token overlap with how much of the field name the shared tokens explain.
+   * The score is then weighted by data-type compatibility (a WoT `number` on a `Float` scores high, a `boolean` on a `String` low).
+   * It gets a small bonus when the type name and model match the document's tokens, and a small penalty for abstract types.
+   * Types that serve several properties are preferred, so one asset maps onto one model.
+   * A property is only suggested when its best match scores at least 0.5.
+3. **Grouping into shared NodeIds.** Properties that map onto different fields of the same type, and whose names differ only by those fields, share one target `NodeId`. For example, `CurrentL1`..`CurrentL3` become `s=Current` with field paths `A`, `B` and `C`, so they form one structured value. NodeIds you edited by hand are kept.
+4. **Loading companion models.** If less than 60% of the unmapped properties are covered, the engine looks for more models, up to two:
+   * It ranks the companion models available in `nodesets/` and the UA Cloud Library against the asset's tokens and category.
+   * It downloads the five best and parses their NodeSet2 files offline, without loading anything into the server.
+   * It loads the model that adds the most matching score (with its required models), then matches again.
+   * Notes on the page explain when no model is available, fits, or can be loaded.
+5. **The GitHub Copilot agent (optional).** When `COPILOT_GITHUB_TOKEN` is set and the Copilot CLI is installed, a [GitHub Copilot SDK](https://github.com/github/copilot-sdk) agent does the work instead. It can only use tools to:
+   * describe the Thing;
+   * search the loaded types and the available companion models;
+   * preview and load a model (at most three per run);
+   * see the heuristic's suggestions;
+   * propose mappings, which are validated, with incompatible data types rejected.
+
+   The agent's proposals are grouped like the heuristic's. If the agent isn't configured, fails or proposes nothing, the heuristic runs alone and a note says why.
+6. **Review.** The suggestions are written into the document as `uav:mapToType`, `uav:mapByFieldPath` and `uav:mapToNodeId`. Each one shows a **Suggested NN%** badge with its reason, and the type tree highlights any newly loaded model. Nothing is saved until **Save & Apply**, and any suggestion can be changed or removed before then.
+
+Matching works on names, so properties with cryptic names such as `R40001` are only suggested when their title or description says what they measure.
 
 ### Certificates (`/certificates`)
 

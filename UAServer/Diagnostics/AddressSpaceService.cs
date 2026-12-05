@@ -31,6 +31,11 @@ namespace Opc.Ua.Edge.Translator.Diagnostics
         // Guard against a pathological/looping address space starving the UI.
         private const uint _maxReferencesPerNode = 1000;
 
+        // Bounds the type enumeration behind projection suggestions.
+        private const int _maxMappableTypes = 2000;
+
+        private const string WotConNamespaceUri = "http://opcfoundation.org/UA/WoT-Con/";
+
         /// <summary>
         /// True when the OPC UA server is up and its address space can be browsed.
         /// </summary>
@@ -571,6 +576,99 @@ namespace Opc.Ua.Edge.Translator.Diagnostics
 
                 return new NodeMappingInfo { NodeId = nodeId, Error = "The node could not be read: " + ex.Message };
             }
+        }
+
+        /// <summary>
+        /// Every type a WoT property could be mapped onto, for suggesting projections: the
+        /// ObjectTypes (except events) with their variables and the structure DataTypes with
+        /// their fields, of the namespaces <paramref name="includeNamespace"/> accepts. The
+        /// OPC UA core and the WoT Connectivity namespaces are never included.
+        /// </summary>
+        public async Task<IReadOnlyList<Suggestions.MappableType>> GetMappableTypesAsync(Func<string, bool> includeNamespace = null, CancellationToken cancellationToken = default)
+        {
+            List<Suggestions.MappableType> types = [];
+            if (!TryGetServer(out IServerInternal server))
+            {
+                return types;
+            }
+
+            try
+            {
+                List<(NodeId Id, bool IsObjectType)> candidates = [];
+                HashSet<NodeId> visited = [];
+                Queue<(NodeId Id, bool IsObjectType)> queue = new();
+                queue.Enqueue((ObjectTypeIds.BaseObjectType, true));
+                queue.Enqueue((DataTypeIds.Structure, false));
+
+                while (queue.Count > 0 && candidates.Count < _maxMappableTypes)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    (NodeId id, bool isObjectType) = queue.Dequeue();
+                    if (!visited.Add(id) || id == ObjectTypeIds.BaseEventType)
+                    {
+                        continue;
+                    }
+
+                    if (id.NamespaceIndex != 0)
+                    {
+                        string uri = GetNamespaceUri(server, id.NamespaceIndex);
+                        if (!string.IsNullOrEmpty(uri)
+                            && !string.Equals(uri, WotConNamespaceUri, StringComparison.Ordinal)
+                            && (includeNamespace is null || includeNamespace(uri)))
+                        {
+                            candidates.Add((id, isObjectType));
+                        }
+                    }
+
+                    foreach (var subType in server.TypeTree.FindSubTypes(id))
+                    {
+                        NodeId subTypeId = ExpandedNodeId.ToNodeId(subType, server.NamespaceUris);
+                        if (!subTypeId.IsNull)
+                        {
+                            queue.Enqueue((subTypeId, isObjectType));
+                        }
+                    }
+                }
+
+                if (candidates.Count == 0)
+                {
+                    return types;
+                }
+
+                ArrayOf<ReadValueId> reads = candidates
+                    .SelectMany(c => new[] { NewRead(c.Id, Attributes.DisplayName), NewRead(c.Id, Attributes.IsAbstract) })
+                    .ToArray();
+                ArrayOf<DataValue> values = await ReadAsync(server, reads, cancellationToken).ConfigureAwait(false);
+
+                for (int i = 0; i < candidates.Count; i++)
+                {
+                    (NodeId id, bool isObjectType) = candidates[i];
+                    string displayName = !values.IsNull && 2 * i < values.Count ? FormatValue(values[2 * i]) : string.Empty;
+                    bool isAbstract = !values.IsNull && 2 * i + 1 < values.Count && values[2 * i + 1].WrappedValue.TryGetValue(out bool flag) && flag;
+
+                    IReadOnlyList<MappingField> fields = isObjectType
+                        ? await GetObjectTypeVariablesAsync(server, id, cancellationToken).ConfigureAwait(false)
+                        : await GetStructureFieldsAsync(server, id, cancellationToken).ConfigureAwait(false);
+                    if (fields.Count == 0)
+                    {
+                        continue;
+                    }
+
+                    types.Add(new Suggestions.MappableType(
+                        ToExpandedNodeIdString(server, id),
+                        string.IsNullOrEmpty(displayName) ? id.ToString() : displayName,
+                        GetNamespaceUri(server, id.NamespaceIndex),
+                        isObjectType,
+                        isAbstract,
+                        fields));
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Log.Logger.Warning(ex, "Enumerating the mappable OPC UA types for a projection suggestion failed.");
+            }
+
+            return types;
         }
 
         /// <summary>The fields of a structure DataType, from its DataTypeDefinition; empty for any other type.</summary>

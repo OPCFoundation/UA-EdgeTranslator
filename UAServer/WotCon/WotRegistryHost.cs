@@ -42,6 +42,9 @@ namespace Opc.Ua.Edge.Translator.WotCon
 
         private readonly IWotNodeSetResolver _nodeSetResolver;
 
+        // Downloads companion-model previews when the node-set resolver has no Cloud Library client.
+        private UACloudLibraryClient _previewClient;
+
         private readonly LeasingWotBlobResourceStore _documents;
 
         private readonly System.Collections.Concurrent.ConcurrentDictionary<string, NodeManagerRegistration> _companionModels = new(StringComparer.Ordinal);
@@ -457,6 +460,18 @@ namespace Opc.Ua.Edge.Translator.WotCon
         public Task<IReadOnlyList<string>> GetAvailableCompanionModelsAsync()
         {
             return UACloudLibraryClient.GetCompanionModelUrisAsync((_nodeSetResolver as CloudLibraryNodeSetResolver)?.Client);
+        }
+
+        /// <summary>
+        /// The NodeSet2 XML of a companion model from the local nodesets folder or the UA Cloud
+        /// Library, without loading it, so its types can be judged first; empty when unavailable.
+        /// </summary>
+        public Task<string> GetCompanionModelNodeSetAsync(string namespaceUri)
+        {
+            UACloudLibraryClient client = (_nodeSetResolver as CloudLibraryNodeSetResolver)?.Client
+                ?? LazyInitializer.EnsureInitialized(ref _previewClient, () => new UACloudLibraryClient());
+
+            return client.DownloadNodesetAsync(namespaceUri?.Trim());
         }
 
         /// <summary>

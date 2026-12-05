@@ -844,6 +844,15 @@ namespace Opc.Ua.Edge.Translator
         }
 
         /// <summary>
+        /// The NodeSet2 XML of a companion model from the local nodesets folder or the UA Cloud
+        /// Library, without loading it, so its types can be judged first; empty when unavailable.
+        /// </summary>
+        public Task<string> GetCompanionModelNodeSetAsync(string namespaceUri)
+        {
+            return _uacloudLibraryClient.DownloadNodesetAsync(namespaceUri?.Trim());
+        }
+
+        /// <summary>
         /// Loads a companion model, with its required models, into this node manager the same
         /// way a Thing Description's <c>@context</c> naming it does, so its types can be mapped
         /// onto WoT properties before an asset uses them. A model that is already loaded is not

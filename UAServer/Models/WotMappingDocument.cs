@@ -36,6 +36,11 @@ namespace Opc.Ua.Edge.Translator.Models
 
         public string Description => GetString("description");
 
+        public string Title => GetString("title");
+
+        /// <summary>The property's unit (e.g. "V", "kWh", "°C"), when it declares one.</summary>
+        public string Unit => GetString("unit");
+
         public string MapToNodeId => GetString("uav:mapToNodeId");
 
         public string MapToType => GetString("uav:mapToType");
@@ -123,6 +128,19 @@ namespace Opc.Ua.Edge.Translator.Models
         public bool HasName => !string.IsNullOrWhiteSpace(GetString("name"));
 
         public string Id => GetString("id");
+
+        public string Description => GetString("description");
+
+        /// <summary>The Thing's base URI, whose scheme names the protocol (e.g. "modbus+tcp://...").</summary>
+        public string Base => GetString("base");
+
+        /// <summary>The semantic @type annotations, without the "Thing" and "tm:ThingModel" markers.</summary>
+        public IReadOnlyList<string> SemanticTypes => (_root["@type"] switch
+        {
+            JsonArray array => array.OfType<JsonValue>().Select(v => v.TryGetValue(out string s) ? s : null),
+            JsonValue single => [single.TryGetValue(out string s) ? s : null],
+            _ => []
+        }).Where(t => !string.IsNullOrWhiteSpace(t) && t != ThingType && t != ThingModelType).ToList();
 
         public IReadOnlyList<WotMappingProperty> Properties { get; }
 

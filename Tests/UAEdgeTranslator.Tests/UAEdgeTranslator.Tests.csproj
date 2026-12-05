@@ -100,4 +100,11 @@
     </None>
   </ItemGroup>
 
+  <!-- The hand-mapped PAC4200 sample is what suggesting projections should reproduce. -->
+  <ItemGroup>
+    <None Include="..\..\Samples\pac4200.td.jsonld" Link="TestData\pac4200.td.jsonld">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
 </Project>

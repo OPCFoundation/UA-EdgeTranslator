@@ -3,7 +3,9 @@
 @using System.Text
 @using Opc.Ua.Edge.Translator
 @using Opc.Ua.Edge.Translator.Models
+@using Opc.Ua.Edge.Translator.Suggestions
 @using Opc.Ua.Edge.Translator.WotCon
+@implements IDisposable
 @inject AddressSpaceService AddressSpace
 @inject DiagnosticsService Diagnostics
 
@@ -31,7 +33,11 @@
     </Actions>
 </PageHeader>
 
-@if (!string.IsNullOrEmpty(_error))
+@if (_suggesting && !string.IsNullOrEmpty(_suggestProgress))
+{
+    <div class="banner banner-info">@_suggestProgress</div>
+}
+else if (!string.IsNullOrEmpty(_error))
 {
     <div class="banner banner-warning">@_error</div>
 }
@@ -62,6 +68,10 @@ else
                 @if (_document is not null)
                 {
                     <div class="projection-actions">
+                        <button type="button" class="btn-refresh" disabled="@(_busy || !_document.Properties.Any(p => !p.IsMapped))" @onclick="SuggestProjectionAsync"
+                                title="Work out what kind of asset this is and map its unmapped properties onto suitable OPC UA types, loading companion models from the nodesets folder or the UA Cloud Library when needed">
+                            @(_suggesting ? "Suggesting\u2026" : "Suggest projection")
+                        </button>
                         @if (_document.IsThingModel)
                         {
                             <button type="button" class="btn-trust" disabled="@_busy" @onclick="OpenThingDescriptionDialog" title="Fill in the Thing Model's placeholders to create a Thing Description">Create Thing Description&#8230;</button>
@@ -112,6 +122,10 @@ else
                                     @if (!string.IsNullOrEmpty(property.Type))
                                     {
                                         <span class="prop-type">@property.Type</span>
+                                    }
+                                    @if (property.IsMapped && _suggestions.TryGetValue(property.Name, out PropertySuggestion suggestion))
+                                    {
+                                        <span class="pill pill-blue" title="@suggestion.Reason">Suggested @suggestion.Score.ToString("P0", System.Globalization.CultureInfo.InvariantCulture)</span>
                                     }
                                 </div>
                                 @if (!string.IsNullOrEmpty(property.Description))
@@ -346,6 +360,12 @@ else
     private string _companionUri;
     private IReadOnlyList<string> _availableModels = [];
 
+    // The projections the last suggestion applied, by property, to mark them for review.
+    private readonly Dictionary<string, PropertySuggestion> _suggestions = new(StringComparer.Ordinal);
+    private bool _suggesting;
+    private string _suggestProgress;
+    private readonly CancellationTokenSource _disposed = new();
+
     /// <summary>Bound to the dropdown; kept as a string so "(none)" round-trips cleanly.</summary>
     private string SelectedNamespace { get; set; } = "-1";
 
@@ -548,6 +568,7 @@ else
             _dirty = false;
             _editingProperty = null;
             _dropTarget = null;
+            _suggestions.Clear();
             return true;
         }
         catch (Exception ex)
@@ -624,12 +645,14 @@ else
     {
         property.ApplyMapping(mapping.TypeNodeId, fieldPath);
         _document.DeclareNamespace(mapping.NamespaceUri);
+        _suggestions.Remove(property.Name);
         _dirty = true;
     }
 
     private void ClearMapping(WotMappingProperty property)
     {
         property.ClearMapping();
+        _suggestions.Remove(property.Name);
         _dirty = true;
     }
 
@@ -693,6 +716,7 @@ else
             created.FileName = created.Name + ".jsonld";
 
             _document = created;
+            _suggestions.Clear();
             _sourceSettingsFile = null;
             _selectedFile = string.Empty;
             _dirty = true;
@@ -891,6 +915,123 @@ else
             _busy = false;
             _nodesetInputKey = Guid.NewGuid();
         }
+    }
+
+    // ---------- Suggesting projections ----------
+
+    /// <summary>
+    /// Works out what kind of asset the document describes and maps its unmapped properties
+    /// onto the best-fitting loaded OPC UA types, loading companion models from the nodesets
+    /// folder or the UA Cloud Library when none fit; with a GitHub Copilot agent when one is
+    /// configured, with the built-in heuristic otherwise. The result is left for review.
+    /// </summary>
+    private async Task SuggestProjectionAsync()
+    {
+        if (_document is null)
+        {
+            return;
+        }
+
+        _error = null;
+        _message = null;
+        _busy = true;
+        _suggesting = true;
+        _suggestProgress = "Working out what kind of asset this is\u2026";
+
+        Progress<string> progress = new(text =>
+        {
+            _suggestProgress = text;
+            _ = InvokeAsync(StateHasChanged);
+        });
+
+        try
+        {
+            WotMappingDocument document = _document;
+            ProjectionSuggestionService service = new(new ServerProjectionEnvironment(AddressSpace), new CopilotProjectionAgent());
+            ProjectionSuggestionResult result = await Task.Run(() => service.SuggestAsync(document, progress, _disposed.Token), _disposed.Token);
+
+            if (!ReferenceEquals(document, _document))
+            {
+                return;
+            }
+
+            int applied = ProjectionSuggester.Apply(document, result.Suggestions);
+            foreach (PropertySuggestion suggestion in result.Suggestions)
+            {
+                _suggestions[suggestion.PropertyName] = suggestion;
+            }
+
+            if (applied > 0)
+            {
+                _dirty = true;
+            }
+
+            if (result.LoadedModels.Count > 0)
+            {
+                await ReloadTreeAsync();
+                HighlightNamespace(result.LoadedModels[0]);
+            }
+
+            string summary = SuggestionSummary(result, applied);
+            if (applied > 0)
+            {
+                _message = summary;
+            }
+            else
+            {
+                _error = summary;
+            }
+        }
+        catch (OperationCanceledException) when (_disposed.IsCancellationRequested)
+        {
+            // The page was closed.
+        }
+        catch (Exception ex)
+        {
+            _error = "Suggesting projections failed: " + ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+            _suggesting = false;
+            _suggestProgress = null;
+        }
+    }
+
+    private static string SuggestionSummary(ProjectionSuggestionResult result, int applied)
+    {
+        StringBuilder text = new();
+        text.Append(string.IsNullOrEmpty(result.Classification)
+            ? "The kind of asset could not be told from its vocabulary. "
+            : $"This looks like {("aeiou".Contains(char.ToLowerInvariant(result.Classification[0])) ? "an" : "a")} {result.Classification}. ");
+
+        if (applied > 0)
+        {
+            text.Append($"{(result.UsedCopilot ? "GitHub Copilot" : "The heuristic")} suggested projections for {applied} of {result.UnmappedCount} unmapped propert{(result.UnmappedCount == 1 ? "y" : "ies")}");
+        }
+        else
+        {
+            text.Append("No suitable OPC UA type was found for the unmapped properties");
+        }
+
+        text.Append(result.LoadedModels.Count > 0 ? $", after loading {string.Join(", ", result.LoadedModels)}. " : ". ");
+        if (applied > 0)
+        {
+            text.Append("Review the projections marked Suggested, then press Save & Apply. ");
+        }
+
+        foreach (string note in result.Notes)
+        {
+            text.Append(note).Append(' ');
+        }
+
+        return text.ToString().TrimEnd();
+    }
+
+    public void Dispose()
+    {
+        _disposed.Cancel();
+        _disposed.Dispose();
     }
 
     private static string DisplayName(WoTFileInfo file)
