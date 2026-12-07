@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The "Suggest projection" engine (WoT Thing Model -> OPC UA companion spec types),
+       shared by UA Edge Translator's dashboard and UA WoT Mapper. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <AssemblyName>Opc.Ua.Edge.Translator.Suggestions</AssemblyName>
+    <RootNamespace>Opc.Ua.Edge.Translator</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <!-- The Copilot SDK would otherwise download and bundle the Copilot CLI runtime for the
+         build platform. The agentic projection suggestions are optional: they run a Copilot
+         CLI installed on the host (COPILOT_CLI_PATH or the PATH) or, in the container images,
+         the CLI the Dockerfiles install into /usr/local/bin, so builds stay offline. -->
+    <CopilotSkipCliDownload>true</CopilotSkipCliDownload>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="UAEdgeTranslator.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Copilot.SDK" />
+    <PackageReference Include="Newtonsoft.Json" />
+    <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua" />
+    <PackageReference Include="Serilog" />
+  </ItemGroup>
+
+</Project>

@@ -49,6 +49,12 @@ body { font-family: Segoe UI, Helvetica, Arial, sans-serif; margin:0; background
 .prop-map { font-size:.78rem; margin-top:.4rem; color:#255e39; word-break:break-all; }
 .prop-drophint { font-size:.75rem; color:#9aa4b2; margin-top:.3rem; font-style:italic; }
 
+/* "Suggest projection" progress, result summary and the badge on suggested properties */
+.suggest-banner { font-size:.85rem; border-radius:5px; padding:.45rem .65rem; margin-bottom:.7rem; border:1px solid #c9d6ee; background:#eef3fc; color:#22488f; }
+.suggest-banner--ok { border-color:#b7dfc6; background:#f2fbf5; color:#255e39; }
+.suggest-banner--error { border-color:#efc4bd; background:#fdf3f1; color:#c0392b; }
+.suggest-pill { display:inline-block; margin-left:.4rem; padding:.05rem .45rem; border-radius:999px; background:#2b5cb8; color:#fff; font-size:.72rem; font-weight:500; cursor:help; }
+
 /* Loaded file name shown at the top of each pane */
 .loaded-file { display:flex; align-items:center; gap:.4rem; font-size:.82rem; color:#3a4658; background:#eef2f8; border:1px solid #dce3ee; border-radius:5px; padding:.3rem .55rem; margin-bottom:.7rem; word-break:break-all; }
 .loaded-file__icon { flex:0 0 auto; }

@@ -9,6 +9,11 @@
 
 <p class="hint">Configure the UA Cloud Library endpoint and credentials used to list and download nodesets. Changes are saved automatically and kept for your session (they survive a page refresh).</p>
 
+@if (SettingsSvc.HasServerAccount)
+{
+    <p class="hint">A UA Cloud Library account is configured for this server (<code>CLOUDLIB_USERNAME</code>/<code>CLOUDLIB_PASSWORD</code>), so nodesets and companion models are downloaded with it. Enter a user name and password below only to use your own account instead.</p>
+}
+
 <EditForm Model="_settings" class="settings-form">
     <label>
         Cloud Library URL

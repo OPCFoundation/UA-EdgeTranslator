@@ -1,0 +1,41 @@
+name: Copilot Setup Steps
+
+# Prepares the environment used by the GitHub Copilot coding agent so it can
+# build and test the solution. Runs automatically when the agent starts and can
+# be triggered manually or on changes to this file to validate it.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/copilot-setup-steps.yml
+  pull_request:
+    paths:
+      - .github/workflows/copilot-setup-steps.yml
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+  DOTNET_NOLOGO: true
+
+jobs:
+  # The job MUST be called `copilot-setup-steps` to be picked up by Copilot.
+  copilot-setup-steps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Restore
+        run: dotnet restore UAEdgeTranslator.sln
+
+      - name: Build
+        run: dotnet build UAEdgeTranslator.sln -c Release --no-restore

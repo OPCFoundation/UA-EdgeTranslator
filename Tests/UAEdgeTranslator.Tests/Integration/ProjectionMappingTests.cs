@@ -1,9 +1,12 @@
 namespace Opc.Ua.Edge.Translator.Tests.Integration
 {
     using Opc.Ua.Edge.Translator.Diagnostics;
+    using Opc.Ua.Edge.Translator.Models;
+    using Opc.Ua.Edge.Translator.Suggestions;
     using Opc.Ua.Edge.Translator.WotCon;
     using Opc.Ua.Server;
     using System;
+    using System.Collections.Generic;
     using System.IO;
     using System.Linq;
     using System.Threading.Tasks;
@@ -112,6 +115,35 @@ namespace Opc.Ua.Edge.Translator.Tests.Integration
         }
 
         [Fact]
+        public async Task The_pac4200_phase_quantities_are_suggested_from_a_loaded_companion_model()
+        {
+            await using OpcUaServerFixture fixture = new();
+            StandardServer server = (StandardServer)fixture.App.Server;
+            CopyTestNodeSets(fixture, "opcfoundation.org.UA.DI.nodeset2.xml", "opcfoundation.org.UA.PNEM.nodeset2.xml");
+
+            string storage = Path.Combine(fixture.WorkingDirectory, "wot-registry-" + Guid.NewGuid().ToString("N"));
+            await using WotRegistryHost host = await WotRegistryHost.StartAsync(server, Program.Drivers, storage);
+            Assert.True(await host.AddCompanionModelAsync(Pnem));
+
+            ServerProjectionEnvironment environment = new(new AddressSpaceService());
+            IReadOnlyList<MappableType> types = await environment.GetLoadedTypesAsync(default);
+            MappableType acPe = Assert.Single(types, t => t.TypeNodeId == "nsu=" + Pnem + ";i=3005");
+            Assert.Equal(["A", "B", "C"], acPe.Fields.Select(f => f.Name));
+
+            WotMappingDocument document = WotMappingDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "TestData", "pac4200.td.jsonld")));
+            foreach (WotMappingProperty property in document.Properties)
+            {
+                property.ClearMapping();
+            }
+
+            ProjectionSuggestionResult result = await new ProjectionSuggester(environment).SuggestAsync(document);
+
+            PropertySuggestion voltage = Assert.Single(result.Suggestions, s => s.PropertyName == "VoltageL1-N");
+            Assert.Equal("nsu=" + Pnem + ";i=3005", voltage.TypeNodeId);
+            Assert.Equal("A", voltage.FieldPath);
+        }
+
+        [Fact]
         public async Task An_unknown_companion_model_is_not_loaded()
         {
             await using OpcUaServerFixture fixture = new();
@@ -185,6 +217,74 @@ namespace Opc.Ua.Edge.Translator.Tests.Integration
             Assert.True(File.Exists(Path.Combine(fixture.WorkingDirectory, "nodesets", "opcfoundation.org.UA.DI.nodeset2.xml")));
 
             await Assert.ThrowsAnyAsync<Exception>(() => manager.AddCompanionModelAsync(System.Text.Encoding.UTF8.GetBytes("<NotANodeSet/>")));
+        }
+
+        [Fact]
+        public async Task Nodesets_uploaded_together_are_loaded_in_dependency_order()
+        {
+            await using OpcUaServerFixture fixture = new();
+            StandardServer server = (StandardServer)fixture.App.Server;
+
+            string storage = Path.Combine(fixture.WorkingDirectory, "wot-registry-" + Guid.NewGuid().ToString("N"));
+            await using WotRegistryHost host = await WotRegistryHost.StartAsync(server, Program.Drivers, storage);
+
+            // PNEM requires DI; picked first, it must still be loaded after it.
+            IReadOnlyList<string> loaded = await host.AddCompanionModelsAsync(await ReadUploadsAsync(
+                "opcfoundation.org.UA.PNEM.nodeset2.xml", "opcfoundation.org.UA.DI.nodeset2.xml"));
+
+            Assert.Equal([Di, Pnem], loaded);
+            Assert.True(server.CurrentInstance.NamespaceUris.GetIndex(Di) >= 0);
+            Assert.True(server.CurrentInstance.NamespaceUris.GetIndex(Pnem) >= 0);
+            Assert.True(File.Exists(Path.Combine(fixture.WorkingDirectory, "nodesets", "opcfoundation.org.UA.PNEM.nodeset2.xml")));
+
+            ushort ns = (ushort)server.CurrentInstance.NamespaceUris.GetIndex(Pnem);
+            NodeMappingInfo dataType = await new AddressSpaceService().GetNodeMappingAsync(new NodeId(3005u, ns).ToString());
+            Assert.Null(dataType.Error);
+            Assert.Equal(["A", "B", "C"], dataType.Fields.Select(f => f.Path));
+        }
+
+        [Fact]
+        public async Task Without_the_registry_nodesets_uploaded_together_are_loaded_in_dependency_order()
+        {
+            await using OpcUaServerFixture fixture = new();
+            UANodeManager manager = UANodeManager.Instance;
+
+            IReadOnlyList<string> loaded = await manager.AddCompanionModelsAsync(await ReadUploadsAsync(
+                "opcfoundation.org.UA.PNEM.nodeset2.xml", "opcfoundation.org.UA.DI.nodeset2.xml"));
+
+            Assert.Equal([Di, Pnem], loaded);
+            Assert.Contains(Di, manager.NamespaceUris);
+            Assert.Contains(Pnem, manager.NamespaceUris);
+        }
+
+        [Fact]
+        public async Task Uploaded_nodesets_are_ordered_after_the_ones_they_require()
+        {
+            IReadOnlyList<NodesetUpload> uploads = await ReadUploadsAsync(
+                "opcfoundation.org.UA.PNEM.nodeset2.xml", "opcfoundation.org.UA.DI.nodeset2.xml");
+
+            NodesetUpload pnem = uploads[0];
+            Assert.Equal([Pnem], pnem.Models);
+            Assert.Contains(Di, pnem.RequiredModels);
+            Assert.DoesNotContain(global::Opc.Ua.Namespaces.OpcUa, pnem.RequiredModels);
+
+            Assert.Equal([uploads[1], uploads[0]], NodesetUpload.InDependencyOrder(uploads));
+            Assert.Equal([uploads[1], uploads[0]], NodesetUpload.InDependencyOrder([uploads[1], uploads[0]]));
+
+            InvalidOperationException error = Assert.Throws<InvalidOperationException>(
+                () => NodesetUpload.Read("thing.xml", System.Text.Encoding.UTF8.GetBytes("<NotANodeSet/>")));
+            Assert.Contains("'thing.xml'", error.Message);
+        }
+
+        private static async Task<IReadOnlyList<NodesetUpload>> ReadUploadsAsync(params string[] names)
+        {
+            List<NodesetUpload> uploads = [];
+            foreach (string name in names)
+            {
+                uploads.Add(NodesetUpload.Read(name, await File.ReadAllBytesAsync(TestNodeSet(name))));
+            }
+
+            return uploads;
         }
 
         private static void CopyTestNodeSets(OpcUaServerFixture fixture, params string[] names)

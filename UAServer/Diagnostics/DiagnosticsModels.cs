@@ -120,9 +120,6 @@ namespace Opc.Ua.Edge.Translator.Diagnostics
     /// <summary>One decoded field of a structure (UDT) value.</summary>
     public sealed record StructureFieldValue(string Name, string DataType, string Value);
 
-    /// <summary>A field a WoT property can be mapped onto: a structure field or an ObjectType's variable.</summary>
-    public sealed record MappingField(string Name, string Path, string DataType);
-
     /// <summary>
     /// What the Projections page needs to map a WoT property onto a node dropped from the
     /// type tree: the type to write into uav:mapToType and, for structures and

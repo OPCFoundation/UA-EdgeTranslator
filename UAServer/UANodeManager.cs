@@ -844,6 +844,15 @@ namespace Opc.Ua.Edge.Translator
         }
 
         /// <summary>
+        /// Searches the UA Cloud Library for companion models matching any of the keywords;
+        /// empty when it is not configured or cannot be reached.
+        /// </summary>
+        public Task<IReadOnlyList<CloudLibraryModelInfo>> FindCompanionModelsAsync(IEnumerable<string> keywords, CancellationToken cancellationToken = default)
+        {
+            return _uacloudLibraryClient.FindModelsAsync(keywords, cancellationToken);
+        }
+
+        /// <summary>
         /// The NodeSet2 XML of a companion model from the local nodesets folder or the UA Cloud
         /// Library, without loading it, so its types can be judged first; empty when unavailable.
         /// </summary>
@@ -890,7 +899,18 @@ namespace Opc.Ua.Edge.Translator
         /// </summary>
         public async Task<IReadOnlyList<string>> AddCompanionModelAsync(byte[] nodeSetXml)
         {
-            IReadOnlyList<string> models = await UACloudLibraryClient.SaveLocalNodesetAsync(nodeSetXml).ConfigureAwait(false);
+            return await AddCompanionModelsAsync([NodesetUpload.Read(null, nodeSetXml)]).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Stores uploaded NodeSet2 documents in the local nodesets folder, all of them before
+        /// any is loaded so they resolve each other's required models there, and loads the
+        /// models they define in dependency order. Returns the model URIs that are loaded
+        /// afterwards, required models first.
+        /// </summary>
+        public async Task<IReadOnlyList<string>> AddCompanionModelsAsync(IEnumerable<NodesetUpload> nodesets)
+        {
+            IReadOnlyList<string> models = await UACloudLibraryClient.SaveLocalNodesetsAsync(nodesets).ConfigureAwait(false);
 
             List<string> loaded = [];
             foreach (string model in models)

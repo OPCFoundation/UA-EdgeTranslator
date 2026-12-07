@@ -23,6 +23,11 @@ namespace WotOpcUaMapper.UAClientLib
         /// <summary>Required namespaces that could not be resolved from the Cloud Library.</summary>
         public List<string> MissingNamespaces { get; } = new();
 
+        /// <summary>The NodeSet2 XML of every loaded model, by model URI.</summary>
+        public IReadOnlyDictionary<string, string> LoadedNodesets => _loadedNodesets;
+
+        private readonly Dictionary<string, string> _loadedNodesets = new(StringComparer.Ordinal);
+
         private readonly OpcUaApplication _opcUaApp;
         private static uint _port = 5000;
 
@@ -75,6 +80,7 @@ namespace WotOpcUaMapper.UAClientLib
             await DisposeSessionAndServerAsync().ConfigureAwait(false);
             LoadedNamespaces.Clear();
             MissingNamespaces.Clear();
+            _loadedNodesets.Clear();
 
             ApplicationInstance app = await _opcUaApp.GetAppAsync().ConfigureAwait(false);
             _telemetry = _opcUaApp.Telemetry;
@@ -142,6 +148,32 @@ namespace WotOpcUaMapper.UAClientLib
             await _session.FetchNamespaceTablesAsync().ConfigureAwait(false);
         }
 
+        /// <summary>
+        /// Adds a nodeset, with the dependencies that are not loaded yet, to the models already
+        /// loaded; loads it like <see cref="LoadNodesetAsync"/> when nothing is loaded yet.
+        /// </summary>
+        public async Task AddNodesetAsync(string xml, Func<string, Task<string?>> dependencyResolver)
+        {
+            if (_server?.NodesetNodeManager is not NodesetFileNodeManager nodeManager || _session is not { Connected: true })
+            {
+                await LoadNodesetAsync(xml, dependencyResolver).ConfigureAwait(false);
+                return;
+            }
+
+            var loaded = new HashSet<string>(LoadedNamespaces.Keys, StringComparer.OrdinalIgnoreCase);
+            string modelUri = ParseModelNamespaceAndVersion(xml).Namespace;
+            if (!string.IsNullOrEmpty(modelUri) && loaded.Contains(modelUri))
+            {
+                return;
+            }
+
+            await LoadDependenciesRecursiveAsync(xml, nodeManager, dependencyResolver, loaded).ConfigureAwait(false);
+            LoadSingleNodeset(xml, nodeManager, loaded);
+            MissingNamespaces.RemoveAll(LoadedNamespaces.ContainsKey);
+
+            await _session.FetchNamespaceTablesAsync().ConfigureAwait(false);
+        }
+
         private async Task LoadDependenciesRecursiveAsync(
             string nodesetXml,
             NodesetFileNodeManager nodeManager,
@@ -186,6 +218,7 @@ namespace WotOpcUaMapper.UAClientLib
             if (!string.IsNullOrEmpty(ns))
             {
                 loaded.Add(ns);
+                _loadedNodesets[ns] = xml;
                 if (!LoadedNamespaces.ContainsKey(ns))
                 {
                     LoadedNamespaces.Add(ns, new Tuple<string, string>(requestedVersion ?? loadedVersion, loadedVersion));

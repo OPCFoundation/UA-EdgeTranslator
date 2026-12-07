@@ -15,6 +15,9 @@
          central package management. -->
     <DockerfileContext>..</DockerfileContext>
     <DockerfileFile>Dockerfile</DockerfileFile>
+    <!-- Visual Studio's Debug (fast mode) container builds the first Dockerfile stage by
+         default, which is the copilot-cli download stage; build the runtime stage instead. -->
+    <DockerfileFastModeStage>base</DockerfileFastModeStage>
     <!-- Build number shown on the Overview page. CI passes /p:BuildNumber (the
          GitHub run number); local builds default to 0. -->
     <BuildNumber Condition="'$(BuildNumber)' == ''">0</BuildNumber>
@@ -27,10 +30,6 @@
     <Platforms>x64;x86</Platforms>
     <PlatformTarget Condition="'$(Platform)' == 'x86'">x86</PlatformTarget>
     <PlatformTarget Condition="'$(Platform)' != 'x86'">x64</PlatformTarget>
-    <!-- The Copilot SDK would otherwise download and bundle the Copilot CLI runtime for the
-         build platform. The agentic projection suggestions are optional: they run a Copilot
-         CLI installed on the host (COPILOT_CLI_PATH), so builds stay offline and images lean. -->
-    <CopilotSkipCliDownload>true</CopilotSkipCliDownload>
   </PropertyGroup>
 
   <ItemGroup>
@@ -50,7 +49,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.Copilot.SDK" />
     <PackageReference Include="Microsoft.VisualStudio.Azure.Containers.Tools.Targets" />
     <PackageReference Include="Newtonsoft.Json" />
     <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua" />
@@ -65,8 +63,14 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The "Suggest projection" engine, shared with UA WoT Mapper. Private, so it doesn't flow
+         into the protocol drivers that reference this project: the driver loader would try to
+         load it from every driver folder. -->
+    <ProjectReference Include="..\ProjectionSuggestions\ProjectionSuggestions.csproj" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Folder Include="nodesets\" />
-    <Folder Include="settings\" />
   </ItemGroup>
 
 </Project>

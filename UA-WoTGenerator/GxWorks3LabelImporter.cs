@@ -533,7 +533,7 @@ namespace Opc.Ua.Edge.Translator.Tools
                 }
             }
 
-            return json.ToString(Formatting.Indented);
+            return json.ToString(Formatting.Indented, new JsonConverter[0]);
         }
     }
 }

@@ -27,6 +27,7 @@
 - [Provisioning](#provisioning)
 - [Operation](#operation)
 - [Diagnostics Dashboard (Web UI)](#diagnostics-dashboard-web-ui)
+  - [Configuring GitHub Copilot for Suggest projection](#configuring-github-copilot-for-suggest-projection)
 - [How to build your own Protocol Driver](#how-to-build-your-own-protocol-driver)
   - [Publishing the protocol drivers locally](#publishing-the-protocol-drivers-locally)
 - [Protocol driver allow-list (trust manifest)](#protocol-driver-allow-list-trust-manifest)
@@ -346,8 +347,8 @@ All environment variables of UA Edge Translator itself can also be viewed and ch
 * REDFISH_PASSWORD - Password for authentication to Redfish assets.
 * `DISABLE_WOTCON_REGISTRY` - Set to `1` to turn off the WoT Connectivity 1.1 registry (**preview**, enabled by default). See [WoT Connectivity 1.1 registry (preview)](#wot-connectivity-11-registry-preview).
 * `WOTCON_MANAGEMENT_ROLE` - NodeId of the role required to call the asset-management methods (`CreateAsset`, `DeleteAsset`, `CreateAssetForEndpoint`, `DiscoverAssets`, `ConnectionTest`, WoT file writes). Defaults to the well-known `ConfigureAdmin` role (`i=15716`).
-* `COPILOT_GITHUB_TOKEN` - GitHub token with GitHub Copilot access. When set, together with an installed [GitHub Copilot CLI](https://github.com/github/copilot-cli), **Suggest projection** on the dashboard's [Projections](#projections-projections) page uses a GitHub Copilot agent. Unset by default, in which case only the built-in heuristic is used.
-* `COPILOT_CLI_PATH` - Path to the GitHub Copilot CLI executable used by the agent. Defaults to `copilot` (`copilot.exe` on Windows) on the `PATH`.
+* `COPILOT_GITHUB_TOKEN` - GitHub token with GitHub Copilot access. When set, together with an installed [GitHub Copilot CLI](https://github.com/github/copilot-cli), **Suggest projection** on the dashboard's [Projections](#projections-projections) page uses a GitHub Copilot agent. Unset by default, in which case only the built-in heuristic is used. See [Configuring GitHub Copilot for Suggest projection](#configuring-github-copilot-for-suggest-projection).
+* `COPILOT_CLI_PATH` - Path to the GitHub Copilot CLI executable used by the agent. Defaults to `copilot` (`copilot.exe` on Windows) on the `PATH`. The container image ships the CLI as `/usr/local/bin/copilot`, so this is not needed there.
 * `COPILOT_MODEL` - Model the GitHub Copilot agent uses. Defaults to the Copilot CLI default.
 
 ## WoT Connectivity 1.1 registry (preview)
@@ -458,35 +459,38 @@ The loaded Thing Descriptions. The left pane lists every `*.jsonld` file in `set
 The [UA WoT Mapper](#ua-wot-mapper) built into the dashboard: it maps the properties of a Thing Model or Thing Description onto OPC UA types by drag and drop, writing the `uav:mapToNodeId`, `uav:mapToType` and `uav:mapByFieldPath` projection terms, and applies the result to the running server. Unlike the standalone tool, it starts no OPC UA server of its own; it maps onto the types of the running translator.
 
 * **Left pane - WoT properties.** Choose a Thing Description from `settings/` in the **WoT file** dropdown, or open a Thing Model or Thing Description with **Open File**. Each property shows its target `NodeId`, which defaults to `s=<property name>` and can be edited inline by clicking it (**Enter** applies, **Escape** discards), and, once mapped, the OPC UA type and field path. **Remove mapping** removes a projection again. A Thing Model has a **Create Thing Description...** button that fills in its `{{placeholders}}`, removes the `tm:ThingModel` marker and sets the Thing Description `name`.
-* **Right pane - OPC UA types.** The server's `Types` folder, core types and every loaded companion model included, with the **Namespace** dropdown highlighting the types of one namespace. More companion models can be loaded into the running server: by namespace URI with **Load**, from the `nodesets/` folder or the [UA Cloud Library](https://uacloudlibrary.opcfoundation.org/) (when `UACLURL`, `UACLUsername` and `UACLPassword` are set), with their required models, or by uploading a `NodeSet2` file with **Upload NodeSet2**, which is stored in `nodesets/` too. While the [WoT Connectivity registry](#wot-connectivity-11-registry-preview) is enabled, they are loaded the way its projections load them; otherwise they are loaded the way onboarding a Thing Description loads the namespaces of its `@context`.
+* **Right pane - OPC UA types.** The server's `Types` folder, core types and every loaded companion model included, with the **Namespace** dropdown highlighting the types of one namespace. More companion models can be loaded into the running server: by namespace URI with **Load**, from the `nodesets/` folder or the [UA Cloud Library](https://uacloudlibrary.opcfoundation.org/) (when `UACLURL`, `UACLUsername` and `UACLPassword` are set), with their required models, or by uploading `NodeSet2` files with **Upload NodeSet2**. Several files can be selected at once, typically a companion model together with the nodesets it requires: all of them are stored in `nodesets/` before any is loaded, then they are loaded in dependency order (required models first), whatever order they were selected in. A required model that was not selected is looked up in `nodesets/` and the UA Cloud Library, and one that cannot be found is reported. While the [WoT Connectivity registry](#wot-connectivity-11-registry-preview) is enabled, they are loaded the way its projections load them; otherwise they are loaded the way onboarding a Thing Description loads the namespaces of its `@context`.
 * **Mapping.** Drag a DataType, an ObjectType or a Variable (which maps onto its DataType) onto a property, or select it in the tree and press **Map selected type** on the property. Structures are mapped through one of their fields and ObjectTypes through one of their variables, picked in a dialog that preselects the one named like the property. Each companion namespace a mapping uses is declared in the document's `@context`.
-* **Suggest projection.** Proposes mappings for every unmapped property. It classifies the asset from the document's title, description, `@type`, protocol and property names (for example an energy meter, a pump or a drive), then matches each property against the fields and variables of the loaded companion-model types by name (with synonyms, abbreviations and phase names such as `L1`/`L2`/`L3` -> `A`/`B`/`C` or `L1-L2` -> `A_b`), unit and data-type compatibility. Properties that land on fields of the same structure, for example `CurrentL1`..`CurrentL3` on the three fields of a phase structure, share one target `NodeId` (`s=Current`). If too few properties fit the loaded types, it ranks the companion models available in `nodesets/` and the UA Cloud Library for the asset, previews the best candidates, and loads the one that maps the most properties (up to two models) with its required models before mapping again. Suggested properties show a **Suggested NN%** badge whose tooltip gives the reason. Review the suggestions, change or remove any of them, and press **Save & Apply**; nothing is saved until then. When the GitHub Copilot settings below are configured, a [GitHub Copilot SDK](https://github.com/github/copilot-sdk) agent does the work with tools that describe the Thing, search the loaded types and the companion models, preview and load a model, and propose a mapping (proposals with incompatible data types are rejected). The heuristic then maps any properties the agent left, and it runs on its own when the agent is not configured or fails.
+* **Suggest projection.** Proposes mappings for every unmapped property. It classifies the asset from the document's title, description, `@type`, protocol and property names (for example an energy meter, a pump or a drive), then matches each property against the fields and variables of the loaded companion-model types by name (with synonyms, abbreviations and phase names such as `L1`/`L2`/`L3` -> `A`/`B`/`C` or `L1-L2` -> `A_b`), unit and data-type compatibility. Properties that land on fields of the same structure, for example `CurrentL1`..`CurrentL3` on the three fields of a phase structure, share one target `NodeId` (`s=Current`). If too few properties fit the loaded types, it ranks the companion models available in `nodesets/` and the UA Cloud Library for the asset, previews the best candidates, and loads the one that maps the most properties (up to two models) with its required models before mapping again. Suggested properties show a **Suggested NN%** badge whose tooltip gives the reason. Review the suggestions, change or remove any of them, and press **Save & Apply**; nothing is saved until then. When the [GitHub Copilot settings](#configuring-github-copilot-for-suggest-projection) are configured, a [GitHub Copilot SDK](https://github.com/github/copilot-sdk) agent does the work with tools that describe the Thing, search the loaded types and the companion models, preview and load a model, and propose a mapping (proposals with incompatible data types are rejected). The heuristic then maps any properties the agent left, and it runs on its own when the agent is not configured or fails.
 * **Save & Apply.** Saves the Thing Description to `settings/<name>.jsonld` and onboards its asset with the projections, replacing the asset and file it was opened from, through the same code paths as the [WoT Files](#wot-files-wot) page. When the registry is enabled, the file is also imported into it. **Download** saves the mapped document locally instead.
 
 #### How Suggest projection works
 
-The suggester (in `UAServer/Suggestions/`) has two layers: a deterministic heuristic that always works, and an optional GitHub Copilot agent that uses the same building blocks. The heuristic always maps whatever the agent leaves unmapped.
+The suggester (the `ProjectionSuggestions` library, shared with the [UA WoT Mapper](#ua-wot-mapper)) has two layers: a deterministic heuristic that always works, and an optional GitHub Copilot agent that uses the same building blocks. The heuristic always maps whatever the agent leaves unmapped.
 
 1. **Profiling the document.** The title, description, `@type`, `base` protocol and property names, titles and units are split into tokens.
-   * Synonyms and abbreviations are normalized: `temp` -> `temperature`, `SN` -> `serial`.
+   * Synonyms and abbreviations are normalized: `temp` -> `temperature`, `SN` -> `serial`, `FAULT` -> `error`, `Scrap`/`Reject` -> `defective`, `Parts` -> `count`.
    * Phase names are normalized: `L1`/`Ph1`/`PhaseA` -> phase 1, and `L1-L2` -> phases 1-2.
    * Units add their quantity, for example `V` adds voltage.
-   * The asset is then classified into a category, such as an energy meter, pump, drive, robot or machine tool. Header tokens count more than property names.
+   * ISA-5.1 instrument tags add their measured variable: `FT101`, `PIC-201` or `LT_301A` read as a flow, pressure or level instrument.
+   * The asset is then classified into a category, such as an energy meter, pump, drive, robot, machine tool, packaging machine, food and beverage production line or chemical, oil or gas process plant. Header tokens count more than property names, which include the machine names of their tag prefixes (`Packer.mGoodParts`), so a line of mixers, ovens and packers whose machines also meter their energy is a production line rather than an energy meter. Packaging machines and food and beverage lines point to [PackML](http://opcfoundation.org/UA/PackML/) and the [Weihenstephan Standards](http://opcfoundation.org/UA/Weihenstephan/); chemical, oil and gas process plants (reactors, tanks, separators, wellheads, transmitters, ISA-tagged instruments) point to [PA-DIM](http://opcfoundation.org/UA/PADIM/) by default.
 2. **Matching properties to types.** Every unmapped property is scored against every field of each loaded structure DataType and every variable of each loaded ObjectType.
    * An identical name scores 1.0. Otherwise the score combines the token overlap with how much of the field name the shared tokens explain.
+   * Related words count for most of a shared one: a PLC's `FAULT_Code` matches the Weihenstephan `WSAlarmCode` (the `WS` prefix is ignored), and a `Recipe_ID` matches PackML's `ProductID`. A match that rests only on an identifier word such as `ID`, `Name` or `Number` counts less.
    * The score is then weighted by data-type compatibility (a WoT `number` on a `Float` scores high, a `boolean` on a `String` low).
    * It gets a small bonus when the type name and model match the document's tokens, and a small penalty for abstract types.
    * Types that serve several properties are preferred, so one asset maps onto one model.
    * A property is only suggested when its best match scores at least 0.5.
 3. **Grouping into shared NodeIds.** Properties that map onto different fields of the same type, and whose names differ only by those fields, share one target `NodeId`. For example, `CurrentL1`..`CurrentL3` become `s=Current` with field paths `A`, `B` and `C`, so they form one structured value. NodeIds you edited by hand are kept.
 4. **Loading companion models.** If less than 60% of the unmapped properties are covered, the engine looks for more models, up to two:
-   * It ranks the companion models available in `nodesets/` and the UA Cloud Library against the asset's tokens and category.
+   * It searches the UA Cloud Library (`/infomodel/find`) for the document's title and description words and the model hints of its category (for example `pnem`, `energy`, `packml`, `padim`). The search matches the models' titles, descriptions, namespace URIs and keywords, and returns them, so a model whose namespace URI says little about it can still be found.
+   * It ranks the companion models available in `nodesets/` and the UA Cloud Library against the asset's tokens and category: by the words of their namespace URI and, for the models the search found, of their title and keywords (and, counting less, their description). If the search fails, the namespace URIs alone are ranked.
    * It downloads the five best and parses their NodeSet2 files offline, without loading anything into the server.
-   * It loads the model that adds the most matching score (with its required models), then matches again.
+   * It loads the model that adds the most matching score (with its required models), then matches again. The models it previewed stay candidates, so the runner-up (for example Weihenstephan next to PackML) can be loaded second without downloading it again.
    * Notes on the page explain when no model is available, fits, or can be loaded.
 5. **The GitHub Copilot agent (optional).** When `COPILOT_GITHUB_TOKEN` is set and the Copilot CLI is installed, a [GitHub Copilot SDK](https://github.com/github/copilot-sdk) agent does the work instead. It can only use tools to:
    * describe the Thing;
-   * search the loaded types and the available companion models;
+   * search the loaded types and the available companion models (through the UA Cloud Library search; a `type:` keyword such as `type:PumpType` finds the models that define a type of that name);
    * preview and load a model (at most three per run);
    * see the heuristic's suggestions;
    * propose mappings, which are validated, with incompatible data types rejected.
@@ -495,6 +499,42 @@ The suggester (in `UAServer/Suggestions/`) has two layers: a deterministic heuri
 6. **Review.** The suggestions are written into the document as `uav:mapToType`, `uav:mapByFieldPath` and `uav:mapToNodeId`. Each one shows a **Suggested NN%** badge with its reason, and the type tree highlights any newly loaded model. Nothing is saved until **Save & Apply**, and any suggestion can be changed or removed before then.
 
 Matching works on names, so properties with cryptic names such as `R40001` are only suggested when their title or description says what they measure.
+
+#### Configuring GitHub Copilot for Suggest projection
+
+The GitHub Copilot agent is optional. It needs a GitHub account with GitHub Copilot access, a token for that account and the GitHub Copilot CLI. Until all of them are in place, **Suggest projection** uses the heuristic alone, and a note on the page says what is missing.
+
+1. **Get a token.** Use one of:
+   * a fine-grained personal access token with the **Copilot Requests** permission;
+   * the token of a signed-in [GitHub CLI](https://cli.github.com/): run `gh auth login`, then `gh auth token`.
+
+   Classic personal access tokens (`ghp_...`) are not supported by the Copilot CLI.
+2. **Install the GitHub Copilot CLI.**
+   * **Container image:** nothing to do. The image ships the CLI as `/usr/local/bin/copilot` (amd64 and arm64), and the agent finds it on the `PATH`.
+   * **Host (running from Visual Studio or `dotnet run`):** install it with `npm install -g @github/copilot`. On Linux and macOS, the `copilot` command npm adds to the `PATH` is found automatically. On Windows, npm only adds `copilot.cmd`/`copilot.ps1` wrappers to the `PATH`, but UA Edge Translator looks for `copilot.exe`. Set `COPILOT_CLI_PATH` to the native executable inside the package: `%APPDATA%\npm\node_modules\@github\copilot\node_modules\@github\copilot-win32-x64\copilot.exe` (`copilot-win32-arm64` on Arm64). Write the path out in full, because `%APPDATA%` is not expanded.
+3. **Configure UA Edge Translator.** Set `COPILOT_GITHUB_TOKEN`, and optionally `COPILOT_CLI_PATH` and `COPILOT_MODEL` (see [Optional Environment Variables](#optional-environment-variables)), in one of these ways:
+   * **Dashboard:** on the [Settings](#settings-settings) page, edit the variables in the **GitHub Copilot** group. They are saved to `settings/translator-settings.json` and take effect on the next **Suggest projection**, without a restart.
+   * **Visual Studio:** add them to the `environmentVariables` of the launch profile in `UAServer/Properties/launchSettings.json`. Keep the token out of Git with `git update-index --skip-worktree UAServer/Properties/launchSettings.json` (see [CONTRIBUTING.md](CONTRIBUTING.md)).
+   * **Docker:** add `-e COPILOT_GITHUB_TOKEN="REPLACE_ME"` to the `docker run` command in [Running UA Edge Translator from a Docker environment](#running-ua-edge-translator-from-a-docker-environment).
+   * **Kubernetes (Helm):** add the token to the credentials `Secret` and wire it as an environment variable with `credentials.extraKeys`:
+
+     ```
+     kubectl -n ua-edgetranslator create secret generic ua-edgetranslator-credentials \
+         --from-literal=OPCUA_USERNAME='<username>' \
+         --from-literal=OPCUA_PASSWORD='<password>' \
+         --from-literal=COPILOT_GITHUB_TOKEN='<token>'
+
+     helm install ua-edgetranslator \
+         oci://ghcr.io/opcfoundation/charts/ua-edgetranslator \
+         --namespace ua-edgetranslator \
+         --set credentials.existingSecret=ua-edgetranslator-credentials \
+         --set credentials.extraKeys.COPILOT_GITHUB_TOKEN=""
+     ```
+4. **Check it.** Open the [Projections](#projections-projections) page and press **Suggest projection** on a document with unmapped properties. When the agent ran, the notes contain a line starting with `Copilot:`. Otherwise the first note explains why the heuristic was used, for example that `COPILOT_GITHUB_TOKEN` is not set or that the Copilot CLI was not found.
+
+When the agent runs, the Thing's title, description, property names and units, and the names of the loaded OPC UA types, are sent to the GitHub Copilot service. UA Edge Translator then needs outbound HTTPS access to GitHub. The token is a secret: protect the `settings` volume and the launch profile accordingly.
+
+The Dockerfile downloads the CLI from the public npm registry and verifies it against a pinned SHA-512 checksum. To build behind a firewall, point it at an npm mirror with `--build-arg NPM_REGISTRY=<mirror URL>`. For the Visual Studio **Docker** launch profile, add `<DockerfileBuildArguments>--build-arg NPM_REGISTRY=<mirror URL></DockerfileBuildArguments>` to a `PropertyGroup` in the git-ignored `UAServer/UAEdgeTranslator.csproj.user`. To update the CLI, change `COPILOT_CLI_VERSION` and both `COPILOT_CLI_SHA512_*` build arguments in [UAServer/Dockerfile](UAServer/Dockerfile) and [UA-WoTMapper/Dockerfile](UA-WoTMapper/Dockerfile), which installs the same CLI for the mapper's **Suggest projection**.
 
 ### Certificates (`/certificates`)
 
@@ -1023,7 +1063,9 @@ Recommended workflow:
 * **Left pane — WoT Thing Model/Description.** Open a Thing Model or Thing Description to list all of its properties; the loaded file name is shown at the top of the pane. Each property has a target OPC UA `NodeId` that defaults to `s=<property name>` and can be edited inline by clicking it. Mapped properties additionally show the OPC UA type and (for complex types) the field path they were mapped to.
 * **Right pane — OPC UA nodeset browser.** Load an OPC UA `NodeSet2` information model either from a local `*.xml` file or directly from the [UA Cloud Library](https://uacloudlibrary.opcfoundation.org/); the loaded nodeset name is shown at the top of the pane. The tool resolves and downloads any referenced (dependency) nodesets automatically and shows which namespaces were loaded and which are still missing. The address space is presented as an expandable tree (scoped to the type hierarchy) in which the types belonging to the loaded nodeset are highlighted. Loaded files are retained when you switch to the Settings page and back.
 * **Drag & drop mapping.** Drag any OPC UA type from the nodeset tree onto a WoT property to map them. If the target OPC UA type is a *complex* (structured) type, a dialog lets you pick which field of the structure the property maps to.
-* **Save the mapped model.** Once the properties are mapped, save the updated Thing Model back out (`Save mapped model`). The tool injects the required OPC UA namespace context prefix and the per-property mapping metadata (`NodeId`, type node id and optional field path) so UA Edge Translator can expose the translated data via the referenced OPC UA Information Model.
+* **Suggest projection.** Proposes mappings for every unmapped property with the same engine as the dashboard's [Projections](#projections-projections) page (see [How Suggest projection works](#how-suggest-projection-works)). It matches the properties against the types of the loaded nodesets and, when too few fit, ranks the companion models among the picked `NodeSet2` files and in the UA Cloud Library (searched by keyword and downloaded automatically, so a Cloud Library account must be configured: see [Configuring the UA Cloud Library connection](#configuring-the-ua-cloud-library-connection)), loads the best one (up to two) with its dependencies next to the loaded nodesets, and maps again. The nodeset tree then shows the added models, with the first one highlighted. Suggested properties show a **Suggested NN%** badge whose tooltip gives the reason. Review them, change or remove any, then save the mapped model. Running **Suggest projection** without a loaded nodeset is fine: it loads what it needs.
+* **GitHub Copilot agent (optional).** As in UA Edge Translator, a GitHub Copilot agent does the suggesting when `COPILOT_GITHUB_TOKEN` is set in the mapper's environment and the GitHub Copilot CLI is found, and the built-in heuristic is used otherwise; the result summary says which one ran. Get a token and install the CLI as described in [Configuring GitHub Copilot for Suggest projection](#configuring-github-copilot-for-suggest-projection); `COPILOT_CLI_PATH` and `COPILOT_MODEL` work the same way. The mapper has no settings page for them: set them in the `environmentVariables` of the launch profile in `UA-WoTMapper/Properties/launchSettings.json` (keep the token out of Git), or with `-e COPILOT_GITHUB_TOKEN=...` on `docker run`. The container image ships the CLI as `/usr/local/bin/copilot`; to build it behind a firewall, pass `--build-arg NPM_REGISTRY=<mirror URL>` (for Visual Studio, in `DockerfileBuildArguments` in the git-ignored `UA-WoTMapper/UA-WoTMapper.csproj.user`).
+* **Save the mapped model.** Once the properties are mapped, save the updated Thing Model back out (`Save mapped model`). The tool declares each companion namespace a mapping uses in the JSON-LD `@context` (the first under the `uav` prefix, further ones as `ns1`, `ns2`, ...), the same way the Projections page does, and adds the per-property mapping metadata (`NodeId`, type node id and optional field path) so UA Edge Translator can expose the translated data via the referenced OPC UA Information Model.
 * **Create a Thing Description.** For a loaded Thing Model, `Create Thing Description…` opens a dialog pre-populated with every `{{placeholder}}` found in the model. Fill in the values and save; the tool substitutes them, drops the `tm:ThingModel` marker, writes the resulting Thing Description to the server-side WoT directory (see `WOT_DIRECTORY` below) and immediately loads it in place of the Thing Model.
 
 
@@ -1035,6 +1077,13 @@ The **Settings** page lets you configure the UA Cloud Library endpoint and crede
 * **User name** / **Password** — your UA Cloud Library account credentials (a free account can be created at the URL above). These are blank by default.
 
 The tool is **multi-tenant**: settings are held **per user** in the browser's protected session storage, so they survive a page refresh (F5) but stay private to that user and their session. Each user configures their own Cloud Library endpoint and credentials without seeing or affecting other users, and nothing is written to shared server-side storage. Loaded WoT files and OPC UA nodesets are likewise isolated per session. Changes on the Settings page are saved automatically.
+
+Alternatively, the operator can configure a **server-wide account** with these environment variables, so that the nodeset list, dependency resolution and **Suggest projection** download from the Cloud Library without anyone entering credentials:
+
+* `CLOUDLIB_URL` - Cloud Library URL. Defaults to `https://uacloudlibrary.opcfoundation.org`.
+* `CLOUDLIB_USERNAME` / `CLOUDLIB_PASSWORD` - the Cloud Library account. UA Edge Translator's `UACLURL`, `UACLUsername` and `UACLPassword` are accepted too.
+
+The account is used by every user who has not entered credentials of their own on the Settings page, which shows that one is configured. Its password stays on the server and is never sent to the browser. For the Visual Studio **Docker** launch profile, add the variables to its `environmentVariables` in `UA-WoTMapper/Properties/launchSettings.json` (keep them out of Git); for `docker run`, pass them with `-e`.
 
 #### Persisting generated Thing Descriptions
 
@@ -1071,15 +1120,17 @@ docker run -d --name ua-wotmapper -p 8080:8080 `
   ghcr.io/opcfoundation/ua-edgetranslator/wot-mapper:main
 ```
 
+To have it download nodesets and companion models from the UA Cloud Library without each user entering credentials, add `-e CLOUDLIB_USERNAME="REPLACE_ME" -e CLOUDLIB_PASSWORD="REPLACE_ME"` (see [Configuring the UA Cloud Library connection](#configuring-the-ua-cloud-library-connection)), and `-e COPILOT_GITHUB_TOKEN="REPLACE_ME"` for the GitHub Copilot agent.
+
 Then open `http://localhost:8080` in a browser.
 
 The `ghcr.io/opcfoundation/ua-edgetranslator/wot-mapper` image is built for `linux/amd64` and `linux/arm64` and published automatically by the [Docker (WoT Mapper)](.github/workflows/docker-publish-wotmapper.yml) GitHub Actions workflow on every push to `main` (tagged `main`) and for released version tags (e.g. `v1.2.3`). When debugging the project in Visual Studio with the **Docker** launch profile, `App_Data` is mounted automatically (via `containerRunArguments` in `launchSettings.json`).
 
-Or build and run it as a Docker container yourself:
+Or build and run it as a Docker container yourself, from the repository root (the build needs the shared `ProjectionSuggestions` library and the root MSBuild files):
 
 ```powershell
-cd UA-WoTMapper
-docker build -t ua-wotmapper .
+cd UA-EdgeTranslator
+docker build -f UA-WoTMapper/Dockerfile -t ua-wotmapper .
 docker run -d --name ua-wotmapper -p 8080:8080 ua-wotmapper
 ```
 

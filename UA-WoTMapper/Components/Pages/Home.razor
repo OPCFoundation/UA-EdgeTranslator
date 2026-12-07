@@ -1,4 +1,9 @@
 ﻿@page "/"
+@implements IDisposable
+@using System.Globalization
+@using System.Text
+@using Opc.Ua.Edge.Translator.Models
+@using Opc.Ua.Edge.Translator.Suggestions
 @using WotOpcUaMapper.Components.Shared
 @using WotOpcUaMapper.Models
 @using WotOpcUaMapper.Services
@@ -20,10 +25,14 @@
             <h2>WoT Thing Model/Description</h2>
             <label class="btn btn-file">
                 Open Thing Model/Description&hellip;
-                <InputFile OnChange="OnThingModelSelected" accept=".jsonld,.json,.tm.jsonld" hidden />
+                <InputFile OnChange="OnThingModelSelected" accept=".jsonld,.json,.tm.jsonld" disabled="@_suggesting" hidden />
             </label>
             @if (_thingModel != null)
             {
+                <button class="btn" @onclick="SuggestProjectionAsync" disabled="@(_suggesting || _loadingNodeset || !_thingModel.Properties.Any(p => !p.IsMapped))"
+                        title="Suggest OPC UA companion specification types for the unmapped properties, loading a fitting model from the picked NodeSet2 files or the UA Cloud Library if needed">
+                    @(_suggesting ? "Suggesting\u2026" : "Suggest projection")
+                </button>
                 @if (_thingModel.IsThingModel)
                 {
                     <button class="btn" @onclick="OpenThingDescriptionDialog">Create Thing Description&hellip;</button>
@@ -37,6 +46,15 @@
             <div class="loaded-file" title="Loaded WoT file">
                 <span class="loaded-file__icon">&#128196;</span>@_thingModel!.FileName
             </div>
+        }
+
+        @if (_suggesting && !string.IsNullOrEmpty(_suggestProgress))
+        {
+            <div class="suggest-banner">@_suggestProgress</div>
+        }
+        else if (!string.IsNullOrEmpty(_suggestMessage))
+        {
+            <div class="suggest-banner @(_suggestFailed ? "suggest-banner--error" : "suggest-banner--ok")">@_suggestMessage</div>
         }
 
         @if (_thingModel == null)
@@ -54,7 +72,13 @@
                          @ondragenter="() => _dropTarget = prop"
                          @ondragleave="() => _dropTarget = null"
                          @ondrop="() => OnDropOnProperty(prop)">
-                        <div class="prop-name">@prop.Name <span class="prop-type">@prop.Type</span></div>
+                        <div class="prop-name">
+                            @prop.Name <span class="prop-type">@prop.Type</span>
+                            @if (prop.IsMapped && _suggestions.TryGetValue(prop.Name, out PropertySuggestion? suggestion))
+                            {
+                                <span class="suggest-pill" title="@suggestion.Reason">Suggested @suggestion.Score.ToString("P0", CultureInfo.InvariantCulture)</span>
+                            }
+                        </div>
                         @if (!string.IsNullOrEmpty(prop.Description))
                         {
                             <div class="prop-desc">@prop.Description</div>
@@ -101,10 +125,10 @@
             <h2>OPC UA Information Model</h2>
             <label class="btn btn-file">
                 Open NodeSet2 XML&hellip;
-                <InputFile OnChange="OnNodesetFileSelected" accept=".xml" multiple hidden />
+                <InputFile OnChange="OnNodesetFileSelected" accept=".xml" multiple disabled="@_suggesting" hidden />
             </label>
             <span class="cloud-select-wrap">
-                <select class="cloud-select" @onchange="OnCloudNodesetSelected" disabled="@_loadingCloudList">
+                <select class="cloud-select" @onchange="OnCloudNodesetSelected" disabled="@(_loadingCloudList || _suggesting)">
                     <option value="">@(_loadingCloudList ? "Loading nodesets…" : "-- Cloud Library nodeset --")</option>
                     @foreach (var ns in _cloudNodesets)
                     {
@@ -285,8 +309,16 @@
     private string? _nodesetError;
 
     // Nodesets picked along with the top-level one; its dependencies are looked up here first.
-    private LocalNodesetFiles _localNodesets = new();
+    private LocalNodesetFiles _localNodesets { get => State.LocalNodesets; set => State.LocalNodesets = value; }
     private const int MaxPickedNodesets = 100;
+
+    // "Suggest projection"
+    private Dictionary<string, PropertySuggestion> _suggestions => State.Suggestions;
+    private bool _suggesting;
+    private string? _suggestProgress;
+    private string? _suggestMessage;
+    private bool _suggestFailed;
+    private readonly CancellationTokenSource _disposed = new();
 
     // inline NodeId editing
     private WotProperty? _editingNodeIdProp;
@@ -330,6 +362,8 @@
             var json = await reader.ReadToEndAsync();
             _thingModel = ThingModel.Parse(json);
             _thingModel.FileName = e.File.Name;
+            _suggestions.Clear();
+            _suggestMessage = null;
         }
         catch (Exception ex)
         {
@@ -340,6 +374,7 @@
     private void ClearMapping(WotProperty prop)
     {
         prop.ClearMapping();
+        _suggestions.Remove(prop.Name);
     }
 
     private async Task DownloadThingModel()
@@ -465,6 +500,8 @@
             var td = ThingModel.Parse(tdJson);
             td.FileName = _tdFileName;
             _thingModel = td;
+            _suggestions.Clear();
+            _suggestMessage = null;
 
             _showTdDialog = false;
         }
@@ -487,7 +524,7 @@
             _cloudNodesets = new();
             State.CloudNodesets = _cloudNodesets;
             State.CloudNodesetsLoaded = false;
-            _nodesetError = "Enter your UA Cloud Library credentials on the Settings page to list nodesets.";
+            _nodesetError = "Enter your UA Cloud Library credentials on the Settings page (or set CLOUDLIB_USERNAME and CLOUDLIB_PASSWORD for the mapper) to list nodesets.";
             _loadingCloudList = false;
             return;
         }
@@ -597,22 +634,7 @@
         {
             await UaClient.LoadNodesetAsync(xml, ResolveDependencyAsync);
 
-            _loadedNamespaces = UaClient.LoadedNamespaces;
-            _missingNamespaces = UaClient.MissingNamespaces;
-            _loadedNamespaceUri = _loadedNamespaces.Keys.LastOrDefault();
-
-            var root = new NodesetViewerNode
-            {
-                Id = ObjectIdsRoot,
-                Text = "Types",
-                Children = new List<NodesetViewerNode>()
-            };
-            _treeNodes.Add(root);
-            _selectedNode = root;
-            await OnNodeExpand(root);
-
-            _nodesetName = displayName;
-            State.NodesetLoaded = true;
+            await ShowLoadedNodesetsAsync(UaClient.LoadedNamespaces.Keys.LastOrDefault(), displayName);
         }
         catch (Exception ex)
         {
@@ -622,6 +644,33 @@
         {
             _loadingNodeset = false;
         }
+    }
+
+    /// <summary>
+    /// Shows the models loaded into the UAClient: their namespaces (copies, as a projection
+    /// suggestion can load further models in the background) and a fresh browse tree with the
+    /// types of <paramref name="highlightNamespace"/> highlighted.
+    /// </summary>
+    private async Task ShowLoadedNodesetsAsync(string? highlightNamespace, string displayName)
+    {
+        _loadedNamespaces = new Dictionary<string, Tuple<string, string>>(UaClient.LoadedNamespaces);
+        _missingNamespaces = new List<string>(UaClient.MissingNamespaces);
+        _loadedNamespaceUri = highlightNamespace;
+
+        _treeNodes.Clear();
+        State.ExpandedNodes.Clear();
+        var root = new NodesetViewerNode
+        {
+            Id = ObjectIdsRoot,
+            Text = "Types",
+            Children = new List<NodesetViewerNode>()
+        };
+        _treeNodes.Add(root);
+        _selectedNode = root;
+        await OnNodeExpand(root);
+
+        _nodesetName = displayName;
+        State.NodesetLoaded = true;
     }
 
     private const string ObjectIdsRoot = "i=86"; // ObjectIds.TypesFolder - show OPC UA types only
@@ -714,10 +763,8 @@
     private void ApplyMapping(WotProperty prop, NodeMappingInfo mapping, string? fieldPath)
     {
         prop.ApplyMapping(mapping.TypeNodeId, fieldPath);
-        if (_thingModel != null && !string.IsNullOrEmpty(_loadedNamespaceUri))
-        {
-            _thingModel.EnsureContextPrefix("uav", ExtractNamespace(mapping.TypeNodeId) ?? _loadedNamespaceUri);
-        }
+        _suggestions.Remove(prop.Name);
+        _thingModel?.DeclareNamespace(ExtractNamespace(mapping.TypeNodeId) ?? _loadedNamespaceUri);
     }
 
     private static string? ExtractNamespace(string typeNodeId)
@@ -749,6 +796,130 @@
         _pendingMapping = null;
         _pendingProperty = null;
         _selectedFieldPath = null;
+    }
+
+    // ---------- Suggest projection ----------
+
+    /// <summary>
+    /// Suggests OPC UA companion-specification types for the unmapped properties with the
+    /// engine UA Edge Translator's Projections page uses: from the loaded nodesets, or a model
+    /// loaded from the picked NodeSet2 files or the UA Cloud Library when none fit; with a
+    /// GitHub Copilot agent when one is configured, with the built-in heuristic otherwise.
+    /// The result is left for review.
+    /// </summary>
+    private async Task SuggestProjectionAsync()
+    {
+        ThingModel? thingModel = _thingModel;
+        if (thingModel == null || _suggesting)
+        {
+            return;
+        }
+
+        _nodesetError = null;
+        _suggestMessage = null;
+        _suggesting = true;
+        _suggestProgress = "Working out what kind of asset this is\u2026";
+        StateHasChanged();
+
+        Progress<string> progress = new(text =>
+        {
+            _suggestProgress = text;
+            _ = InvokeAsync(StateHasChanged);
+        });
+
+        int nodesetsBefore = UaClient.LoadedNodesets.Count;
+        try
+        {
+            WotMappingDocument document = WotMappingDocument.Parse(thingModel.Serialize());
+            ProjectionSuggestionService service = new(new MapperProjectionEnvironment(UaClient, CloudLib, _localNodesets), new CopilotProjectionAgent());
+            ProjectionSuggestionResult result = await Task.Run(() => service.SuggestAsync(document, progress, _disposed.Token), _disposed.Token);
+
+            if (UaClient.LoadedNodesets.Count != nodesetsBefore)
+            {
+                string loaded = string.Join(", ", result.LoadedModels);
+                string name = string.IsNullOrEmpty(_nodesetName) ? loaded
+                    : string.IsNullOrEmpty(loaded) ? _nodesetName : $"{_nodesetName} + {loaded}";
+                await ShowLoadedNodesetsAsync(result.LoadedModels.FirstOrDefault() ?? _loadedNamespaceUri, name);
+            }
+
+            if (!ReferenceEquals(thingModel, _thingModel))
+            {
+                return;
+            }
+
+            int applied = 0;
+            foreach (PropertySuggestion suggestion in result.Suggestions)
+            {
+                WotProperty? property = thingModel.Properties.FirstOrDefault(p => string.Equals(p.Name, suggestion.PropertyName, StringComparison.Ordinal));
+                if (property == null || property.IsMapped || string.IsNullOrEmpty(suggestion.TypeNodeId))
+                {
+                    continue;
+                }
+
+                property.ApplyMapping(suggestion.TypeNodeId, suggestion.FieldPath);
+                if (!string.IsNullOrEmpty(suggestion.NodeId))
+                {
+                    property.SetNodeId(suggestion.NodeId);
+                }
+
+                thingModel.DeclareNamespace(suggestion.NamespaceUri);
+                _suggestions[suggestion.PropertyName] = suggestion;
+                applied++;
+            }
+
+            _suggestMessage = SuggestionSummary(result, applied);
+            _suggestFailed = applied == 0;
+        }
+        catch (OperationCanceledException) when (_disposed.IsCancellationRequested)
+        {
+            // The page was closed.
+        }
+        catch (Exception ex)
+        {
+            _suggestMessage = "Suggesting projections failed: " + ex.Message;
+            _suggestFailed = true;
+        }
+        finally
+        {
+            _suggesting = false;
+            _suggestProgress = null;
+        }
+    }
+
+    private static string SuggestionSummary(ProjectionSuggestionResult result, int applied)
+    {
+        StringBuilder text = new();
+        text.Append(string.IsNullOrEmpty(result.Classification)
+            ? "The kind of asset could not be told from its vocabulary. "
+            : $"This looks like {("aeiou".Contains(char.ToLowerInvariant(result.Classification[0])) ? "an" : "a")} {result.Classification}. ");
+
+        if (applied > 0)
+        {
+            text.Append($"{(result.UsedCopilot ? "GitHub Copilot" : "The heuristic")} suggested projections for {applied} of {result.UnmappedCount} unmapped propert{(result.UnmappedCount == 1 ? "y" : "ies")}");
+        }
+        else
+        {
+            text.Append("No suitable OPC UA type was found for the unmapped properties");
+        }
+
+        text.Append(result.LoadedModels.Count > 0 ? $", after loading {string.Join(", ", result.LoadedModels)}. " : ". ");
+        if (applied > 0)
+        {
+            text.Append("Review the projections marked Suggested, then save the mapped model. ");
+        }
+
+        foreach (string note in result.Notes)
+        {
+            text.Append(note).Append(' ');
+        }
+
+        return text.ToString().TrimEnd();
+    }
+
+    public void Dispose()
+    {
+        _disposed.Cancel();
+        _disposed.Dispose();
     }
 }
 

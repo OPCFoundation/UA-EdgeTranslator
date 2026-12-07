@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Opc.Ua.Edge.Translator.Models;
 
 namespace WotOpcUaMapper.Models
 {
@@ -140,27 +141,16 @@ namespace WotOpcUaMapper.Models
         }
 
         /// <summary>
-        /// Ensures the given OPC UA namespace is declared under the "uav" prefix in the
-        /// JSON-LD @context so that mapped nodeset type references resolve.
+        /// Declares the companion-model namespace of a mapped type in the JSON-LD @context, the
+        /// same way UA Edge Translator's Projections page does, so the translator loads its
+        /// NodeSet: the first one under the "uav" prefix, further ones as "nsN", each in its own
+        /// @context object. A namespace already declared is left alone.
         /// </summary>
-        public void EnsureContextPrefix(string prefix, string namespaceUri)
+        public void DeclareNamespace(string? namespaceUri)
         {
-            if (string.IsNullOrEmpty(namespaceUri))
+            if (!string.IsNullOrEmpty(namespaceUri))
             {
-                return;
-            }
-
-            if (_root["@context"] is JsonArray contextArray)
-            {
-                foreach (var item in contextArray)
-                {
-                    if (item is JsonObject obj)
-                    {
-                        obj[prefix] = namespaceUri;
-                        return;
-                    }
-                }
-                contextArray.Add(new JsonObject { [prefix] = namespaceUri });
+                WotMappingDocument.DeclareNamespace(_root, namespaceUri);
             }
         }
 

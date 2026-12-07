@@ -7,6 +7,7 @@ namespace Opc.Ua.Edge.Translator.Tests
     using System.Collections.Generic;
     using System.IO;
     using System.Linq;
+    using System.Net.Http;
     using System.Threading;
     using System.Threading.Tasks;
     using Xunit;
@@ -20,6 +21,8 @@ namespace Opc.Ua.Edge.Translator.Tests
     {
         private const string Pnem = "http://opcfoundation.org/UA/PNEM/";
         private const string Pumps = "http://opcfoundation.org/UA/Pumps/";
+        private const string PackML = "http://opcfoundation.org/UA/PackML/";
+        private const string Weihenstephan = "http://opcfoundation.org/UA/Weihenstephan/";
 
         private const string AcPe = "nsu=http://opcfoundation.org/UA/PNEM/;i=3005";
         private const string AcPp = "nsu=http://opcfoundation.org/UA/PNEM/;i=3006";
@@ -111,6 +114,67 @@ namespace Opc.Ua.Edge.Translator.Tests
             }
             """;
 
+        // Trimmed-down PackML and Weihenstephan models: PackML counts and products, the
+        // Weihenstephan alarm with its "WS"-prefixed variables.
+        private const string PackMLNodeSet = """
+            <UANodeSet xmlns="http://opcfoundation.org/UA/2011/03/UANodeSet.xsd">
+              <NamespaceUris><Uri>http://opcfoundation.org/UA/PackML/</Uri></NamespaceUris>
+              <UADataType NodeId="ns=1;i=3001" BrowseName="1:PackMLCountDataType">
+                <DisplayName>PackMLCountDataType</DisplayName>
+                <Definition Name="1:PackMLCountDataType">
+                  <Field Name="ID" DataType="i=6" />
+                  <Field Name="Name" DataType="i=12" />
+                  <Field Name="Count" DataType="i=6" />
+                  <Field Name="AccCount" DataType="i=6" />
+                </Definition>
+              </UADataType>
+              <UADataType NodeId="ns=1;i=3002" BrowseName="1:PackMLProductDataType">
+                <DisplayName>PackMLProductDataType</DisplayName>
+                <Definition Name="1:PackMLProductDataType">
+                  <Field Name="ProductID" DataType="i=6" />
+                </Definition>
+              </UADataType>
+            </UANodeSet>
+            """;
+
+        private const string WeihenstephanNodeSet = """
+            <UANodeSet xmlns="http://opcfoundation.org/UA/2011/03/UANodeSet.xsd">
+              <NamespaceUris><Uri>http://opcfoundation.org/UA/Weihenstephan/</Uri></NamespaceUris>
+              <UAObjectType NodeId="ns=1;i=1002" BrowseName="1:WSAlarmType">
+                <DisplayName>WSAlarmType</DisplayName>
+                <References>
+                  <Reference ReferenceType="i=46">ns=1;i=6016</Reference>
+                  <Reference ReferenceType="i=46">ns=1;i=6017</Reference>
+                </References>
+              </UAObjectType>
+              <UAVariable NodeId="ns=1;i=6016" BrowseName="1:WSAlarmCode" DataType="i=7"><DisplayName>WSAlarmCode</DisplayName></UAVariable>
+              <UAVariable NodeId="ns=1;i=6017" BrowseName="1:WSAlarmMessage" DataType="i=21"><DisplayName>WSAlarmMessage</DisplayName></UAVariable>
+            </UANodeSet>
+            """;
+
+        // A chocolate line like the Rockwell sample: machines named only in the tag prefixes.
+        private const string ChocolateLineThing = """
+            {
+              "@context": [ "https://www.w3.org/2022/wot/td/v1.1" ],
+              "name": "RockwellSample",
+              "title": "Rockwell_Sample_Tags",
+              "base": "eip://192.168.0.10/1,0/",
+              "properties": {
+                "Mixer.mBatchCounter": { "type": "integer", "forms": [ { "href": "1" } ] },
+                "Mixer.Running": { "type": "boolean", "forms": [ { "href": "2" } ] },
+                "Oven.Recipe_ID": { "type": "integer", "forms": [ { "href": "3" } ] },
+                "Oven.Zone": { "type": "integer", "forms": [ { "href": "4" } ] },
+                "Packer.mGoodParts": { "type": "integer", "forms": [ { "href": "5" } ] },
+                "Packer.mScrapParts": { "type": "integer", "forms": [ { "href": "6" } ] },
+                "Packer.FAULT_Code": { "type": "integer", "forms": [ { "href": "7" } ] },
+                "Wrapper.FAULT_Code": { "type": "integer", "forms": [ { "href": "8" } ] },
+                "Wrapper.FilmRoll": { "type": "integer", "forms": [ { "href": "9" } ] },
+                "Palletizer.Layer": { "type": "integer", "forms": [ { "href": "10" } ] },
+                "Mixer.mEnergy": { "type": "number", "unit": "kWh", "forms": [ { "href": "11" } ] }
+              }
+            }
+            """;
+
         private static IReadOnlyList<MappableType> PnemTypes => NodeSetTypeReader.Read(PnemNodeSet);
 
         private static IReadOnlyList<MappableType> PumpTypes => NodeSetTypeReader.Read(PumpsNodeSet);
@@ -140,6 +204,13 @@ namespace Opc.Ua.Edge.Translator.Tests
         [InlineData("tempValue", new[] { "temperature" })]
         [InlineData("Voltages", new[] { "voltage" })]
         [InlineData("Status", new[] { "status" })]
+        [InlineData("Packer.mScrapParts", new[] { "packer", "defective", "count" })]
+        [InlineData("FAULT_Code", new[] { "error", "code" })]
+        [InlineData("PT-101", new[] { "pressure", "instrument" })]
+        [InlineData("FIC101A", new[] { "flow", "instrument" })]
+        [InlineData("LT_301.PV", new[] { "level", "instrument", "pv" })]
+        [InlineData("AI01", new[] { "ai01" })]
+        [InlineData("FT", new[] { "ft" })]
         public void Tokenize_folds_phases_synonyms_plurals_and_compounds(string text, string[] expected)
         {
             Assert.Equal(expected, ProjectionVocabulary.Tokenize(text));
@@ -152,6 +223,8 @@ namespace Opc.Ua.Edge.Translator.Tests
         [InlineData("C_a", new[] { "phase13" })]
         [InlineData("<MeasurementValue>", new[] { "measurement" })]
         [InlineData("FlowRate", new[] { "flow", "rate" })]
+        [InlineData("WSAlarmCode", new[] { "alarm", "code" })]
+        [InlineData("WS", new[] { "ws" })]
         public void TokenizeField_reads_phase_letters_phase_pairs_and_placeholders(string name, string[] expected)
         {
             Assert.Equal(expected, ProjectionVocabulary.TokenizeField(name));
@@ -253,6 +326,44 @@ namespace Opc.Ua.Edge.Translator.Tests
             Assert.Null(DocumentProfile.From(document).Category);
         }
 
+        [Fact]
+        public void Chemical_oil_and_gas_plants_are_classified_as_process_plants_and_rank_padim_first()
+        {
+            string[] models = [Pnem, Pumps, PackML, "http://opcfoundation.org/UA/Machinery/ProcessValues/", "http://opcfoundation.org/UA/PADIM/"];
+
+            // Named only by ISA-5.1 instrument tags, next to a pump.
+            DocumentProfile crudeUnit = DocumentProfile.From(WotMappingDocument.Parse("""
+                { "title": "Crude unit", "properties": {
+                  "FT-101": { "type": "number", "unit": "m3/h" }, "PT-102": { "type": "number" }, "TT-103": { "type": "number" },
+                  "LT-104": { "type": "number" }, "FIC-105.SP": { "type": "number" }, "P-106.Running": { "type": "boolean" } } }
+                """));
+            Assert.Equal("chemical, oil or gas process plant", crudeUnit.Category?.Name);
+            Assert.Equal("http://opcfoundation.org/UA/PADIM/", ProjectionSuggester.RankModels(crudeUnit, models)[0].NamespaceUri);
+
+            DocumentProfile wellhead = DocumentProfile.From(WotMappingDocument.Parse("""
+                { "title": "Gas wellhead 7", "properties": { "Pressure": {}, "Temperature": {}, "ChokePosition": {} } }
+                """));
+            Assert.Equal("chemical, oil or gas process plant", wellhead.Category?.Name);
+            Assert.Equal("http://opcfoundation.org/UA/PADIM/", ProjectionSuggester.RankModels(wellhead, models)[0].NamespaceUri);
+        }
+
+        [Fact]
+        public void A_food_line_whose_machines_meter_their_energy_is_classified_by_its_machines_and_ranks_weihenstephan_and_packml_first()
+        {
+            DocumentProfile profile = DocumentProfile.From(WotMappingDocument.Parse(ChocolateLineThing));
+
+            Assert.Equal("food and beverage production", profile.Category?.Name);
+
+            List<ModelCandidate> ranked = ProjectionSuggester.RankModels(profile,
+                [Pnem, Pumps, "http://opcfoundation.org/UA/Machinery/", "http://opcfoundation.org/UA/Machinery/Energy/", PackML, Weihenstephan]);
+
+            Assert.Equal([PackML, Weihenstephan], ranked.Take(2).Select(m => m.NamespaceUri).Order(StringComparer.Ordinal));
+
+            DocumentProfile packaging = DocumentProfile.From(WotMappingDocument.Parse("""{ "title": "Line 4", "properties": { "Wrapper.Speed": {}, "Palletizer.Layers": {}, "Packer.Cases": {} } }"""));
+            Assert.Equal("packaging machine", packaging.Category?.Name);
+            Assert.Equal(PackML, ProjectionSuggester.RankModels(packaging, [Pnem, PackML])[0].NamespaceUri);
+        }
+
         // ---------- Proposing ----------
 
         [Fact]
@@ -304,6 +415,27 @@ namespace Opc.Ua.Edge.Translator.Tests
             Assert.Equal("s=Pump", For(suggestions, "FlowRate").NodeId);
 
             Assert.DoesNotContain(suggestions, s => s.PropertyName is "Running" or "Tag");
+        }
+
+        [Fact]
+        public void Fault_codes_counters_and_recipes_of_a_food_line_are_projected_onto_weihenstephan_and_packml()
+        {
+            WotMappingDocument document = WotMappingDocument.Parse(ChocolateLineThing);
+
+            List<PropertySuggestion> suggestions = ProjectionSuggester.Propose(document,
+                [.. NodeSetTypeReader.Read(PackMLNodeSet), .. NodeSetTypeReader.Read(WeihenstephanNodeSet)]);
+
+            // A PLC's fault code is the alarm code of a Weihenstephan alarm, one per machine.
+            PropertySuggestion packerFault = For(suggestions, "Packer.FAULT_Code");
+            Assert.Equal("WSAlarmType", packerFault.TypeName);
+            Assert.Equal("WSAlarmCode", packerFault.FieldPath);
+            Assert.Equal("WSAlarmCode", For(suggestions, "Wrapper.FAULT_Code").FieldPath);
+
+            Assert.Equal("Count", For(suggestions, "Packer.mGoodParts").FieldPath);
+            Assert.Equal("Count", For(suggestions, "Packer.mScrapParts").FieldPath);
+            Assert.Equal("Count", For(suggestions, "Mixer.mBatchCounter").FieldPath);
+            Assert.Equal("ProductID", For(suggestions, "Oven.Recipe_ID").FieldPath);
+            Assert.DoesNotContain(suggestions, s => s.PropertyName is "Oven.Zone" or "Palletizer.Layer" or "Wrapper.FilmRoll");
         }
 
         [Fact]
@@ -398,6 +530,94 @@ namespace Opc.Ua.Edge.Translator.Tests
         }
 
         [Fact]
+        public void A_model_the_cloud_library_finds_ranks_by_its_title_and_keywords_despite_a_terse_uri()
+        {
+            const string Terse = "http://example.com/UA/X42/";
+            DocumentProfile profile = DocumentProfile.From(WotMappingDocument.Parse(PumpThing));
+            Dictionary<string, CloudLibraryModelInfo> found = new(StringComparer.Ordinal)
+            {
+                [Terse] = new(Terse, "Pumps and Vacuum Pumps", "Centrifugal pumps.", ["Pump"]),
+            };
+
+            Assert.DoesNotContain(ProjectionSuggester.RankModels(profile, [Pumps, Terse]), m => m.NamespaceUri == Terse);
+
+            List<ModelCandidate> ranked = ProjectionSuggester.RankModels(profile, [Pumps, Terse], found: found);
+            Assert.Equal([Pumps, Terse], ranked.Select(m => m.NamespaceUri));
+            Assert.True(ranked[1].Score >= 1.5);
+        }
+
+        [Fact]
+        public void The_cloud_library_metadata_adds_at_most_a_bounded_score_and_a_type_name_match_counts_more()
+        {
+            DocumentProfile profile = DocumentProfile.From(UnmappedPac4200());
+            HashSet<string> hints = new(profile.Category.ModelHints, StringComparer.Ordinal);
+            HashSet<string> none = new(StringComparer.Ordinal);
+            CloudLibraryModelInfo rich = new("urn:x", "Energy Power Measurement Electrical Meter", "Sentron PAC energy meters.", ["PNEM"]);
+            CloudLibraryModelInfo bare = new("urn:y", "Unrelated", null, []);
+
+            Assert.Equal(ProjectionSuggester.MaxMetadataScore, ProjectionSuggester.MetadataScore(rich, none, profile, hints, none));
+            Assert.Equal(0.5, ProjectionSuggester.MetadataScore(bare, none, profile, hints, none));
+            Assert.Equal(1.5, ProjectionSuggester.MetadataScore(bare with { MatchedTypeName = true }, none, profile, hints, none));
+
+            // Words the namespace URI already shows are not counted twice.
+            Assert.True(ProjectionSuggester.MetadataScore(rich, ProjectionVocabulary.ModelTokens(Pnem), profile, hints, none)
+                < ProjectionSuggester.MetadataScore(rich, none, profile, hints, none));
+        }
+
+        [Fact]
+        public void The_cloud_library_is_searched_for_the_header_words_and_model_hints()
+        {
+            List<string> energyMeter = ProjectionSuggester.SearchKeywords(DocumentProfile.From(UnmappedPac4200()));
+            Assert.Contains("pnem", energyMeter);
+            Assert.Contains("energy", energyMeter);
+            Assert.DoesNotContain(energyMeter, k => k.Length < 3 || k.StartsWith("phase", StringComparison.Ordinal) || ProjectionVocabulary.IsWeak(k));
+            Assert.Equal(energyMeter.Count, energyMeter.Distinct(StringComparer.Ordinal).Count());
+
+            Assert.Contains("padim", ProjectionSuggester.SearchKeywords(DocumentProfile.From(WotMappingDocument.Parse(
+                """{ "title": "Crude distillation unit", "properties": { "FT101": { "type": "number" }, "PT102": { "type": "number" } } }"""))));
+
+            // Without a header, the most frequent property words are searched for.
+            Assert.NotEmpty(ProjectionSuggester.SearchKeywords(DocumentProfile.From(WotMappingDocument.Parse(
+                """{ "properties": { "OvenTemperature": { "type": "number" } } }"""))));
+        }
+
+        [Fact]
+        public async Task A_model_only_the_cloud_library_search_finds_is_previewed_and_loaded()
+        {
+            const string Terse = "http://example.com/UA/X42/";
+            FakeEnvironment environment = new();
+            environment.Available.Add(Terse);
+            environment.NodeSets[Terse] = PnemNodeSet;
+
+            ProjectionSuggestionResult withoutSearch = await new ProjectionSuggester(environment).SuggestAsync(UnmappedPac4200());
+            Assert.Empty(withoutSearch.LoadedModels);
+
+            environment.Searches.Clear();
+            environment.Found.Add(new(Terse, "Energy Management", "Power and energy measurement of electrical devices.", ["PNEM"]));
+            List<string> progress = [];
+
+            ProjectionSuggestionResult result = await new ProjectionSuggester(environment).SuggestAsync(UnmappedPac4200(), new SyncProgress(progress.Add));
+
+            Assert.Equal([Terse], result.LoadedModels);
+            Assert.NotEmpty(result.Suggestions);
+            Assert.Contains("energy", Assert.Single(environment.Searches));
+            Assert.Contains(progress, p => p.StartsWith("Searching the UA Cloud Library", StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public async Task A_failing_cloud_library_search_falls_back_to_the_namespace_uris()
+        {
+            FakeEnvironment environment = new() { FailSearch = true };
+            environment.Available.Add(Pnem);
+            environment.NodeSets[Pnem] = PnemNodeSet;
+
+            ProjectionSuggestionResult result = await new ProjectionSuggester(environment).SuggestAsync(UnmappedPac4200());
+
+            Assert.Equal([Pnem], result.LoadedModels);
+            Assert.Single(environment.Searches);
+        }
+
+        [Fact]
         public async Task When_the_loaded_types_do_not_fit_the_best_companion_model_is_loaded()
         {
             FakeEnvironment environment = new();
@@ -416,6 +636,23 @@ namespace Opc.Ua.Edge.Translator.Tests
             Assert.True(result.Suggestions.Count >= 12);
             Assert.False(result.UsedCopilot);
             Assert.Contains(progress, p => p.Contains(Pnem, StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public async Task A_runner_up_model_checked_before_is_loaded_next_to_the_best_one()
+        {
+            FakeEnvironment environment = new();
+            environment.Available.AddRange([Pnem, PackML, Weihenstephan, "http://opcfoundation.org/UA/Machinery/"]);
+            environment.NodeSets[PackML] = PackMLNodeSet;
+            environment.NodeSets[Weihenstephan] = WeihenstephanNodeSet;
+            environment.NodeSets[Pnem] = PnemNodeSet;
+
+            ProjectionSuggestionResult result = await new ProjectionSuggester(environment).SuggestAsync(WotMappingDocument.Parse(ChocolateLineThing));
+
+            Assert.Equal("food and beverage production", result.Classification);
+            Assert.Equal([PackML, Weihenstephan], result.LoadedModels);
+            Assert.Contains(result.Suggestions, s => s.PropertyName == "Packer.FAULT_Code" && s.NamespaceUri == Weihenstephan);
+            Assert.Contains(result.Suggestions, s => s.PropertyName == "Packer.mGoodParts" && s.NamespaceUri == PackML);
         }
 
         [Fact]
@@ -505,6 +742,11 @@ namespace Opc.Ua.Edge.Translator.Tests
             Assert.Contains("PumpType", await tools.SearchLoadedTypesAsync("pump speed"), StringComparison.Ordinal);
             Assert.StartsWith("No loaded type matches", await tools.SearchLoadedTypesAsync("voltage"), StringComparison.Ordinal);
             Assert.StartsWith(Pnem, await tools.SearchCompanionModelsAsync("energy"), StringComparison.Ordinal);
+
+            environment.Found.Add(new(Pnem, "Energy Management", null, ["Energy"]));
+            Assert.StartsWith(Pnem + " \"Energy Management\"", await tools.SearchCompanionModelsAsync("energy, type:AcPeDataType"), StringComparison.Ordinal);
+            Assert.Equal("type:AcPeDataType", environment.Searches[^1].First());
+            Assert.Contains("energy", environment.Searches[^1]);
 
             string preview = await tools.PreviewCompanionModelAsync(Pnem, "phase voltage AcPe");
             Assert.Contains(AcPe + " | AcPeDataType (structure DataType): A:Float, B:Float, C:Float", preview, StringComparison.Ordinal);
@@ -701,6 +943,26 @@ namespace Opc.Ua.Edge.Translator.Tests
 
             public Task<IReadOnlyList<string>> GetAvailableModelsAsync(CancellationToken cancellationToken)
                 => FailListing ? throw new InvalidOperationException("offline") : Task.FromResult<IReadOnlyList<string>>([.. Available]);
+
+            /// <summary>The Cloud Library's search results, returned when a keyword occurs in a model's title, description or keywords.</summary>
+            public List<CloudLibraryModelInfo> Found { get; } = [];
+
+            public List<IReadOnlyCollection<string>> Searches { get; } = [];
+
+            public bool FailSearch { get; init; }
+
+            public Task<IReadOnlyList<CloudLibraryModelInfo>> FindModelsAsync(IReadOnlyCollection<string> keywords, CancellationToken cancellationToken)
+            {
+                Searches.Add(keywords);
+                if (FailSearch)
+                {
+                    throw new HttpRequestException("Cloud Library down");
+                }
+
+                return Task.FromResult<IReadOnlyList<CloudLibraryModelInfo>>(Found
+                    .Where(m => keywords.Any(k => $"{m.Title} {m.Description} {string.Join(' ', m.Keywords)}".Contains(k, StringComparison.OrdinalIgnoreCase)))
+                    .ToList());
+            }
 
             public Task<string> GetModelNodeSetAsync(string namespaceUri, CancellationToken cancellationToken)
                 => Task.FromResult(NodeSets.GetValueOrDefault(namespaceUri));

@@ -5,6 +5,7 @@ namespace Opc.Ua.Edge.Translator.Tests
     using System;
     using System.Collections.Generic;
     using System.IO;
+    using System.Linq;
     using System.Net;
     using System.Net.Http.Headers;
     using System.Reflection;
@@ -153,6 +154,33 @@ namespace Opc.Ua.Edge.Translator.Tests
         }
 
         [Fact]
+        public async Task DownloadNodesetAsync_ignores_metadata_the_model_does_not_describe_such_as_a_license_url()
+        {
+            using StubCloudLibrary stub = StubCloudLibrary.Start();
+            const string Ns = "http://example.org/cloud/license-url/";
+            stub.NamespacesPayload = JsonConvert.SerializeObject(new[] { $"{Ns},lic,1.01" });
+
+            // The Cloud Library returns PackML with "license" as a URL rather than a License name.
+            stub.NodesetById["lic"] = JsonConvert.SerializeObject(new
+            {
+                title = "PackML",
+                license = "https://reference.opcfoundation.org/PackML/v101/docs/4-License",
+                nodeset = new { nodesetXml = _wellFormedNodesetXml.Replace("http://example.org/cloud/test/", Ns, StringComparison.Ordinal) }
+            });
+
+            using EnvScope u = new(_envUrl, stub.BaseUrl);
+            using EnvScope us = new(_envUser, "user");
+            using EnvScope p = new(_envPass, "pw");
+            using TestWorkingDirectory tmp = new();
+            Directory.CreateDirectory(Path.Combine(tmp.Path, "nodesets"));
+
+            UACloudLibraryClient client = new();
+            string xml = await client.DownloadNodesetAsync(Ns);
+
+            Assert.Contains(Ns, xml);
+        }
+
+        [Fact]
         public async Task DownloadNodesetAsync_returns_empty_when_cloud_download_returns_non_2xx()
         {
             using StubCloudLibrary stub = StubCloudLibrary.Start();
@@ -213,6 +241,86 @@ namespace Opc.Ua.Edge.Translator.Tests
             Assert.Equal(string.Empty, xml);
         }
 
+        [Fact]
+        public void SearchTerms_keep_letters_and_digits_of_distinct_keywords_of_three_or_more_characters()
+        {
+            List<string> terms = CloudLibrarySearch.SearchTerms(["Pump", "pump", "di", "x.*|y", " ", null, "type:Pump()", "TYPE:ab", "iso15745"]);
+
+            Assert.Equal(["pump", "type:Pump", "iso15745"], terms);
+            Assert.Equal(CloudLibrarySearch.MaxSearchTerms, CloudLibrarySearch.SearchTerms(Enumerable.Range(100, 50).Select(i => "word" + i)).Count);
+        }
+
+        [Fact]
+        public void ReadModelInfos_lists_each_namespace_once_and_ignores_what_it_does_not_need()
+        {
+            string payload = JsonConvert.SerializeObject(new object[]
+            {
+                new { title = "PackML - Packaging Control", license = "https://example.org/license", keywords = new[] { "PackML" }, nodeset = new { namespaceUri = "http://opcfoundation.org/UA/PackML/", version = "1.00" } },
+                new { title = "PackML - Packaging Control", description = "Packaging machines.", keywords = new[] { "OMAC", "packml" }, nodeset = new { namespaceUri = "http://opcfoundation.org/UA/PackML/", version = "1.01" } },
+                new { title = "Legacy", nodesetNamespaceUri = "http://example.org/legacy/" },
+                new { title = "No namespace" },
+            });
+
+            List<CloudLibraryModelInfo> models = CloudLibrarySearch.ReadModelInfos(payload);
+
+            Assert.Equal(["http://opcfoundation.org/UA/PackML/", "http://example.org/legacy/"], models.Select(m => m.NamespaceUri));
+            Assert.Equal("Packaging machines.", models[0].Description);
+            Assert.Equal(["PackML", "OMAC"], models[0].Keywords);
+            Assert.False(models[0].MatchedTypeName);
+            Assert.Empty(CloudLibrarySearch.ReadModelInfos("{}"));
+            Assert.Empty(CloudLibrarySearch.ReadModelInfos(""));
+        }
+
+        [Fact]
+        public async Task FindModelsAsync_searches_plain_and_type_keywords_separately_and_merges_the_results()
+        {
+            using StubCloudLibrary stub = StubCloudLibrary.Start();
+            stub.NamespacesPayload = JsonConvert.SerializeObject(new[] { "http://opcfoundation.org/UA/Pumps/,1,1.0.0" });
+            stub.FindPayload = query => JsonConvert.SerializeObject(query.Contains("type:", StringComparison.Ordinal)
+                ? new object[] { new { title = "Pumps and Vacuum Pumps", nodeset = new { namespaceUri = "http://opcfoundation.org/UA/Pumps/" } } }
+                : new object[]
+                {
+                    new { title = "Pumps and Vacuum Pumps", nodeset = new { namespaceUri = "http://opcfoundation.org/UA/Pumps/" } },
+                    new { title = "Melt Pump", nodeset = new { namespaceUri = "http://opcfoundation.org/UA/PlasticsRubber/Extrusion/MeltPump/" } },
+                });
+
+            using EnvScope u = new(_envUrl, stub.BaseUrl);
+            using EnvScope us = new(_envUser, "user");
+            using EnvScope p = new(_envPass, "pw");
+
+            IReadOnlyList<CloudLibraryModelInfo> models = await new UACloudLibraryClient().FindModelsAsync(["pump", "motor", "type:PumpType"]);
+
+            Assert.Equal(2, models.Count);
+            Assert.True(models.Single(m => m.NamespaceUri == "http://opcfoundation.org/UA/Pumps/").MatchedTypeName);
+            Assert.False(models.Single(m => m.NamespaceUri.Contains("MeltPump", StringComparison.Ordinal)).MatchedTypeName);
+            Assert.Equal(2, stub.FindQueries.Count);
+            Assert.Contains(stub.FindQueries, q => q.Contains("keywords=pump&keywords=motor&limit=500", StringComparison.Ordinal));
+            Assert.Contains(stub.FindQueries, q => q.Contains("keywords=type:PumpType&limit=500", StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public async Task FindModelsAsync_is_empty_when_the_search_fails_or_the_cloud_library_is_not_configured()
+        {
+            using StubCloudLibrary stub = StubCloudLibrary.Start();
+            stub.NamespacesPayload = JsonConvert.SerializeObject(new[] { "urn:cloud:ns,1,1.0.0" });
+            stub.FindStatusCode = (int)HttpStatusCode.TooManyRequests;
+
+            using (new EnvScope(_envUrl, stub.BaseUrl))
+            using (new EnvScope(_envUser, "user"))
+            using (new EnvScope(_envPass, "pw"))
+            {
+                Assert.Empty(await new UACloudLibraryClient().FindModelsAsync(["pump"]));
+
+                stub.FindStatusCode = 200;
+                stub.FindPayload = _ => "{not-json";
+                Assert.Empty(await new UACloudLibraryClient().FindModelsAsync(["pump"]));
+                Assert.Empty(await new UACloudLibraryClient().FindModelsAsync(["a", ""]));
+            }
+
+            using EnvScope none = new(_envUrl, null);
+            Assert.Empty(await new UACloudLibraryClient().FindModelsAsync(["pump"]));
+        }
+
         // ---------------- helpers ----------------
 
         private static Task InvokeLogin(UACloudLibraryClient client)
@@ -270,6 +378,9 @@ namespace Opc.Ua.Edge.Translator.Tests
             public int NamespacesStatusCode { get; set; } = 200;
             public Dictionary<string, string> NodesetById { get; } = new(StringComparer.OrdinalIgnoreCase);
             public int DownloadStatusCode { get; set; } = 200;
+            public Func<string, string> FindPayload { get; set; } = _ => "[]";
+            public int FindStatusCode { get; set; } = 200;
+            public List<string> FindQueries { get; } = [];
 
             private StubCloudLibrary(int port)
             {
@@ -321,6 +432,17 @@ namespace Opc.Ua.Edge.Translator.Tests
                 }
 
                 const string DlPrefix = "/infomodel/download/";
+                if (path.StartsWith("/infomodel/find", StringComparison.OrdinalIgnoreCase))
+                {
+                    string query = Uri.UnescapeDataString(ctx.Request.Url?.Query ?? string.Empty);
+                    lock (FindQueries)
+                    {
+                        FindQueries.Add(query);
+                    }
+
+                    WriteResponse(ctx, FindStatusCode, FindPayload(query));
+                    return;
+                }
                 if (path.StartsWith(DlPrefix, StringComparison.OrdinalIgnoreCase))
                 {
                     string id = Uri.UnescapeDataString(path.Substring(DlPrefix.Length));

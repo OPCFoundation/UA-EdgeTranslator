@@ -334,7 +334,8 @@ namespace Opc.Ua.Edge.Translator.Tools
             {
                 json.Property("base")?.AddAfterSelf(new Newtonsoft.Json.Linq.JProperty(EIPControllers.Term, ControllerFamily));
             }
-            return json.ToString(Formatting.Indented);
+
+            return json.ToString(Formatting.Indented, new JsonConverter[0]);
         }
     }
 }

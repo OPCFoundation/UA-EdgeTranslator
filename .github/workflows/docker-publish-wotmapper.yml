@@ -15,11 +15,13 @@ on: # yamllint disable-line rule:truthy
     tags: ["v*.*.*"]
     paths:
       - "UA-WoTMapper/**"
+      - "ProjectionSuggestions/**"
       - ".github/workflows/docker-publish-wotmapper.yml"
   pull_request:
     branches: [main]
     paths:
       - "UA-WoTMapper/**"
+      - "ProjectionSuggestions/**"
       - ".github/workflows/docker-publish-wotmapper.yml"
   merge_group:
 

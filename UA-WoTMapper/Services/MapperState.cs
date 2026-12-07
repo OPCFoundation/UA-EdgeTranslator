@@ -1,3 +1,4 @@
+using Opc.Ua.Edge.Translator.Suggestions;
 using WotOpcUaMapper.Models;
 using WotOpcUaMapper.UAClientLib;
 
@@ -27,6 +28,12 @@ namespace WotOpcUaMapper.Services
 
         /// <summary>True once a nodeset has been loaded into the shared UAClient session.</summary>
         public bool NodesetLoaded { get; set; }
+
+        /// <summary>The NodeSet2 files picked with the loaded nodeset, where its dependencies are looked up first.</summary>
+        public LocalNodesetFiles LocalNodesets { get; set; } = new();
+
+        /// <summary>The projections "Suggest projection" made, by WoT property name, until they are changed.</summary>
+        public Dictionary<string, PropertySuggestion> Suggestions { get; } = new(StringComparer.Ordinal);
 
         /// <summary>
         /// Cached Cloud Library nodeset list, retained for the lifetime of the circuit so the

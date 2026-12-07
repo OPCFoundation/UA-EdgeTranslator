@@ -209,9 +209,9 @@ else
                         }
                     </datalist>
                     <button type="button" class="btn-trust" disabled="@(_busy || string.IsNullOrWhiteSpace(_companionUri))" @onclick="AddCompanionModelAsync" title="Load the companion model from the nodesets folder or the UA Cloud Library">Load</button>
-                    <label class="btn-refresh import-wot-btn @(_busy ? "is-busy" : null)" title="Upload a companion model NodeSet2 (.xml) file">
+                    <label class="btn-refresh import-wot-btn @(_busy ? "is-busy" : null)" title="Upload companion model NodeSet2 (.xml) files: select a model together with the nodesets it requires to load them all at once, dependencies first">
                         <span>Upload NodeSet2</span>
-                        <InputFile @key="_nodesetInputKey" OnChange="UploadNodeSetAsync" accept=".xml" disabled="@_busy" style="display:none" />
+                        <InputFile @key="_nodesetInputKey" OnChange="UploadNodeSetsAsync" accept=".xml" multiple disabled="@_busy" style="display:none" />
                     </label>
                 }
             </div>
@@ -318,6 +318,7 @@ else
     // Thing Descriptions are small JSON-LD documents; NodeSets can be large.
     private const long MaxWoTFileSize = 16 * 1024 * 1024;
     private const long MaxNodeSetFileSize = 128 * 1024 * 1024;
+    private const int MaxNodeSetFiles = 100;
 
     private bool _available;
     private bool _busy;
@@ -832,9 +833,9 @@ else
             : UANodeManager.Instance is UANodeManager manager ? manager.AddCompanionModelAsync(uri)
                 : throw new InvalidOperationException("The OPC UA server is not ready yet. Please try again in a moment.");
 
-    private static Task<IReadOnlyList<string>> LoadCompanionModelAsync(byte[] nodeSetXml)
-        => WotRegistryHost.Current is WotRegistryHost registry ? registry.AddCompanionModelAsync(nodeSetXml)
-            : UANodeManager.Instance is UANodeManager manager ? manager.AddCompanionModelAsync(nodeSetXml)
+    private static Task<IReadOnlyList<string>> LoadCompanionModelsAsync(IReadOnlyList<NodesetUpload> nodesets)
+        => WotRegistryHost.Current is WotRegistryHost registry ? registry.AddCompanionModelsAsync(nodesets)
+            : UANodeManager.Instance is UANodeManager manager ? manager.AddCompanionModelsAsync(nodesets)
                 : throw new InvalidOperationException("The OPC UA server is not ready yet. Please try again in a moment.");
 
     private async Task AddCompanionModelAsync()
@@ -872,10 +873,15 @@ else
         }
     }
 
-    private async Task UploadNodeSetAsync(InputFileChangeEventArgs e)
+    /// <summary>
+    /// Uploads the picked NodeSet2 files: typically a companion model together with the
+    /// nodesets it requires. They are all stored in the nodesets folder before any is loaded,
+    /// then loaded dependencies first; a required model that was not picked is looked up in
+    /// the nodesets folder and the UA Cloud Library.
+    /// </summary>
+    private async Task UploadNodeSetsAsync(InputFileChangeEventArgs e)
     {
-        IBrowserFile file = e.File;
-        if (file is null)
+        if (e.FileCount == 0)
         {
             return;
         }
@@ -886,29 +892,91 @@ else
 
         try
         {
-            byte[] xml;
-            using (MemoryStream buffer = new())
+            if (e.FileCount > MaxNodeSetFiles)
             {
-                await using Stream stream = file.OpenReadStream(MaxNodeSetFileSize);
-                await stream.CopyToAsync(buffer);
-                xml = buffer.ToArray();
+                _error = $"Select at most {MaxNodeSetFiles} NodeSet2 files at once.";
+                return;
             }
 
-            IReadOnlyList<string> loaded = await LoadCompanionModelAsync(xml);
-            if (loaded.Count == 0)
+            List<NodesetUpload> nodesets = [];
+            List<string> skipped = [];
+            string readError = null;
+            foreach (IBrowserFile file in e.GetMultipleFiles(MaxNodeSetFiles))
             {
-                _error = $"No model of '{file.Name}' could be loaded; see the server log for details.";
+                byte[] xml;
+                using (MemoryStream buffer = new())
+                {
+                    await using Stream stream = file.OpenReadStream(MaxNodeSetFileSize);
+                    await stream.CopyToAsync(buffer);
+                    xml = buffer.ToArray();
+                }
+
+                try
+                {
+                    nodesets.Add(NodesetUpload.Read(file.Name, xml));
+                }
+                catch (InvalidOperationException ex)
+                {
+                    skipped.Add(file.Name);
+                    readError = ex.Message;
+                }
+            }
+
+            if (nodesets.Count == 0)
+            {
+                _error = skipped.Count == 1
+                    ? readError
+                    : "None of the selected files is a NodeSet2 document that declares a model.";
+                return;
+            }
+
+            IReadOnlyList<string> loaded = await LoadCompanionModelsAsync(nodesets);
+            await ReloadTreeAsync();
+
+            HashSet<string> present = new(_namespaces.Select(n => n.Uri), StringComparer.Ordinal);
+            List<string> notLoaded = nodesets.SelectMany(n => n.Models).Distinct(StringComparer.Ordinal).Where(m => !present.Contains(m)).ToList();
+            List<string> missing = nodesets.SelectMany(n => n.RequiredModels).Distinct(StringComparer.Ordinal).Where(m => !present.Contains(m)).ToList();
+
+            string files = string.Join(", ", nodesets.Select(n => $"'{n.FileName}'"));
+            List<string> report = [];
+            if (loaded.Count > 0)
+            {
+                report.Add($"Loaded {string.Join(", ", loaded)} from {files}.");
+            }
+
+            if (notLoaded.Count > 0)
+            {
+                report.Add($"Could not load {string.Join(", ", notLoaded)}.");
+            }
+
+            if (missing.Count > 0)
+            {
+                report.Add($"The required model(s) {string.Join(", ", missing)} were not among the selected files and could not be found in the nodesets folder or the UA Cloud Library; select them together with the nodesets that require them.");
+            }
+
+            if (skipped.Count > 0)
+            {
+                report.Add($"Skipped {string.Join(", ", skipped.Select(s => $"'{s}'"))}: not a NodeSet2 document that declares a model.");
+            }
+
+            if (notLoaded.Count > 0 || missing.Count > 0 || skipped.Count > 0)
+            {
+                _error = string.Join(" ", report) + " See the server log for details.";
             }
             else
             {
-                _message = $"Loaded {string.Join(", ", loaded)} from '{file.Name}'.";
-                await ReloadTreeAsync();
-                HighlightNamespace(loaded[0]);
+                _message = string.Join(" ", report);
+            }
+
+            // In dependency order the last model loaded is the top-level one the files were picked for.
+            if (loaded.Count > 0)
+            {
+                HighlightNamespace(loaded[^1]);
             }
         }
         catch (Exception ex)
         {
-            _error = $"Failed to load '{file.Name}': {ex.Message}";
+            _error = $"Failed to load the NodeSet2 files: {ex.Message}";
         }
         finally
         {
@@ -934,6 +1002,13 @@ else
 
         _error = null;
         _message = null;
+
+        if (!AddressSpace.IsServerRunning)
+        {
+            _error = "The OPC UA server is still starting (it connects the assets in settings/ first), so its types cannot be suggested yet. Try again once it is running.";
+            return;
+        }
+
         _busy = true;
         _suggesting = true;
         _suggestProgress = "Working out what kind of asset this is\u2026";

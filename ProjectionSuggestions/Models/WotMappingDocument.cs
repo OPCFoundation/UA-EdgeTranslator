@@ -166,20 +166,26 @@ namespace Opc.Ua.Edge.Translator.Models
         /// (the asset management convention), further ones get their own "nsN" entry (the WoT
         /// Binding convention for model namespaces). A namespace already declared is left alone.
         /// </summary>
-        public void DeclareNamespace(string namespaceUri)
+        public void DeclareNamespace(string namespaceUri) => DeclareNamespace(_root, namespaceUri);
+
+        /// <inheritdoc cref="DeclareNamespace(string)"/>
+        /// <param name="root">The Thing Model or Thing Description to declare the namespace in.</param>
+        /// <param name="namespaceUri">The companion-model namespace URI.</param>
+        public static void DeclareNamespace(JsonObject root, string namespaceUri)
         {
+            ArgumentNullException.ThrowIfNull(root);
             if (string.IsNullOrEmpty(namespaceUri))
             {
                 return;
             }
 
-            JsonArray context = _root["@context"] switch
+            JsonArray context = root["@context"] switch
             {
                 JsonArray array => array,
                 JsonValue single => new JsonArray(single.DeepClone()),
                 _ => new JsonArray()
             };
-            _root["@context"] = context;
+            root["@context"] = context;
 
             List<JsonObject> objects = context.OfType<JsonObject>().ToList();
             bool declared = objects.SelectMany(o => o).Any(p =>

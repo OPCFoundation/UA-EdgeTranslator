@@ -9,6 +9,9 @@
     <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
     <DockerDefaultTargetOS>Linux</DockerDefaultTargetOS>
+    <!-- Visual Studio's Debug (fast mode) container builds the first Dockerfile stage by
+         default, which is the copilot-cli download stage; build the runtime stage instead. -->
+    <DockerfileFastModeStage>base</DockerfileFastModeStage>
     <UserSecretsId>99a9a208-90b7-42d2-b669-c843d7f4373a</UserSecretsId>
   </PropertyGroup>
 
@@ -16,6 +19,12 @@
     <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua" />
     <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua.Client.ComplexTypes" />
     <PackageReference Include="Microsoft.VisualStudio.Azure.Containers.Tools.Targets" />
+    <PackageReference Include="Serilog.Sinks.Console" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The "Suggest projection" engine shared with UA Edge Translator's dashboard. -->
+    <ProjectReference Include="..\ProjectionSuggestions\ProjectionSuggestions.csproj" />
   </ItemGroup>
 
   <ItemGroup>

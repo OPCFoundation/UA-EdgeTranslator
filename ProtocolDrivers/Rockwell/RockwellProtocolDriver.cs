@@ -1178,8 +1178,10 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             EIPController controller = asset?.Controller ?? EIPControllers.FromThingDescription(td);
 
             // A Consumer that can browse the controller prefers the live structure layout
-            // over an embedded one, which can go stale after a program download.
-            if (eipForm.Type == null && asset != null && EIPControllers.IsBrowsable(controller))
+            // over an embedded one, which can go stale after a program download. An
+            // unreachable controller is not asked: each tag would wait out the timeout while
+            // the server is still starting.
+            if (eipForm.Type == null && asset != null && asset.IsConnected && EIPControllers.IsBrowsable(controller))
             {
                 EIPStructureDefinition live = ResolveLiveDefinition(asset, EipTagReference.Parse(eipForm.Href).TagPath, out int[] liveDimensions);
                 if (live != null)

@@ -463,6 +463,17 @@ namespace Opc.Ua.Edge.Translator.WotCon
         }
 
         /// <summary>
+        /// Searches the UA Cloud Library for companion models matching any of the keywords;
+        /// empty when it is not configured or cannot be reached.
+        /// </summary>
+        public Task<IReadOnlyList<CloudLibraryModelInfo>> FindCompanionModelsAsync(IEnumerable<string> keywords, CancellationToken cancellationToken = default)
+        {
+            return (_nodeSetResolver as CloudLibraryNodeSetResolver)?.Client is UACloudLibraryClient client
+                ? client.FindModelsAsync(keywords, cancellationToken)
+                : Task.FromResult<IReadOnlyList<CloudLibraryModelInfo>>([]);
+        }
+
+        /// <summary>
         /// The NodeSet2 XML of a companion model from the local nodesets folder or the UA Cloud
         /// Library, without loading it, so its types can be judged first; empty when unavailable.
         /// </summary>
@@ -509,7 +520,18 @@ namespace Opc.Ua.Edge.Translator.WotCon
         /// </summary>
         public async Task<IReadOnlyList<string>> AddCompanionModelAsync(byte[] nodeSetXml, CancellationToken cancellationToken = default)
         {
-            IReadOnlyList<string> models = await UACloudLibraryClient.SaveLocalNodesetAsync(nodeSetXml).ConfigureAwait(false);
+            return await AddCompanionModelsAsync([NodesetUpload.Read(null, nodeSetXml)], cancellationToken).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Stores uploaded NodeSet2 documents in the local nodesets folder, all of them before
+        /// any is loaded so the node-set resolver finds each other's required models there,
+        /// and loads the models they define in dependency order. Returns the model URIs that
+        /// are in the address space afterwards, required models first.
+        /// </summary>
+        public async Task<IReadOnlyList<string>> AddCompanionModelsAsync(IEnumerable<NodesetUpload> nodesets, CancellationToken cancellationToken = default)
+        {
+            IReadOnlyList<string> models = await UACloudLibraryClient.SaveLocalNodesetsAsync(nodesets).ConfigureAwait(false);
 
             List<string> loaded = [];
             foreach (string model in models)

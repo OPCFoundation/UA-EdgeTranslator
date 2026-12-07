@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using Opc.Ua.Edge.Translator;
 using WotOpcUaMapper.Services;
 
 namespace WotOpcUaMapper.Services
@@ -33,22 +34,25 @@ namespace WotOpcUaMapper.Services
         }
 
         /// <summary>
-        /// True when the current session has supplied UA Cloud Library credentials (both a user
-        /// name and a password). The Cloud Library requires basic authentication, so callers
-        /// should only attempt to query it once this returns true.
+        /// True when Cloud Library credentials (a user name and a password) are available: the
+        /// ones the current user entered on the Settings page or the server-wide account. The
+        /// Cloud Library requires basic authentication, so callers should only query it then.
         /// </summary>
         public bool HasCredentials
         {
             get
             {
-                var cfg = _settings.Current;
+                var cfg = _settings.Effective;
                 return !string.IsNullOrWhiteSpace(cfg.UserName) && !string.IsNullOrWhiteSpace(cfg.Password);
             }
         }
 
+        /// <summary>The Cloud Library URL in use.</summary>
+        public string Url => _settings.Effective.CloudLibraryUrl;
+
         private HttpClient CreateClient()
         {
-            var cfg = _settings.Current;
+            var cfg = _settings.Effective;
             var client = _httpClientFactory.CreateClient();
             client.BaseAddress = new Uri(cfg.CloudLibraryUrl.TrimEnd('/') + "/");
             client.Timeout = TimeSpan.FromMinutes(2);
@@ -193,7 +197,8 @@ namespace WotOpcUaMapper.Services
                             {
                                 NamespaceUri = uri,
                                 Identifier = id,
-                                Title = DeriveTitle(uri)
+                                Title = DeriveTitle(uri),
+                                Version = parts.Length >= 3 ? parts[2].Trim() : null
                             });
                         }
                     }
@@ -344,6 +349,31 @@ namespace WotOpcUaMapper.Services
             var all = await GetFromNamespacesAsync().ConfigureAwait(false);
             var match = all.FirstOrDefault(n => string.Equals(n.NamespaceUri.TrimEnd('/'), namespaceUri.TrimEnd('/'), StringComparison.OrdinalIgnoreCase));
             return match?.Identifier;
+        }
+
+        /// <summary>
+        /// The nodesets in the Cloud Library by namespace URI and identifier (one entry per
+        /// version, with the version when the Cloud Library lists it); empty without credentials.
+        /// </summary>
+        public async Task<List<CloudLibNodeset>> GetNamespaceIdentifiersAsync()
+            => HasCredentials ? await GetFromNamespacesAsync().ConfigureAwait(false) : new List<CloudLibNodeset>();
+
+        /// <summary>
+        /// Searches the Cloud Library (infomodel/find) for the models whose title, description,
+        /// namespace URI or keywords contain any of <paramref name="keywords"/>; "type:" keywords
+        /// match type names. Empty without credentials or when the Cloud Library cannot be reached.
+        /// </summary>
+        public async Task<IReadOnlyList<CloudLibraryModelInfo>> FindModelsAsync(IEnumerable<string> keywords, CancellationToken cancellationToken = default)
+        {
+            if (!HasCredentials)
+            {
+                return Array.Empty<CloudLibraryModelInfo>();
+            }
+
+            using var client = CreateClient();
+
+            // The client already sends the credentials.
+            return await CloudLibrarySearch.FindAsync(client, client.BaseAddress!.ToString(), null, keywords, cancellationToken).ConfigureAwait(false);
         }
 
         /// <summary>

@@ -18,6 +18,9 @@ namespace WotOpcUaMapper.Services
         /// <summary>The number of NodeSet2 documents picked.</summary>
         public int Count => _files.Count;
 
+        /// <summary>The model URIs the picked nodesets define.</summary>
+        public IReadOnlyList<string> Models => _files.SelectMany(f => f.Models).Distinct(StringComparer.Ordinal).ToList();
+
         /// <summary>
         /// Adds a picked file. Returns false, ignoring it, when it is not a NodeSet2 document.
         /// </summary>

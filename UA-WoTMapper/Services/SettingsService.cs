@@ -15,17 +15,47 @@ namespace WotOpcUaMapper.Services
         private const string StorageKey = "wotmapper.cloudlibrary.settings";
 
         private readonly ProtectedSessionStorage _storage;
+        private readonly CloudLibraryDefaults _defaults;
         private readonly object _lock = new();
-        private AppSettings _settings = new();
+        private AppSettings _settings;
 
-        public SettingsService(ProtectedSessionStorage storage)
+        public SettingsService(ProtectedSessionStorage storage, CloudLibraryDefaults defaults)
         {
             _storage = storage;
+            _defaults = defaults;
+            _settings = new AppSettings { CloudLibraryUrl = defaults.Url };
         }
 
         /// <summary>True once <see cref="HydrateAsync"/> has attempted to load stored settings.</summary>
         public bool Hydrated { get; private set; }
 
+        /// <summary>True when a server-wide Cloud Library account is configured (see <see cref="CloudLibraryDefaults"/>).</summary>
+        public bool HasServerAccount => _defaults.HasCredentials;
+
+        /// <summary>
+        /// The Cloud Library settings to connect with: the user's own when they entered a user
+        /// name and password, otherwise the server-wide account when one is configured.
+        /// </summary>
+        public AppSettings Effective
+        {
+            get
+            {
+                AppSettings user = Current;
+                if ((!string.IsNullOrWhiteSpace(user.UserName) && !string.IsNullOrWhiteSpace(user.Password)) || !_defaults.HasCredentials)
+                {
+                    return user;
+                }
+
+                return new AppSettings
+                {
+                    CloudLibraryUrl = _defaults.Url,
+                    UserName = _defaults.UserName,
+                    Password = _defaults.Password
+                };
+            }
+        }
+
+        /// <summary>The settings the user entered on the Settings page (without the server-wide account).</summary>
         public AppSettings Current
         {
             get

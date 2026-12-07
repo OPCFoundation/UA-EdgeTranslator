@@ -60,6 +60,13 @@ namespace Opc.Ua.Edge.Translator.Suggestions
             return _availableModels;
         }
 
+        public async Task<IReadOnlyList<CloudLibraryModelInfo>> FindModelsAsync(IReadOnlyCollection<string> keywords, CancellationToken cancellationToken)
+            => WotRegistryHost.Current is WotRegistryHost registry
+                ? await registry.FindCompanionModelsAsync(keywords, cancellationToken).ConfigureAwait(false)
+                : UANodeManager.Instance is UANodeManager manager
+                    ? await manager.FindCompanionModelsAsync(keywords, cancellationToken).ConfigureAwait(false)
+                    : [];
+
         public async Task<string> GetModelNodeSetAsync(string namespaceUri, CancellationToken cancellationToken)
         {
             string xml = WotRegistryHost.Current is WotRegistryHost registry

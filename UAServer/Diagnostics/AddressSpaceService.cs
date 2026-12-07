@@ -976,6 +976,12 @@ namespace Opc.Ua.Edge.Translator.Diagnostics
 
         private static ReadValueId NewRead(NodeId nodeId, uint attributeId) => new() { NodeId = nodeId, AttributeId = attributeId };
 
+        /// <summary>
+        /// False until the OPC UA server has started: while it onboards the assets in settings/
+        /// its address space is still being built, so browsing or reading it fails.
+        /// </summary>
+        public bool IsServerRunning => TryGetServer(out _);
+
         private static bool TryGetServer(out IServerInternal server)
         {
             server = null;
@@ -984,7 +990,7 @@ namespace Opc.Ua.Edge.Translator.Diagnostics
             {
                 server = UANodeManager.Instance?.Server;
 
-                return server?.NodeManager is not null;
+                return server?.NodeManager is not null && server.IsRunning;
             }
             catch (Exception)
             {
