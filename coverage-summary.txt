@@ -1,25 +1,25 @@
 Summary
-  Generated on: 12/05/2026 - 08:14:10
-  Coverage date: 12/05/2026 - 08:14:07
+  Generated on: 12/07/2026 - 19:42:23
+  Coverage date: 12/07/2026 - 19:42:22
   Parser: Cobertura
   Assemblies: 1
-  Classes: 88
-  Files: 73
-  Line coverage: 82.2%
-  Covered lines: 7329
-  Uncovered lines: 1577
-  Coverable lines: 8906
-  Total lines: 22796
-  Branch coverage: 72% (3940 of 5468)
-  Covered branches: 3940
-  Total branches: 5468
-  Method coverage: 92.8% (783 of 843)
-  Full method coverage: 62% (523 of 843)
-  Covered methods: 783
-  Fully covered methods: 523
-  Total methods: 843
+  Classes: 78
+  Files: 67
+  Line coverage: 82%
+  Covered lines: 6588
+  Uncovered lines: 1439
+  Coverable lines: 8027
+  Total lines: 20804
+  Branch coverage: 71.9% (3460 of 4807)
+  Covered branches: 3460
+  Total branches: 4807
+  Method coverage: 92.2% (704 of 763)
+  Full method coverage: 60.8% (464 of 763)
+  Covered methods: 704
+  Fully covered methods: 464
+  Total methods: 763
 
-UAEdgeTranslator                                                   82.2%
+UAEdgeTranslator                                                     82%
   Opc.Ua.Cloud.ConsoleTelemetry                                    98.7%
   Opc.Ua.Cloud.Library.Models.Category                              100%
   Opc.Ua.Cloud.Library.Models.Nodeset                               100%
@@ -36,7 +36,7 @@ UAEdgeTranslator                                                   82.2%
   Opc.Ua.Edge.Translator.Components.Pages.Explorer                 87.1%
   Opc.Ua.Edge.Translator.Components.Pages.OpcUaSettings            92.8%
   Opc.Ua.Edge.Translator.Components.Pages.Overview                 83.3%
-  Opc.Ua.Edge.Translator.Components.Pages.Projections              73.5%
+  Opc.Ua.Edge.Translator.Components.Pages.Projections              71.9%
   Opc.Ua.Edge.Translator.Components.Pages.Settings                 99.6%
   Opc.Ua.Edge.Translator.Components.Pages.WotFiles                 79.1%
   Opc.Ua.Edge.Translator.Components.Shared.AddressSpaceTree         100%
@@ -44,7 +44,7 @@ UAEdgeTranslator                                                   82.2%
   Opc.Ua.Edge.Translator.Components.Shared.PageHeader               100%
   Opc.Ua.Edge.Translator.Components.Shared.StatusPill               100%
   Opc.Ua.Edge.Translator.Diagnostics.AddressSpaceNode                 0%
-  Opc.Ua.Edge.Translator.Diagnostics.AddressSpaceService           79.4%
+  Opc.Ua.Edge.Translator.Diagnostics.AddressSpaceService           86.8%
   Opc.Ua.Edge.Translator.Diagnostics.DiagnosticsService              81%
   Opc.Ua.Edge.Translator.Diagnostics.DiagnosticsWebHost            95.6%
   Opc.Ua.Edge.Translator.Diagnostics.NodeMappingInfo                100%
@@ -66,27 +66,17 @@ UAEdgeTranslator                                                   82.2%
   Opc.Ua.Edge.Translator.Models.AssetModifiedValue                    0%
   Opc.Ua.Edge.Translator.Models.AssetValue                           75%
   Opc.Ua.Edge.Translator.Models.ThingDescriptionId                 66.6%
-  Opc.Ua.Edge.Translator.Models.WotMappingDocument                 97.1%
-  Opc.Ua.Edge.Translator.Models.WotMappingProperty                  100%
   Opc.Ua.Edge.Translator.NodeFactory                                100%
+  Opc.Ua.Edge.Translator.NodesetUpload                               98%
   Opc.Ua.Edge.Translator.OpcUaHosting                              62.5%
   Opc.Ua.Edge.Translator.Program                                   34.8%
   Opc.Ua.Edge.Translator.ProtocolDrivers.ProtocolDriverRegistry    87.5%
   Opc.Ua.Edge.Translator.SettingDefinition                          100%
   Opc.Ua.Edge.Translator.SettingState                               100%
-  Opc.Ua.Edge.Translator.Suggestions.CopilotProjectionAgent        13.5%
-  Opc.Ua.Edge.Translator.Suggestions.DocumentProfile               98.1%
-  Opc.Ua.Edge.Translator.Suggestions.MappableType                   100%
-  Opc.Ua.Edge.Translator.Suggestions.NodeSetTypeReader             89.5%
-  Opc.Ua.Edge.Translator.Suggestions.ProjectionAgentTools          97.7%
-  Opc.Ua.Edge.Translator.Suggestions.ProjectionSuggester           94.4%
-  Opc.Ua.Edge.Translator.Suggestions.ProjectionSuggestionService   94.4%
-  Opc.Ua.Edge.Translator.Suggestions.ProjectionVocabulary          98.9%
-  Opc.Ua.Edge.Translator.Suggestions.PropertySuggestion             100%
-  Opc.Ua.Edge.Translator.Suggestions.ServerProjectionEnvironment      0%
+  Opc.Ua.Edge.Translator.Suggestions.ServerProjectionEnvironment   51.4%
   Opc.Ua.Edge.Translator.TlsServerCertificates                     65.3%
   Opc.Ua.Edge.Translator.TranslatorSettings                        87.1%
-  Opc.Ua.Edge.Translator.UACloudLibraryClient                      89.5%
+  Opc.Ua.Edge.Translator.UACloudLibraryClient                      88.4%
   Opc.Ua.Edge.Translator.UANodeManager                             75.1%
   Opc.Ua.Edge.Translator.UANodeManagerFactory                       100%
   Opc.Ua.Edge.Translator.UAServer                                  97.4%
@@ -106,5 +96,5 @@ UAEdgeTranslator                                                   82.2%
   Opc.Ua.Edge.Translator.WotCon.WotAssetReconnector                  79%
   Opc.Ua.Edge.Translator.WotCon.WotImportNormalizer                99.2%
   Opc.Ua.Edge.Translator.WotCon.WotMappingTypeModel                59.4%
-  Opc.Ua.Edge.Translator.WotCon.WotRegistryHost                    88.1%
+  Opc.Ua.Edge.Translator.WotCon.WotRegistryHost                    87.3%
   Opc.Ua.Edge.Translator.WotRegistryHostedService                     0%
