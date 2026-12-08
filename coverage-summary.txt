@@ -1,31 +1,32 @@
 Summary
-  Generated on: 12/08/2026 - 12:36:36
-  Coverage date: 12/08/2026 - 12:36:34
+  Generated on: 12/08/2026 - 13:44:40
+  Coverage date: 12/08/2026 - 13:44:38
   Parser: Cobertura
   Assemblies: 1
-  Classes: 78
-  Files: 67
-  Line coverage: 82%
-  Covered lines: 6572
-  Uncovered lines: 1436
-  Coverable lines: 8008
-  Total lines: 20774
-  Branch coverage: 72.2% (3463 of 4793)
-  Covered branches: 3463
-  Total branches: 4793
-  Method coverage: 92.3% (703 of 761)
-  Full method coverage: 60.8% (463 of 761)
-  Covered methods: 703
-  Fully covered methods: 463
-  Total methods: 761
+  Classes: 79
+  Files: 68
+  Line coverage: 82.3%
+  Covered lines: 6607
+  Uncovered lines: 1412
+  Coverable lines: 8019
+  Total lines: 20825
+  Branch coverage: 72.5% (3483 of 4801)
+  Covered branches: 3483
+  Total branches: 4801
+  Method coverage: 92.4% (710 of 768)
+  Full method coverage: 61% (469 of 768)
+  Covered methods: 710
+  Fully covered methods: 469
+  Total methods: 768
 
-UAEdgeTranslator                                                     82%
+UAEdgeTranslator                                                   82.3%
   Opc.Ua.Cloud.ConsoleTelemetry                                    98.7%
   Opc.Ua.Cloud.Library.Models.Category                              100%
   Opc.Ua.Cloud.Library.Models.Nodeset                               100%
   Opc.Ua.Cloud.Library.Models.Organisation                          100%
   Opc.Ua.Cloud.Library.Models.UANameSpace                           100%
   Opc.Ua.Edge.Translator.ApplicationMessageDlg                      100%
+  Opc.Ua.Edge.Translator.AppVersion                                89.4%
   Opc.Ua.Edge.Translator.AsyncBridge                                100%
   Opc.Ua.Edge.Translator.ByteSwapper                                100%
   Opc.Ua.Edge.Translator.Components.App                            66.6%
@@ -45,7 +46,7 @@ UAEdgeTranslator                                                     82%
   Opc.Ua.Edge.Translator.Components.Shared.StatusPill               100%
   Opc.Ua.Edge.Translator.Diagnostics.AddressSpaceNode                 0%
   Opc.Ua.Edge.Translator.Diagnostics.AddressSpaceService           86.6%
-  Opc.Ua.Edge.Translator.Diagnostics.DiagnosticsService            80.5%
+  Opc.Ua.Edge.Translator.Diagnostics.DiagnosticsService            80.3%
   Opc.Ua.Edge.Translator.Diagnostics.DiagnosticsWebHost            95.6%
   Opc.Ua.Edge.Translator.Diagnostics.NodeMappingInfo                100%
   Opc.Ua.Edge.Translator.Diagnostics.TelemetryCounters              100%
@@ -69,7 +70,7 @@ UAEdgeTranslator                                                     82%
   Opc.Ua.Edge.Translator.NodeFactory                                100%
   Opc.Ua.Edge.Translator.NodesetUpload                               98%
   Opc.Ua.Edge.Translator.OpcUaHosting                              62.5%
-  Opc.Ua.Edge.Translator.Program                                   34.8%
+  Opc.Ua.Edge.Translator.Program                                   35.3%
   Opc.Ua.Edge.Translator.ProtocolDrivers.ProtocolDriverRegistry    87.5%
   Opc.Ua.Edge.Translator.SettingDefinition                          100%
   Opc.Ua.Edge.Translator.SettingState                               100%
@@ -77,7 +78,7 @@ UAEdgeTranslator                                                     82%
   Opc.Ua.Edge.Translator.TlsServerCertificates                     65.3%
   Opc.Ua.Edge.Translator.TranslatorSettings                        87.1%
   Opc.Ua.Edge.Translator.UACloudLibraryClient                      88.4%
-  Opc.Ua.Edge.Translator.UANodeManager                             75.1%
+  Opc.Ua.Edge.Translator.UANodeManager                             76.5%
   Opc.Ua.Edge.Translator.UANodeManagerFactory                       100%
   Opc.Ua.Edge.Translator.UAServer                                  97.4%
   Opc.Ua.Edge.Translator.VariantConversion                         93.7%
