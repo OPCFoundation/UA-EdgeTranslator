@@ -1,23 +1,23 @@
 Summary
-  Generated on: 12/07/2026 - 19:42:23
-  Coverage date: 12/07/2026 - 19:42:22
+  Generated on: 12/08/2026 - 12:36:36
+  Coverage date: 12/08/2026 - 12:36:34
   Parser: Cobertura
   Assemblies: 1
   Classes: 78
   Files: 67
   Line coverage: 82%
-  Covered lines: 6588
-  Uncovered lines: 1439
-  Coverable lines: 8027
-  Total lines: 20804
-  Branch coverage: 71.9% (3460 of 4807)
-  Covered branches: 3460
-  Total branches: 4807
-  Method coverage: 92.2% (704 of 763)
-  Full method coverage: 60.8% (464 of 763)
-  Covered methods: 704
-  Fully covered methods: 464
-  Total methods: 763
+  Covered lines: 6572
+  Uncovered lines: 1436
+  Coverable lines: 8008
+  Total lines: 20774
+  Branch coverage: 72.2% (3463 of 4793)
+  Covered branches: 3463
+  Total branches: 4793
+  Method coverage: 92.3% (703 of 761)
+  Full method coverage: 60.8% (463 of 761)
+  Covered methods: 703
+  Fully covered methods: 463
+  Total methods: 761
 
 UAEdgeTranslator                                                     82%
   Opc.Ua.Cloud.ConsoleTelemetry                                    98.7%
@@ -44,8 +44,8 @@ UAEdgeTranslator                                                     82%
   Opc.Ua.Edge.Translator.Components.Shared.PageHeader               100%
   Opc.Ua.Edge.Translator.Components.Shared.StatusPill               100%
   Opc.Ua.Edge.Translator.Diagnostics.AddressSpaceNode                 0%
-  Opc.Ua.Edge.Translator.Diagnostics.AddressSpaceService           86.8%
-  Opc.Ua.Edge.Translator.Diagnostics.DiagnosticsService              81%
+  Opc.Ua.Edge.Translator.Diagnostics.AddressSpaceService           86.6%
+  Opc.Ua.Edge.Translator.Diagnostics.DiagnosticsService            80.5%
   Opc.Ua.Edge.Translator.Diagnostics.DiagnosticsWebHost            95.6%
   Opc.Ua.Edge.Translator.Diagnostics.NodeMappingInfo                100%
   Opc.Ua.Edge.Translator.Diagnostics.TelemetryCounters              100%
