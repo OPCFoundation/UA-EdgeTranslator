@@ -24,8 +24,8 @@ namespace Opc.Ua.Edge.Translator.Tests
         public async Task Discover_returns_deterministic_endpoints()
         {
             MockProtocolDriver driver = new();
-            List<string> first = new(driver.Discover());
-            List<string> second = new(driver.Discover());
+            List<string> first = new(await driver.DiscoverAsync());
+            List<string> second = new(await driver.DiscoverAsync());
 
             Assert.NotEmpty(first);
             Assert.Equal(first, second);
@@ -37,7 +37,7 @@ namespace Opc.Ua.Edge.Translator.Tests
         {
             MockProtocolDriver driver = new();
 
-            ThingDescription td = driver.BrowseAndGenerateTD("device1", "mock://device1:1502/1");
+            ThingDescription td = await driver.BrowseAndGenerateTDAsync("device1", "mock://device1:1502/1");
 
             Assert.NotNull(td);
             Assert.Equal("device1", td.Name);
@@ -59,15 +59,15 @@ namespace Opc.Ua.Edge.Translator.Tests
         {
             MockProtocolDriver driver = new();
 
-            Assert.ThrowsAny<System.ArgumentException>(() =>
-                driver.BrowseAndGenerateTD(assetName, assetEndpoint));
+            await Assert.ThrowsAnyAsync<System.ArgumentException>(() =>
+                driver.BrowseAndGenerateTDAsync(assetName, assetEndpoint));
         }
 
         [Fact]
         public async Task CreateAndConnectAsset_returns_connected_asset_with_parsed_unitId()
         {
             MockProtocolDriver driver = new();
-            ThingDescription td = driver.BrowseAndGenerateTD("device1", "mock://device1:1502/7");
+            ThingDescription td = await driver.BrowseAndGenerateTDAsync("device1", "mock://device1:1502/7");
 
             AssetConnection connection = await driver.CreateAndConnectAssetAsync(td);
             IAsset asset = connection.Asset;
@@ -82,7 +82,7 @@ namespace Opc.Ua.Edge.Translator.Tests
         public async Task CreateAndConnectAsset_defaults_unitId_when_path_is_not_numeric()
         {
             MockProtocolDriver driver = new();
-            ThingDescription td = driver.BrowseAndGenerateTD("device1", "mock://device1:1502/main");
+            ThingDescription td = await driver.BrowseAndGenerateTDAsync("device1", "mock://device1:1502/main");
 
             AssetConnection connection = await driver.CreateAndConnectAssetAsync(td);
 
@@ -93,7 +93,7 @@ namespace Opc.Ua.Edge.Translator.Tests
         public async Task CreateAndConnectAsset_rejects_wrong_scheme()
         {
             MockProtocolDriver driver = new();
-            ThingDescription td = driver.BrowseAndGenerateTD("device1", "modbus+tcp://1.2.3.4:502/1");
+            ThingDescription td = await driver.BrowseAndGenerateTDAsync("device1", "modbus+tcp://1.2.3.4:502/1");
 
             await Assert.ThrowsAsync<System.ArgumentException>(() => driver.CreateAndConnectAssetAsync(td));
         }
@@ -131,7 +131,7 @@ namespace Opc.Ua.Edge.Translator.Tests
         public async Task CreateTag_throws_when_form_payload_cannot_be_deserialized_as_MockForm()
         {
             MockProtocolDriver driver = new();
-            ThingDescription td = driver.BrowseAndGenerateTD("device1", "mock://device1:1502/1");
+            ThingDescription td = await driver.BrowseAndGenerateTDAsync("device1", "mock://device1:1502/1");
 
             // A JSON literal "null" deserializes to null MockForm and triggers the validation throw.
             Assert.Throws<System.ArgumentException>(() =>
@@ -142,7 +142,7 @@ namespace Opc.Ua.Edge.Translator.Tests
         public async Task CreateTag_round_trips_form_payload_into_AssetTag()
         {
             MockProtocolDriver driver = new();
-            ThingDescription td = driver.BrowseAndGenerateTD("device1", "mock://device1:1502/1");
+            ThingDescription td = await driver.BrowseAndGenerateTDAsync("device1", "mock://device1:1502/1");
 
             // Use the same form shape the driver emits so the round-trip exercises
             // the production JSON contract.
@@ -170,7 +170,7 @@ namespace Opc.Ua.Edge.Translator.Tests
         public async Task Asset_records_reads_writes_and_actions()
         {
             MockProtocolDriver driver = new();
-            ThingDescription td = driver.BrowseAndGenerateTD("device1", "mock://device1:1502/1");
+            ThingDescription td = await driver.BrowseAndGenerateTDAsync("device1", "mock://device1:1502/1");
             MockAsset asset = (MockAsset)(await driver.CreateAndConnectAssetAsync(td)).Asset;
 
             AssetTag tag = new() { Name = "temperature", UnitID = 1, Type = "xsd:float" };
@@ -203,7 +203,7 @@ namespace Opc.Ua.Edge.Translator.Tests
         public async Task Asset_disconnect_blocks_subsequent_io()
         {
             MockProtocolDriver driver = new();
-            ThingDescription td = driver.BrowseAndGenerateTD("device1", "mock://device1:1502/1");
+            ThingDescription td = await driver.BrowseAndGenerateTDAsync("device1", "mock://device1:1502/1");
             MockAsset asset = (MockAsset)(await driver.CreateAndConnectAssetAsync(td)).Asset;
 
             await asset.DisconnectAsync();
@@ -225,7 +225,7 @@ namespace Opc.Ua.Edge.Translator.Tests
             MockProtocolDriver driver = new();
             registry.Register(driver);
 
-            ThingDescription td = driver.BrowseAndGenerateTD("device1", "mock://device1:1502/1");
+            ThingDescription td = await driver.BrowseAndGenerateTDAsync("device1", "mock://device1:1502/1");
 
             Assert.True(registry.TryGetByUri(td.Base, out var resolved));
             Assert.Same(driver, resolved);

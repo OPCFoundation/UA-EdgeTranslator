@@ -269,7 +269,7 @@ namespace Opc.Ua.Edge.Translator.Tests.Integration
 
             Assert.NotNull(response);
             Assert.True(response.Results.Count > 0);
-            Assert.True(StatusCode.IsGood(response.Results[0].StatusCode));
+            Assert.True(StatusCode.IsGood(response.Results[0].StatusCode), $"Browse returned {response.Results[0].StatusCode}.");
 
             return response.Results[0].References.ToList();
         }

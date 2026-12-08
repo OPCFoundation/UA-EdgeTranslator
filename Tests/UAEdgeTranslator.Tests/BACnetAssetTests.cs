@@ -322,7 +322,7 @@ namespace UAEdgeTranslator.Tests
             using FakeBACnetDevice device = new();
             SetUpBrowsing(device);
 
-            ThingDescription td = new BACNetProtocolDriver().BrowseAndGenerateTD("room", $"bacnet://127.0.0.1:{device.Port}/{Device}");
+            ThingDescription td = await new BACNetProtocolDriver().BrowseAndGenerateTDAsync("room", $"bacnet://127.0.0.1:{device.Port}/{Device}");
 
             await AssertBrowsedAsync(device, td, observable: true);
         }
@@ -337,7 +337,7 @@ namespace UAEdgeTranslator.Tests
             // abort: segmentation not supported
             device.Override = request => request.Service == ReadPropertyService && IsWholeObjectList(request.Body) ? [0x71, request.InvokeId, 4] : null;
 
-            ThingDescription td = new BACNetProtocolDriver().BrowseAndGenerateTD("room", $"bacnet://127.0.0.1:{device.Port}/{Device}");
+            ThingDescription td = await new BACNetProtocolDriver().BrowseAndGenerateTDAsync("room", $"bacnet://127.0.0.1:{device.Port}/{Device}");
 
             Assert.Contains(device.Requests, r => r.Service == ReadPropertyService && ReadIndex(r.Body) == 0);
             Assert.Contains(device.Requests, r => r.Service == ReadPropertyService && ReadIndex(r.Body) == 6);

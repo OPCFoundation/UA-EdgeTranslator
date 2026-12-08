@@ -37,7 +37,14 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
 
         public string WoTBindingUri => OpcDaForm.BindingNamespace;
 
-        public IEnumerable<string> Discover()
+        // The OPC DA client is synchronous COM.
+        public Task<IReadOnlyList<string>> DiscoverAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<string>>(Discover());
+
+        public Task<ThingDescription> BrowseAndGenerateTDAsync(string assetName, string assetEndpoint, CancellationToken cancellationToken = default)
+            => Task.FromResult(BrowseAndGenerateTD(assetName, assetEndpoint));
+
+        private static List<string> Discover()
         {
             List<string> discovered = new();
 
@@ -73,7 +80,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         /// the data type comes from item property 1, readOnly from the access rights (item property 5), and the update
         /// rate from the server scan rate (item property 6). The server status becomes the ServerStatus property.
         /// </summary>
-        public ThingDescription BrowseAndGenerateTD(string assetName, string assetEndpoint)
+        private ThingDescription BrowseAndGenerateTD(string assetName, string assetEndpoint)
         {
             OpcClassicServer server = ParseServer(assetEndpoint);
             ThingDescription td = new()

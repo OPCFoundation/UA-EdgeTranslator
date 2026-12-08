@@ -461,15 +461,15 @@ namespace UAEdgeTranslator.Tests
         }
 
         [Fact]
-        public void BrowseAndGenerateTD_names_the_endpoint()
+        public async System.Threading.Tasks.Task BrowseAndGenerateTD_names_the_endpoint()
         {
-            ThingDescription td = new KnxProtocolDriver().BrowseAndGenerateTD("home", "knx://192.168.1.10");
+            ThingDescription td = await new KnxProtocolDriver().BrowseAndGenerateTDAsync("home", "knx://192.168.1.10");
 
             Assert.Equal(Base, td.Base);
             Assert.Equal("home", td.Name);
             Assert.Contains(td.Context, c => JToken.FromObject(c).ToString(Formatting.None).Contains(KnxForm.BindingNamespace, StringComparison.Ordinal));
             Assert.Empty(td.Properties);
-            Assert.ThrowsAny<Exception>(() => new KnxProtocolDriver().BrowseAndGenerateTD("home", "http://192.168.1.10"));
+            await Assert.ThrowsAnyAsync<Exception>(() => new KnxProtocolDriver().BrowseAndGenerateTDAsync("home", "http://192.168.1.10"));
         }
 
         [Fact]

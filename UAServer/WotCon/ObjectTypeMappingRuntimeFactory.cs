@@ -47,20 +47,20 @@ namespace Opc.Ua.Edge.Translator.WotCon
             _thingIdOf = thingIdOf;
         }
 
-        public ValueTask<IAsyncDisposable> CreateAsync(INodeManagerBuilder builder, ArrayOf<WotBindingPlan> bindingPlans, CancellationToken cancellationToken = default)
+        public async ValueTask<IAsyncDisposable> CreateAsync(INodeManagerBuilder builder, ArrayOf<WotBindingPlan> bindingPlans, CancellationToken cancellationToken = default)
         {
             MarkRegistryThings(builder);
 
             WotBindingPlan[] rewritten = new WotBindingPlan[bindingPlans.Count];
             for (int i = 0; i < bindingPlans.Count; i++)
             {
-                PlaceMappedTargets(builder, bindingPlans[i]);
+                await PlaceMappedTargetsAsync(builder, bindingPlans[i], cancellationToken).ConfigureAwait(false);
                 ShapeArrayProperties(builder, bindingPlans[i]);
                 rewritten[i] = Rewrite(bindingPlans[i]);
                 RecordResource(rewritten[i]);
             }
 
-            return _inner.CreateAsync(builder, new ArrayOf<WotBindingPlan>(rewritten), cancellationToken);
+            return await _inner.CreateAsync(builder, new ArrayOf<WotBindingPlan>(rewritten), cancellationToken).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -69,7 +69,7 @@ namespace Opc.Ua.Edge.Translator.WotCon
         /// folder), and the property's own projected Variable - which would never receive a
         /// value - is removed, leaving one node per mapped value under the asset.
         /// </summary>
-        private void PlaceMappedTargets(INodeManagerBuilder builder, WotBindingPlan plan)
+        private async Task PlaceMappedTargetsAsync(INodeManagerBuilder builder, WotBindingPlan plan, CancellationToken cancellationToken)
         {
             if (plan == null || plan.IsDeclarationContext || plan.CompiledForms.IsDefaultOrEmpty
                 || builder.NodeManager is not AsyncCustomNodeManager manager)
@@ -132,8 +132,7 @@ namespace Opc.Ua.Edge.Translator.WotCon
 
                 if (removed.Add(projected.NodeId))
                 {
-                    NodeId projectedId = projected.NodeId;
-                    AsyncBridge.RunSync(() => manager.DeleteNodeAsync(manager.SystemContext, projectedId).AsTask());
+                    await manager.DeleteNodeAsync(manager.SystemContext, projected.NodeId, cancellationToken).ConfigureAwait(false);
                 }
             }
         }

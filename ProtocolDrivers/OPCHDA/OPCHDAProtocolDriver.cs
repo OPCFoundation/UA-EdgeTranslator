@@ -44,7 +44,14 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
 
         public string WoTBindingUri => OpcHdaForm.BindingNamespace;
 
-        public IEnumerable<string> Discover()
+        // The OPC HDA client is synchronous COM.
+        public Task<IReadOnlyList<string>> DiscoverAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<string>>(Discover());
+
+        public Task<ThingDescription> BrowseAndGenerateTDAsync(string assetName, string assetEndpoint, CancellationToken cancellationToken = default)
+            => Task.FromResult(BrowseAndGenerateTD(assetName, assetEndpoint));
+
+        private static List<string> Discover()
         {
             List<string> discovered = new();
             try
@@ -96,7 +103,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         /// and an item that is archiving (5) is observable with an update interval not shorter than its minimum time
         /// interval (15). The historian status becomes the ServerStatus property.
         /// </summary>
-        public ThingDescription BrowseAndGenerateTD(string assetName, string assetEndpoint)
+        private ThingDescription BrowseAndGenerateTD(string assetName, string assetEndpoint)
         {
             OpcClassicServer server = ParseServer(assetEndpoint);
             ThingDescription td = new()

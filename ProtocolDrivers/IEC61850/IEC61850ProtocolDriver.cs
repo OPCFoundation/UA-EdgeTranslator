@@ -28,13 +28,17 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
 
         private IedConnection Client => _client ??= new IedConnection();
 
-        public IEnumerable<string> Discover()
+        public Task<IReadOnlyList<string>> DiscoverAsync(CancellationToken cancellationToken = default)
         {
             // IEC61850 does not support discovery
-            return new List<string>();
+            return Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
         }
 
-        public ThingDescription BrowseAndGenerateTD(string assetName, string assetEndpoint)
+        // The IEC 61850 client library is synchronous.
+        public Task<ThingDescription> BrowseAndGenerateTDAsync(string assetName, string assetEndpoint, CancellationToken cancellationToken = default)
+            => Task.FromResult(BrowseAndGenerateTD(assetName, assetEndpoint));
+
+        private ThingDescription BrowseAndGenerateTD(string assetName, string assetEndpoint)
         {
             var address = assetEndpoint.Split([':', '/']);
 

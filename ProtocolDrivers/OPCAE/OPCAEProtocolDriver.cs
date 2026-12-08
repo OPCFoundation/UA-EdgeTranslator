@@ -34,18 +34,22 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
 
         public string WoTBindingUri => OpcAeForm.BindingNamespace;
 
-        public IEnumerable<string> Discover()
+        public Task<IReadOnlyList<string>> DiscoverAsync(CancellationToken cancellationToken = default)
         {
             // OPC A&E servers register no component category that the OPC Core Components enumerate reliably, so the
             // server ID is given explicitly
-            return Array.Empty<string>();
+            return Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
         }
+
+        // The OPC A&E client is synchronous COM.
+        public Task<ThingDescription> BrowseAndGenerateTDAsync(string assetName, string assetEndpoint, CancellationToken cancellationToken = default)
+            => Task.FromResult(BrowseAndGenerateTD(assetName, assetEndpoint));
 
         /// <summary>
         /// Describes the server: one property for the server status, and one event for all events of the server,
         /// with a refresh, and the event attributes of every category as returned attributes.
         /// </summary>
-        public ThingDescription BrowseAndGenerateTD(string assetName, string assetEndpoint)
+        private static ThingDescription BrowseAndGenerateTD(string assetName, string assetEndpoint)
         {
             OpcClassicServer server = ParseServer(assetEndpoint);
             ThingDescription td = new()

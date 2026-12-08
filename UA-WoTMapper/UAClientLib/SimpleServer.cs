@@ -1,4 +1,6 @@
 using System;
+using System.Threading;
+using System.Threading.Tasks;
 using Opc.Ua;
 using Opc.Ua.Configuration;
 using Opc.Ua.Server;
@@ -27,17 +29,17 @@ namespace WotOpcUaMapper.UAClientLib
         /// <summary>The node manager NodeSet2 files are loaded into, available once the server has started.</summary>
         public NodesetFileNodeManager? NodesetNodeManager => _nodeManagerFactory.Instance;
 
-        private sealed class NodesetFileNodeManagerFactory : INodeManagerFactory
+        private sealed class NodesetFileNodeManagerFactory : IAsyncNodeManagerFactory
         {
             public NodesetFileNodeManager? Instance { get; private set; }
 
             // Namespaces are registered on demand as NodeSet2 files are loaded.
             public ArrayOf<string> NamespacesUris => Array.Empty<string>();
 
-            public INodeManager Create(IServerInternal server, ApplicationConfiguration configuration)
+            public ValueTask<IAsyncNodeManager> CreateAsync(IServerInternal server, ApplicationConfiguration configuration, CancellationToken cancellationToken = default)
             {
                 Instance = new NodesetFileNodeManager(server, configuration);
-                return Instance;
+                return new ValueTask<IAsyncNodeManager>(Instance);
             }
         }
     }

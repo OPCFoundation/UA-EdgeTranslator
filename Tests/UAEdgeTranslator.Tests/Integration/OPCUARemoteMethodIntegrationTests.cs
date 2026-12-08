@@ -97,7 +97,7 @@ namespace Opc.Ua.Edge.Translator.Tests.Integration
         [Fact]
         public async Task A_browsed_method_becomes_an_action_the_v102_node_manager_can_call()
         {
-            BrowsedNode browsed = _asset.BrowseObjectsFolder().Single(n => n.IsMethod && n.BrowsePath == "WoTAssetConnectionManagement.DiscoverAssets");
+            BrowsedNode browsed = (await _asset.BrowseObjectsFolderAsync()).Single(n => n.IsMethod && n.BrowsePath == "WoTAssetConnectionManagement.DiscoverAssets");
             Assert.NotNull(browsed.ObjectExpandedNodeId);
 
             // The action as generated into the TD, read back from TD JSON as when the asset

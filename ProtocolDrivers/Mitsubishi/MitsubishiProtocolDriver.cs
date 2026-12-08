@@ -26,21 +26,21 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
 
         public string WoTBindingUri => McForm.BindingNamespace;
 
-        public IEnumerable<string> Discover()
+        public Task<IReadOnlyList<string>> DiscoverAsync(CancellationToken cancellationToken = default)
         {
             // the MC protocol has no discovery
-            return new List<string>();
+            return Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
         }
 
         /// <summary>
         /// The MC protocol cannot browse the device memory of a controller, so the generated Thing Description
         /// only names the controller; its properties are added by hand.
         /// </summary>
-        public ThingDescription BrowseAndGenerateTD(string assetName, string assetEndpoint)
+        public Task<ThingDescription> BrowseAndGenerateTDAsync(string assetName, string assetEndpoint, CancellationToken cancellationToken = default)
         {
             McEndpoint endpoint = ParseEndpoint(assetEndpoint);
 
-            return new ThingDescription()
+            return Task.FromResult(new ThingDescription()
             {
                 Context = ["https://www.w3.org/2022/wot/td/v1.1", new Dictionary<string, string> { { McForm.Prefix, McForm.BindingNamespace } }],
                 Id = ThingDescriptionId.FromAssetName(assetName),
@@ -52,7 +52,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                 Title = assetName,
                 Properties = new Dictionary<string, Property>(),
                 Actions = new Dictionary<string, TDAction>()
-            };
+            });
         }
 
         /// <summary>Parses an MC protocol endpoint, mcp://host:port[/network,station][/].</summary>

@@ -51,6 +51,10 @@ namespace Opc.Ua.Edge.Translator
         // Enable and Disable methods address the asset's condition by its source and name.
         private readonly ConcurrentDictionary<NodeId, AlarmEvent> _conditionEvents = new();
 
+        // Serializes projecting alarms onto the condition Nodes, which the alarm workers
+        // and ConditionRefresh update concurrently.
+        private readonly Lock _alarmLock = new();
+
         /// <summary>Reports <paramref name="alarm"/> of asset <paramref name="assetId"/> as an OPC UA event.</summary>
         private void ReportAlarm(string assetId, AlarmEvent alarm)
         {
@@ -59,14 +63,15 @@ namespace Opc.Ua.Edge.Translator
                 return;
             }
 
-            lock (Lock)
+            BaseEventState e;
+            lock (_alarmLock)
             {
-                BaseEventState e = IsConditionEvent(alarm)
+                e = IsConditionEvent(alarm)
                     ? ProjectCondition(assetId, source, alarm)
                     : CreateSimpleEvent(assetId, source, alarm);
-
-                Server.ReportEvent(e);
             }
+
+            Server.ReportEvent(e);
         }
 
         private static bool IsConditionEvent(AlarmEvent alarm) =>
@@ -79,7 +84,7 @@ namespace Opc.Ua.Edge.Translator
 
         /// <summary>
         /// Updates the condition Node of <paramref name="alarm"/>, creating it on its first
-        /// event, and returns it. Must be called while holding <c>Lock</c>.
+        /// event, and returns it. Must be called while holding <c>_alarmLock</c>.
         /// </summary>
         private AlarmConditionState ProjectCondition(string assetId, BaseObjectState source, AlarmEvent alarm)
         {
@@ -193,7 +198,10 @@ namespace Opc.Ua.Edge.Translator
             source.AddChild(condition);
             source.AddReference(ReferenceTypeIds.HasCondition, false, condition.NodeId);
             condition.AddReference(ReferenceTypeIds.HasCondition, true, source.NodeId);
-            AddPredefinedNode(SystemContext, condition);
+
+            // Synchronous registration: this runs inside the _alarmConditions.GetOrAdd
+            // factory while _alarmLock is held, where nothing can be awaited.
+            AddNode(condition);
 
             return condition;
         }
@@ -354,13 +362,14 @@ namespace Opc.Ua.Edge.Translator
         /// Adds the current state of the conditions of the eventing assets to a ConditionRefresh.
         /// The SDK reports the RefreshStartEvent and RefreshEndEvent around this call.
         /// </summary>
-        public override ServiceResult ConditionRefresh(OperationContext context, IList<IEventMonitoredItem> monitoredItems)
+        public override async ValueTask<ServiceResult> ConditionRefreshAsync(OperationContext context, IList<IEventMonitoredItem> monitoredItems, CancellationToken cancellationToken = default)
         {
-            ServiceResult result = base.ConditionRefresh(context, monitoredItems);
             if (monitoredItems == null)
             {
-                return result;
+                return ServiceResult.Good;
             }
+
+            ServiceResult result = await base.ConditionRefreshAsync(context, monitoredItems, cancellationToken).ConfigureAwait(false);
 
             Dictionary<string, List<BaseEventState>> refreshed = new(StringComparer.Ordinal);
 
@@ -379,7 +388,7 @@ namespace Opc.Ua.Edge.Translator
                 {
                     if (!refreshed.TryGetValue(assetId, out List<BaseEventState> conditions))
                     {
-                        conditions = RefreshConditions(assetId);
+                        conditions = await RefreshConditionsAsync(assetId, cancellationToken).ConfigureAwait(false);
                         refreshed[assetId] = conditions;
                     }
 
@@ -398,7 +407,7 @@ namespace Opc.Ua.Edge.Translator
         /// reports on a refresh when it implements <see cref="IConditionAsset"/>, otherwise
         /// the retained conditions projected so far.
         /// </summary>
-        private List<BaseEventState> RefreshConditions(string assetId)
+        private async Task<List<BaseEventState>> RefreshConditionsAsync(string assetId, CancellationToken cancellationToken)
         {
             List<BaseEventState> conditions = new();
             if (!_eventSources.TryGetValue(assetId, out BaseObjectState source))
@@ -409,10 +418,11 @@ namespace Opc.Ua.Edge.Translator
             if (_assets.TryGetValue(assetId, out IAsset asset) && asset is IConditionAsset conditionAsset)
             {
                 IReadOnlyList<AlarmEvent> events;
-                using CancellationTokenSource timeout = new(s_conditionMethodTimeout);
+                using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                timeout.CancelAfter(s_conditionMethodTimeout);
                 try
                 {
-                    events = Task.Run(() => conditionAsset.RefreshConditionsAsync(timeout.Token), timeout.Token).GetAwaiter().GetResult();
+                    events = await conditionAsset.RefreshConditionsAsync(timeout.Token).ConfigureAwait(false);
                 }
                 catch (Exception ex)
                 {
@@ -420,7 +430,7 @@ namespace Opc.Ua.Edge.Translator
                     return conditions;
                 }
 
-                lock (Lock)
+                lock (_alarmLock)
                 {
                     foreach (AlarmEvent alarm in events ?? Array.Empty<AlarmEvent>())
                     {
@@ -435,7 +445,7 @@ namespace Opc.Ua.Edge.Translator
             }
 
             string prefix = assetId + ":";
-            lock (Lock)
+            lock (_alarmLock)
             {
                 conditions.AddRange(_alarmConditions
                     .Where(entry => entry.Key.StartsWith(prefix, StringComparison.Ordinal) && entry.Value.Retain?.Value == true)

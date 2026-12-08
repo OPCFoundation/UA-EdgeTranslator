@@ -11,9 +11,15 @@
 
         public string WoTBindingUri { get; }
 
-        public IEnumerable<string> Discover();
+        /// <summary>
+        /// Returns the endpoints of the assets this driver finds on the network.
+        /// </summary>
+        public Task<IReadOnlyList<string>> DiscoverAsync(CancellationToken cancellationToken = default);
 
-        public ThingDescription BrowseAndGenerateTD(string assetName, string assetEndpoint);
+        /// <summary>
+        /// Browses the asset at <paramref name="assetEndpoint"/> and generates its Thing Description.
+        /// </summary>
+        public Task<ThingDescription> BrowseAndGenerateTDAsync(string assetName, string assetEndpoint, CancellationToken cancellationToken = default);
 
         /// <summary>
         /// Creates the asset for the given Thing Description and connects it.

@@ -1,11 +1,7 @@
-using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Linq;
-using System.Text;
 using Opc.Ua;
 using Opc.Ua.Export;
 using Opc.Ua.Server;
+using System.Text;
 
 namespace WotOpcUaMapper.UAClientLib
 {
@@ -14,8 +10,11 @@ namespace WotOpcUaMapper.UAClientLib
     /// OPC UA types and instances can be browsed. Ported from the UA Cloud Library reference
     /// (DB/value-patching dependencies removed).
     /// </summary>
-    public class NodesetFileNodeManager : CustomNodeManager2
+    public class NodesetFileNodeManager : AsyncCustomNodeManager
     {
+        // Serializes namespace registration; the node states synchronize themselves.
+        private readonly Lock _namespaceLock = new();
+
         public NodesetFileNodeManager(IServerInternal server, ApplicationConfiguration configuration)
         : base(server, configuration)
         {
@@ -24,8 +23,10 @@ namespace WotOpcUaMapper.UAClientLib
             NamespaceUris = new List<string>();
         }
 
-        public override void CreateAddressSpace(IDictionary<NodeId, IList<IReference>> externalReferences)
+        public override async ValueTask CreateAddressSpaceAsync(IDictionary<NodeId, IList<IReference>> externalReferences, CancellationToken cancellationToken = default)
         {
+            await base.CreateAddressSpaceAsync(externalReferences, cancellationToken).ConfigureAwait(false);
+
             if (!externalReferences.TryGetValue(ObjectIds.ObjectsFolder, out _))
             {
                 externalReferences[ObjectIds.ObjectsFolder] = new List<IReference>();
@@ -48,13 +49,14 @@ namespace WotOpcUaMapper.UAClientLib
             }
 
             List<string> newNamespaceUris = nodeSet.NamespaceUris.ToList();
-            List<string> existingNamespaceUris = NamespaceUris.ToList();
 
-            foreach (string ns in newNamespaceUris)
+            lock (_namespaceLock)
             {
-                if (!existingNamespaceUris.Contains(ns))
+                List<string> existingNamespaceUris = NamespaceUris.ToList();
+
+                foreach (string ns in newNamespaceUris)
                 {
-                    lock (Lock)
+                    if (!existingNamespaceUris.Contains(ns))
                     {
                         existingNamespaceUris.Add(ns);
 
@@ -68,7 +70,7 @@ namespace WotOpcUaMapper.UAClientLib
             }
         }
 
-        public void AddNodes(string nodesetXml)
+        public async Task AddNodesAsync(string nodesetXml, CancellationToken cancellationToken = default)
         {
             if (string.IsNullOrEmpty(nodesetXml))
             {
@@ -92,7 +94,7 @@ namespace WotOpcUaMapper.UAClientLib
             {
                 try
                 {
-                    AddPredefinedNode(SystemContext, predefinedNodes[i]);
+                    await AddPredefinedNodeAsync(SystemContext, predefinedNodes[i], PredefinedNodeRegistration.TopLevel, cancellationToken).ConfigureAwait(false);
                 }
                 catch (Exception ex)
                 {
@@ -101,7 +103,6 @@ namespace WotOpcUaMapper.UAClientLib
             }
 
             // add references for our top-level nodes to the objects folder
-            Server.NodeManager.GetManagerHandle(ObjectIds.ObjectsFolder, out INodeManager? objectsFolderNodeManager);
             string namespaceUri = nodeSet.NamespaceUris[0];
 
             foreach (UANode node in nodeSet.Items)
@@ -123,12 +124,7 @@ namespace WotOpcUaMapper.UAClientLib
                                 )
                             };
 
-                            Dictionary<NodeId, IList<IReference>> dictionary = new()
-                            {
-                                { ObjectIds.ObjectsFolder, references }
-                            };
-
-                            objectsFolderNodeManager?.AddReferences(dictionary);
+                            await Server.NodeManager.AddReferencesAsync(ObjectIds.ObjectsFolder, references, cancellationToken).ConfigureAwait(false);
                         }
                     }
                 }

@@ -47,9 +47,9 @@ namespace Opc.Ua.Edge.Translator.WotCon
 
         private readonly LeasingWotBlobResourceStore _documents;
 
-        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, NodeManagerRegistration> _companionModels = new(StringComparer.Ordinal);
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, NodeManagerRegistrationSnapshot?> _companionModels = new(StringComparer.Ordinal);
 
-        private NodeManagerRegistration _registration;
+        private NodeManagerRegistrationSnapshot? _registration;
 
         // Serializes the prepare-then-refresh work that registry changes trigger, so
         // each refresh sees the caches and companion models of the change before it.
@@ -172,7 +172,7 @@ namespace Opc.Ua.Edge.Translator.WotCon
 
             host._registration = await CommitChangeAsync(
                 server.NodeManagerLifecycle,
-                NodeManagerBatchChange.Add(new WotRegistryNodeManagerFactory(options, registry, coordinator)),
+                LifecycleChange.Add(new WotRegistryNodeManagerFactory(options, registry, coordinator)),
                 cancellationToken).ConfigureAwait(false);
 
             await host.ImportSettingsFilesAsync(
@@ -440,9 +440,9 @@ namespace Opc.Ua.Edge.Translator.WotCon
                 })
             };
 
-            NodeManagerRegistration registration = await CommitChangeAsync(
+            NodeManagerRegistrationSnapshot? registration = await CommitChangeAsync(
                 _standardServer.NodeManagerLifecycle,
-                NodeManagerBatchChange.Add(new Ua.Server.RuntimeNodeSet.RuntimeNodeSetNodeManagerFactory(options)),
+                LifecycleChange.Add(new Ua.Server.RuntimeNodeSet.RuntimeNodeSetNodeManagerFactory(options)),
                 cancellationToken).ConfigureAwait(false);
 
             foreach (string uri in owned)
@@ -669,13 +669,13 @@ namespace Opc.Ua.Edge.Translator.WotCon
                 Log.Logger.Warning(ex, "Failed to remove the projected WoT Connectivity resources.");
             }
 
-            if (_registration != null)
+            if (_registration is NodeManagerRegistrationSnapshot registration)
             {
                 try
                 {
                     await CommitChangeAsync(
                         _standardServer.NodeManagerLifecycle,
-                        NodeManagerBatchChange.Remove(_registration),
+                        LifecycleChange.Remove(registration.Slot),
                         CancellationToken.None).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -693,14 +693,17 @@ namespace Opc.Ua.Edge.Translator.WotCon
         /// <summary>
         /// Prepares and publishes a single node manager addition or removal.
         /// </summary>
-        /// <returns>The committed registration for an addition, or null for a removal.</returns>
-        private static async Task<NodeManagerRegistration> CommitChangeAsync(
+        /// <returns>
+        /// The committed registration for an addition, or null for a removal. The snapshot
+        /// references the node manager weakly but holds its slot, which removal needs.
+        /// </returns>
+        private static async Task<NodeManagerRegistrationSnapshot?> CommitChangeAsync(
             INodeManagerLifecycle lifecycle,
-            NodeManagerBatchChange change,
+            LifecycleChange change,
             CancellationToken cancellationToken)
         {
             var batch = await lifecycle.PrepareAsync(
-                new ArrayOf<NodeManagerBatchChange>(new[] { change }),
+                new ArrayOf<LifecycleChange>(new[] { change }),
                 cancellationToken).ConfigureAwait(false);
 
             await using (batch.ConfigureAwait(false))
@@ -714,7 +717,7 @@ namespace Opc.Ua.Edge.Translator.WotCon
                     Log.Logger.Warning(result.CleanupFailure, "Node manager change was published, but cleanup failed.");
                 }
 
-                foreach (NodeManagerRegistration registration in result.Registrations)
+                foreach (NodeManagerRegistrationSnapshot registration in result.Registrations)
                 {
                     return registration;
                 }

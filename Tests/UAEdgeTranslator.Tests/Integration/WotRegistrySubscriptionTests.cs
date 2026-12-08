@@ -169,9 +169,9 @@ namespace Opc.Ua.Edge.Translator.Tests.Integration
 
             public string WoTBindingUri => "https://opcfoundation.org/UA-EdgeTranslator/countmock";
 
-            public IEnumerable<string> Discover() => [];
+            public Task<IReadOnlyList<string>> DiscoverAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<string>>([]);
 
-            public ThingDescription BrowseAndGenerateTD(string assetName, string assetEndpoint) => throw new NotSupportedException();
+            public Task<ThingDescription> BrowseAndGenerateTDAsync(string assetName, string assetEndpoint, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
             public Task<AssetConnection> CreateAndConnectAssetAsync(ThingDescription td, CancellationToken cancellationToken = default) =>
                 Task.FromResult(new AssetConnection(new CountingAsset(), 1));

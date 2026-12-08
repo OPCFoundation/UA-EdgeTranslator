@@ -35,19 +35,19 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         public string WoTBindingUri => KnxForm.BindingNamespace;
 
         /// <summary>Sends a KNXnet/IP search request on every IPv4 interface and returns the endpoints of the servers that answer.</summary>
-        public IEnumerable<string> Discover()
+        public async Task<IReadOnlyList<string>> DiscoverAsync(CancellationToken cancellationToken = default)
         {
             try
             {
-                return SearchAsync(DiscoveryTimeout, CancellationToken.None).GetAwaiter().GetResult()
+                return (await SearchAsync(DiscoveryTimeout, cancellationToken).ConfigureAwait(false))
                     .Select(result => new KnxEndpoint(result.ControlEndpoint.Address.ToString(), result.ControlEndpoint.Port).ToBaseUri())
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .ToList();
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 Log.Logger.Error(ex, "KNXnet/IP discovery failed.");
-                return new List<string>();
+                return Array.Empty<string>();
             }
         }
 
@@ -55,11 +55,11 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         /// KNX devices cannot be browsed for their group addresses, so the generated Thing Description only names
         /// the endpoint; its properties are added by hand or from the group address export of ETS.
         /// </summary>
-        public ThingDescription BrowseAndGenerateTD(string assetName, string assetEndpoint)
+        public Task<ThingDescription> BrowseAndGenerateTDAsync(string assetName, string assetEndpoint, CancellationToken cancellationToken = default)
         {
             KnxEndpoint endpoint = ParseEndpoint(assetEndpoint);
 
-            return new ThingDescription()
+            return Task.FromResult(new ThingDescription()
             {
                 Context = ["https://www.w3.org/2022/wot/td/v1.1", new Dictionary<string, string> { { KnxForm.Prefix, KnxForm.BindingNamespace } }],
                 Id = ThingDescriptionId.FromAssetName(assetName),
@@ -71,7 +71,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                 Title = assetName,
                 Properties = new Dictionary<string, Property>(),
                 Actions = new Dictionary<string, TDAction>()
-            };
+            });
         }
 
         /// <summary>Parses a KNXnet/IP endpoint, knx://host[:port][/].</summary>

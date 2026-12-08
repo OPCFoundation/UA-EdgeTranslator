@@ -26,9 +26,9 @@ namespace Opc.Ua.Edge.Translator.Tests
     /// checks.
     /// </para>
     /// <para>
-    /// Deliberately NOT exercised here: <c>Discover()</c> and
-    /// <c>BrowseAndGenerateTD()</c> perform live network / PLC I/O on most
-    /// drivers (see e.g. <c>SiemensProtocolDriver.BrowseAndGenerateTD</c>, which
+    /// Deliberately NOT exercised here: <c>DiscoverAsync()</c> and
+    /// <c>BrowseAndGenerateTDAsync()</c> perform live network / PLC I/O on most
+    /// drivers (see e.g. <c>SiemensProtocolDriver.BrowseAndGenerateTDAsync</c>, which
     /// browses a connected PLC). Calling them would make the suite slow and
     /// non-deterministic.
     /// </para>

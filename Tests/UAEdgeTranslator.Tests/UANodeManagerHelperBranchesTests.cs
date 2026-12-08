@@ -171,7 +171,7 @@ namespace Opc.Ua.Edge.Translator.Tests
 
         // ------------- ParseExpandedNodeId -------------
         // Note: ParseExpandedNodeId touches the SDK's NamespaceUris collection,
-        // which is initialized as part of the full CustomNodeManager2 lifecycle.
+        // which is initialized as part of the full AsyncCustomNodeManager lifecycle.
         // Coverage for that helper is provided indirectly via the live integration
         // tests (which boot a real UANodeManager).
 

@@ -21,9 +21,9 @@ namespace Opc.Ua.Edge.Translator.Tests.TestDrivers
 
         public string WoTBindingUri => "https://example/throwing";
 
-        public IEnumerable<string> Discover() => throw new NotSupportedException();
+        public System.Threading.Tasks.Task<IReadOnlyList<string>> DiscoverAsync(System.Threading.CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
-        public ThingDescription BrowseAndGenerateTD(string assetName, string assetEndpoint)
+        public System.Threading.Tasks.Task<ThingDescription> BrowseAndGenerateTDAsync(string assetName, string assetEndpoint, System.Threading.CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
         public System.Threading.Tasks.Task<AssetConnection> CreateAndConnectAssetAsync(ThingDescription td, System.Threading.CancellationToken cancellationToken = default)

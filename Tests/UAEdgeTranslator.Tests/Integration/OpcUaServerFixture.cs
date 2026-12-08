@@ -1,5 +1,6 @@
 namespace Opc.Ua.Edge.Translator.Tests.Integration
 {
+    using Microsoft.Extensions.DependencyInjection;
     using Microsoft.Extensions.Hosting;
     using Microsoft.Extensions.Logging;
     using Opc.Ua;
@@ -7,6 +8,7 @@ namespace Opc.Ua.Edge.Translator.Tests.Integration
     using Opc.Ua.Configuration;
     using Opc.Ua.Edge.Translator;
     using Opc.Ua.Edge.Translator.ProtocolDrivers;
+    using Opc.Ua.Server.Hosting;
     using System;
     using System.IO;
     using System.Net;
@@ -132,6 +134,12 @@ namespace Opc.Ua.Edge.Translator.Tests.Integration
                     configuration.SecurityConfiguration.AutoAcceptUntrustedCertificates = true;
                 });
             opcUa.Created += app => SetProgramProperty(nameof(Program.App), app);
+
+            // Since SDK 2.0.3 the hosted server gives anonymous sessions read-only access
+            // to nodes without RolePermissions. The suite drives method calls and writes
+            // over anonymous sessions (see IntegrationTestIdentity), so restore the
+            // previous unrestricted default on this private loopback server only.
+            builder.Services.Configure<OpcUaServerOptions>(options => options.AnonymousAccess = AnonymousAccess.Unrestricted);
 
             _host = builder.Build();
             _host.StartAsync().GetAwaiter().GetResult();

@@ -6,7 +6,7 @@ namespace Opc.Ua.Edge.Translator.Tests
     using Xunit;
 
     /// <summary>
-    /// UANodeManager extends the OPC UA SDK's CustomNodeManager2, whose
+    /// UANodeManager extends the OPC UA SDK's AsyncCustomNodeManager, whose
     /// constructor requires a fully initialized server instance. The helper
     /// methods exercised here (asset-name validation, reconnect bookkeeping)
     /// are independent of any SDK state, so the tests instantiate

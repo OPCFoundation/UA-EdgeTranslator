@@ -28,6 +28,10 @@ namespace LoRaWan.NetworkServer.BasicsStation
             await Program.ServerStarted.ConfigureAwait(false);
 
             bool secureComms = string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DISABLE_TLS"));
+            X509Certificate2 opcuaCert = secureComms
+                ? await TlsServerCertificates.GetApplicationCertificateAsync(Program.App.ApplicationConfiguration).ConfigureAwait(false)
+                : null;
+
             var builder = WebApplication.CreateBuilder();
             builder.Services.AddSingleton<BasicsStationNetworkServerStartup>();
 
@@ -40,6 +44,7 @@ namespace LoRaWan.NetworkServer.BasicsStation
                     {
                         config.ConfigureHttpsDefaults(https => ConfigureHttpsSettings(
                             builder.Services.BuildServiceProvider().GetService<ClientCertificateValidatorService>(),
+                            opcuaCert,
                             https));
                     }
                 });
@@ -64,10 +69,9 @@ namespace LoRaWan.NetworkServer.BasicsStation
         }
 
         internal static void ConfigureHttpsSettings(ClientCertificateValidatorService clientCertificateValidatorService,
+                                                    X509Certificate2 opcuaCert,
                                                     HttpsConnectionAdapterOptions https)
         {
-            X509Certificate2 opcuaCert = TlsServerCertificates.GetApplicationCertificate(Program.App.ApplicationConfiguration);
-
             if (File.Exists(Path.Combine("pki/own/private", $"UAEdgeTranslator-with-san.pfx")))
             {
                 https.ServerCertificate = X509CertificateLoader.LoadPkcs12FromFile(Path.Combine("pki/own/private", $"UAEdgeTranslator-with-san.pfx"), string.Empty);

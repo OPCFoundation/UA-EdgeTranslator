@@ -1036,20 +1036,13 @@ namespace Opc.Ua.Edge.Translator.Diagnostics
             try
             {
                 // The browse name of the reference type is far more useful than
-                // its numeric id ("Organizes" vs "i=35").
-                object target = server.NodeManager.GetManagerHandle(referenceTypeId, out INodeManager nodeManager);
+                // its numeric id ("Organizes" vs "i=35"). Every node manager registers
+                // the reference types it loads in the server's type tree.
+                QualifiedName browseName = server.TypeTree.FindReferenceTypeName(referenceTypeId);
 
-                if (target is not null && nodeManager is not null)
+                if (!browseName.IsNull && !string.IsNullOrEmpty(browseName.Name))
                 {
-                    NodeMetadata metadata = nodeManager.GetNodeMetadata(
-                        CreateContext(),
-                        target,
-                        BrowseResultMask.BrowseName);
-
-                    if (metadata is not null && !string.IsNullOrEmpty(metadata.BrowseName.Name))
-                    {
-                        return metadata.BrowseName.Name;
-                    }
+                    return browseName.Name;
                 }
             }
             catch (Exception)

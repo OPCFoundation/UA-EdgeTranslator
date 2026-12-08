@@ -5,8 +5,9 @@ namespace Opc.Ua.Edge.Translator
 
     /// <summary>
     /// Centralized, deadlock-safe sync ↔ async bridge for the few places where
-    /// the OPC UA SDK forces a synchronous boundary (CustomNodeManager2 overrides,
-    /// FileTypeState callbacks, IProtocolDriver.Discover) but the work is async.
+    /// the OPC UA SDK forces a synchronous boundary but the work is async: the
+    /// WoT registry's IWotTargetVariableResolver.Resolve, which reads and browses
+    /// the address space through WotMappingTypeModel.
     ///
     /// The helper offloads the awaited work onto the thread pool via Task.Run,
     /// which deliberately discards any captured SynchronizationContext from the

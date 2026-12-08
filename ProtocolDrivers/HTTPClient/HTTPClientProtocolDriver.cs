@@ -14,15 +14,15 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
 
         public string WoTBindingUri => "https://www.w3.org/2011/http";
 
-        public IEnumerable<string> Discover()
+        public Task<IReadOnlyList<string>> DiscoverAsync(CancellationToken cancellationToken = default)
         {
             // HTTP REST endpoints do not support discovery
-            return new List<string>();
+            return Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
         }
 
-        public ThingDescription BrowseAndGenerateTD(string assetName, string assetEndpoint)
+        public Task<ThingDescription> BrowseAndGenerateTDAsync(string assetName, string assetEndpoint, CancellationToken cancellationToken = default)
         {
-            return new ThingDescription()
+            return Task.FromResult(new ThingDescription()
             {
                 Context = ["https://www.w3.org/2022/wot/td/v1.1"],
                 Id = ThingDescriptionId.FromAssetName(assetName),
@@ -34,7 +34,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                 Title = assetName,
                 Properties = new Dictionary<string, Property>(),
                 Actions = new Dictionary<string, TDAction>()
-            };
+            });
         }
 
         public async Task<AssetConnection> CreateAndConnectAssetAsync(ThingDescription td, CancellationToken cancellationToken = default)

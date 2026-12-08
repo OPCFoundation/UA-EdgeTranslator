@@ -781,24 +781,24 @@ namespace UAEdgeTranslator.Tests
         // driver
 
         [Fact]
-        public void Driver_uses_the_binding_namespace()
+        public async Task Driver_uses_the_binding_namespace()
         {
             MitsubishiProtocolDriver driver = new();
 
             Assert.Equal("mcp", driver.Scheme);
             Assert.Equal("https://www.w3.org/2026/wot/mcp", driver.WoTBindingUri);
-            Assert.Empty(driver.Discover());
+            Assert.Empty(await driver.DiscoverAsync());
         }
 
         [Fact]
-        public void Generated_thing_descriptions_have_the_normalized_base()
+        public async Task Generated_thing_descriptions_have_the_normalized_base()
         {
-            ThingDescription td = new MitsubishiProtocolDriver().BrowseAndGenerateTD("plc", "mcp://192.168.3.39:5007");
+            ThingDescription td = await new MitsubishiProtocolDriver().BrowseAndGenerateTDAsync("plc", "mcp://192.168.3.39:5007");
 
             Assert.Equal(Base, td.Base);
             Assert.Contains(td.Context, c => JToken.FromObject(c).ToString(Formatting.None).Contains("https://www.w3.org/2026/wot/mcp", StringComparison.Ordinal));
             Assert.Empty(td.Properties);
-            Assert.ThrowsAny<Exception>(() => new MitsubishiProtocolDriver().BrowseAndGenerateTD("plc", "mcp://192.168.3.39"));
+            await Assert.ThrowsAnyAsync<Exception>(() => new MitsubishiProtocolDriver().BrowseAndGenerateTDAsync("plc", "mcp://192.168.3.39"));
         }
 
         [Fact]

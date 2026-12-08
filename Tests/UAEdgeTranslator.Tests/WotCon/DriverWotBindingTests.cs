@@ -260,9 +260,9 @@ namespace Opc.Ua.Edge.Translator.Tests.WotCon
 
             public string WoTBindingUri => _inner.WoTBindingUri;
 
-            public IEnumerable<string> Discover() => _inner.Discover();
+            public Task<IReadOnlyList<string>> DiscoverAsync(CancellationToken cancellationToken = default) => _inner.DiscoverAsync(cancellationToken);
 
-            public ThingDescription BrowseAndGenerateTD(string assetName, string assetEndpoint) => _inner.BrowseAndGenerateTD(assetName, assetEndpoint);
+            public Task<ThingDescription> BrowseAndGenerateTDAsync(string assetName, string assetEndpoint, CancellationToken cancellationToken = default) => _inner.BrowseAndGenerateTDAsync(assetName, assetEndpoint, cancellationToken);
 
             public async Task<AssetConnection> CreateAndConnectAssetAsync(ThingDescription td, CancellationToken cancellationToken = default)
             {

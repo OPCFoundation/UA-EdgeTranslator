@@ -188,7 +188,8 @@ else
         _message = null;
         try
         {
-            IReadOnlyList<string> endpoints = await Task.Run(() => Diagnostics.DiscoverAssets());
+            // Some drivers enumerate synchronously (COM), so keep discovery off the circuit thread.
+            IReadOnlyList<string> endpoints = await Task.Run(() => Diagnostics.DiscoverAssetsAsync());
             Reload();
             HashSet<string> known = OnboardedHosts();
             foreach (string existing in _discovered)

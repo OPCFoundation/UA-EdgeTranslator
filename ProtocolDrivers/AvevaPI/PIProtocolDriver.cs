@@ -17,13 +17,13 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         // HTTP-based, so the HTTP WoT binding template URI is appropriate.
         public string WoTBindingUri => "https://www.w3.org/2011/http";
 
-        public IEnumerable<string> Discover()
+        public Task<IReadOnlyList<string>> DiscoverAsync(CancellationToken cancellationToken = default)
         {
             // PI Web API does not support discovery
-            return new List<string>();
+            return Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
         }
 
-        public ThingDescription BrowseAndGenerateTD(string assetName, string assetEndpoint)
+        public async Task<ThingDescription> BrowseAndGenerateTDAsync(string assetName, string assetEndpoint, CancellationToken cancellationToken = default)
         {
             // assetEndpoint example:
             // https://piwebapi.company.com/piwebapi#\\AFSERVER\\MyDb\\PlantA
@@ -57,30 +57,31 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             asset.ApplyAuthFromEnvironment(client);
 
             // 1) Resolve root element WebId
-            var rootElement = GetJson(client, $"elements?path={Uri.EscapeDataString(rootAfPath)}");
+            var rootElement = await GetJsonAsync(client, $"elements?path={Uri.EscapeDataString(rootAfPath)}", cancellationToken).ConfigureAwait(false);
 
             string rootWebId = rootElement["WebId"]?.ToString() ?? throw new Exception("Failed to resolve AF root element.");
 
             // 2) Walk AF hierarchy recursively
-            WalkElement(client, rootWebId, prefix: null, td.Properties);
+            await WalkElementAsync(client, rootWebId, prefix: null, td.Properties, cancellationToken).ConfigureAwait(false);
 
             return td;
         }
 
-        private void WalkElement(
+        private async Task WalkElementAsync(
             HttpClient client,
             string elementWebId,
             string prefix,
-            IDictionary<string, Property> properties)
+            IDictionary<string, Property> properties,
+            CancellationToken cancellationToken)
         {
             // Get element details (name)
-            var element = GetJson(client, $"elements/{elementWebId}");
+            var element = await GetJsonAsync(client, $"elements/{elementWebId}", cancellationToken).ConfigureAwait(false);
             var elementName = element["Name"]?.ToString();
 
             var currentPrefix = string.IsNullOrEmpty(prefix) ? elementName : $"{prefix}.{elementName}";
 
             // 1) Get attributes of this element
-            var attrs = GetJson(client, $"elements/{elementWebId}/attributes?searchFullHierarchy=false");
+            var attrs = await GetJsonAsync(client, $"elements/{elementWebId}/attributes?searchFullHierarchy=false", cancellationToken).ConfigureAwait(false);
             if ((attrs != null) && (attrs["Items"] != null))
             {
                 foreach (var attr in attrs["Items"])
@@ -114,7 +115,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             }
 
             // 2) Recurse into child elements
-            var children = GetJson(client, $"elements/{elementWebId}/elements");
+            var children = await GetJsonAsync(client, $"elements/{elementWebId}/elements", cancellationToken).ConfigureAwait(false);
             if ((children != null) && (children["Items"] != null))
             {
                 foreach (var child in children["Items"])
@@ -122,7 +123,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                     var childWebId = child["WebId"]?.ToString();
                     if (!string.IsNullOrWhiteSpace(childWebId))
                     {
-                        WalkElement(client, childWebId, currentPrefix, properties);
+                        await WalkElementAsync(client, childWebId, currentPrefix, properties, cancellationToken).ConfigureAwait(false);
                     }
                 }
             }
@@ -136,11 +137,11 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             return (baseUrl, afPath);
         }
 
-        private static JObject GetJson(HttpClient client, string relativeUrl)
+        private static async Task<JObject> GetJsonAsync(HttpClient client, string relativeUrl, CancellationToken cancellationToken)
         {
-            var response = client.GetAsync(relativeUrl).GetAwaiter().GetResult();
+            using var response = await client.GetAsync(relativeUrl, cancellationToken).ConfigureAwait(false);
             response.EnsureSuccessStatusCode();
-            var json = response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+            var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
             return JObject.Parse(json);
         }
 

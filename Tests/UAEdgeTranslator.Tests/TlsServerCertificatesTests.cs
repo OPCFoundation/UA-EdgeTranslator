@@ -74,19 +74,19 @@ namespace Opc.Ua.Edge.Translator.Tests
         }
 
         [Fact]
-        public void Null_arguments_are_rejected()
+        public async System.Threading.Tasks.Task Null_arguments_are_rejected()
         {
             Assert.Throws<ArgumentNullException>(() => TlsServerCertificates.ToX509CertificateWithPrivateKey(null));
-            Assert.Throws<ArgumentNullException>(() => TlsServerCertificates.GetApplicationCertificate(null));
+            await Assert.ThrowsAsync<ArgumentNullException>(() => TlsServerCertificates.GetApplicationCertificateAsync(null));
         }
 
         [Fact]
-        public void A_configuration_without_a_certificate_manager_is_refused()
+        public async System.Threading.Tasks.Task A_configuration_without_a_certificate_manager_is_refused()
         {
             ApplicationConfiguration configuration = new();
 
-            InvalidOperationException ex = Assert.Throws<InvalidOperationException>(
-                () => TlsServerCertificates.GetApplicationCertificate(configuration));
+            InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => TlsServerCertificates.GetApplicationCertificateAsync(configuration));
 
             Assert.Contains("certificate manager", ex.Message, StringComparison.Ordinal);
         }

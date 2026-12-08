@@ -209,6 +209,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
 
             AdsClient client = null;
             string sourceNetId = null;
+            bool tcpConnected = false;
             try
             {
                 if (endpoint.TargetNetIdAssumed)
@@ -238,6 +239,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                 using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 timeout.CancelAfter(s_connectTimeout);
                 await client.Ams.ConnectAsync(timeout.Token).ConfigureAwait(false);
+                tcpConnected = true;
                 AdsDeviceInfo info = await client.ReadDeviceInfoAsync(timeout.Token).ConfigureAwait(false);
 
                 _adsClient = client;
@@ -247,7 +249,13 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             }
             catch (Exception ex)
             {
-                LastConnectError = DescribeConnectError(endpoint, sourceNetId, IsSocketConnected(client), ex);
+                // the ADS library closes its socket when the device closes the connection; a request sent just before
+                // that is never answered, so a timeout on a closed socket is a closed connection, too
+                bool closedByDevice = tcpConnected
+                    && !cancellationToken.IsCancellationRequested
+                    && ex is not AdsException
+                    && (ex is not OperationCanceledException || !IsSocketConnected(client));
+                LastConnectError = DescribeConnectError(endpoint, sourceNetId, tcpConnected, closedByDevice, ex);
                 Log.Logger.Error("Connecting to Beckhoff ADS device {Endpoint} failed: {Message}", _remoteEndpoint, LastConnectError);
                 IsConnected = false;
             }
@@ -331,7 +339,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             return string.Join('.', response.Skip(12).Take(6).Select(b => b.ToString(CultureInfo.InvariantCulture)));
         }
 
-        private static string DescribeConnectError(AdsEndpoint endpoint, string sourceNetId, bool socketConnected, Exception ex)
+        private static string DescribeConnectError(AdsEndpoint endpoint, string sourceNetId, bool tcpConnected, bool closedByDevice, Exception ex)
         {
             string message = (ex is OperationCanceledException) ? "the device did not answer in time" : ex.Message;
             if (sourceNetId == null)
@@ -339,10 +347,22 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                 return message;
             }
 
-            if (!socketConnected)
+            string tcpPort = endpoint.TcpPort.ToString(CultureInfo.InvariantCulture);
+            if (!tcpConnected)
             {
-                return $"{message}. Nothing accepted a connection on the AMS/TCP port {endpoint.TcpPort.ToString(CultureInfo.InvariantCulture)} of {endpoint.Host}; "
+                return $"{message}. Nothing accepted a connection on the AMS/TCP port {tcpPort} of {endpoint.Host}; "
                     + "check that this is the address of the network adapter the TwinCAT router of the PLC listens on.";
+            }
+
+            if (closedByDevice)
+            {
+                string host = string.Equals(Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER"), "true", StringComparison.OrdinalIgnoreCase)
+                    ? "the IP address of the computer that hosts this translator's container (the PLC sees the connection come from there, not from the container's own address)"
+                    : "the IP address of this translator";
+                return $"The PLC accepted the connection on the AMS/TCP port {tcpPort} of {endpoint.Host} and closed it before answering, "
+                    + "which TwinCAT does when it has no AMS route for the IP address the connection comes from. "
+                    + $"Add a route on the PLC with the AMS Net ID {sourceNetId} and {host}, "
+                    + $"or set {SourceNetIdVariable} to the AMS Net ID of an existing route to that address.";
             }
 
             return $"{message}. The translator connected from the AMS Net ID {sourceNetId} to the AMS Net ID {endpoint.TargetNetId}, AMS port {endpoint.AmsPort}. "

@@ -1,6 +1,8 @@
 namespace Opc.Ua.Edge.Translator
 {
     using Opc.Ua.Server;
+    using System.Threading;
+    using System.Threading.Tasks;
 
     /// <summary>
     /// Creates the UA Edge Translator node manager for the hosted OPC UA server.
@@ -8,13 +10,13 @@ namespace Opc.Ua.Edge.Translator
     /// service adds it to the server instead of a hand-written
     /// <c>CreateMasterNodeManager</c> override.
     /// </summary>
-    public sealed class UANodeManagerFactory : INodeManagerFactory
+    public sealed class UANodeManagerFactory : IAsyncNodeManagerFactory
     {
         public ArrayOf<string> NamespacesUris => new[] { "http://opcfoundation.org/UA/EdgeTranslator/" };
 
-        public INodeManager Create(IServerInternal server, ApplicationConfiguration configuration)
+        public ValueTask<IAsyncNodeManager> CreateAsync(IServerInternal server, ApplicationConfiguration configuration, CancellationToken cancellationToken = default)
         {
-            return new UANodeManager(server, configuration);
+            return new ValueTask<IAsyncNodeManager>(new UANodeManager(server, configuration));
         }
     }
 }

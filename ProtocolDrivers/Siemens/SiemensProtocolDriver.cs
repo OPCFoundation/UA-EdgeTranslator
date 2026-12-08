@@ -17,10 +17,10 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
 
         public string WoTBindingUri => S7Form.BindingNamespace;
 
-        public IEnumerable<string> Discover()
+        public Task<IReadOnlyList<string>> DiscoverAsync(CancellationToken cancellationToken = default)
         {
             // S7Comm does not support discovery
-            return new List<string>();
+            return Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
         }
 
         /// <summary>
@@ -39,7 +39,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         /// and length) use UA-WoTGenerator with TIA Openness against the
         /// engineering project (.ap2x).
         /// </summary>
-        public ThingDescription BrowseAndGenerateTD(string assetName, string assetEndpoint)
+        public async Task<ThingDescription> BrowseAndGenerateTDAsync(string assetName, string assetEndpoint, CancellationToken cancellationToken = default)
         {
             S7Endpoint endpoint = ParseEndpoint(assetEndpoint);
 
@@ -106,7 +106,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             }
             finally
             {
-                AsyncBridge.RunSync(() => asset.DisconnectAsync());
+                await asset.DisconnectAsync().ConfigureAwait(false);
             }
 
             return td;

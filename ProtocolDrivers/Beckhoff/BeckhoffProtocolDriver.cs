@@ -28,30 +28,30 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
 
         public string WoTBindingUri => AdsForm.BindingNamespace;
 
-        public IEnumerable<string> Discover()
+        public Task<IReadOnlyList<string>> DiscoverAsync(CancellationToken cancellationToken = default)
         {
             // network discovery is not implemented; assets are onboarded by endpoint and browsed
-            return new List<string>();
+            return Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
         }
 
-        public ThingDescription BrowseAndGenerateTD(string assetName, string assetEndpoint)
+        public async Task<ThingDescription> BrowseAndGenerateTDAsync(string assetName, string assetEndpoint, CancellationToken cancellationToken = default)
         {
             AdsEndpoint endpoint = ParseEndpoint(assetEndpoint);
 
             BeckhoffAsset asset = new();
             try
             {
-                asset.ConnectAsync(endpoint).GetAwaiter().GetResult();
+                await asset.ConnectAsync(endpoint, cancellationToken).ConfigureAwait(false);
                 if (!asset.IsConnected)
                 {
                     throw new Exception($"Could not connect to the Beckhoff PLC at {assetEndpoint}: {asset.LastConnectError ?? "Check that an AMS route to this translator exists on the PLC."}");
                 }
 
-                return BrowseAsync(asset, assetName, assetEndpoint).GetAwaiter().GetResult();
+                return await BrowseAsync(asset, assetName, assetEndpoint, cancellationToken).ConfigureAwait(false);
             }
             finally
             {
-                asset.DisposeAsync().AsTask().GetAwaiter().GetResult();
+                await asset.DisposeAsync().ConfigureAwait(false);
             }
         }
 

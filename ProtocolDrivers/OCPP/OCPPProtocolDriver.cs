@@ -18,7 +18,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
 
         private readonly OCPPCentralSystemAsset _ocppCentralSystem = new();
 
-        public IEnumerable<string> Discover()
+        public Task<IReadOnlyList<string>> DiscoverAsync(CancellationToken cancellationToken = default)
         {
             List<string> deviceList = new List<string>();
             try
@@ -34,10 +34,13 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                 Log.Logger.Error(ex, "Error during discovery of OCPP devices.");
             }
 
-            return deviceList;
+            return Task.FromResult<IReadOnlyList<string>>(deviceList);
         }
 
-        public ThingDescription BrowseAndGenerateTD(string assetName, string assetEndpoint)
+        public Task<ThingDescription> BrowseAndGenerateTDAsync(string assetName, string assetEndpoint, CancellationToken cancellationToken = default)
+            => Task.FromResult(BrowseAndGenerateTD(assetName, assetEndpoint));
+
+        private static ThingDescription BrowseAndGenerateTD(string assetName, string assetEndpoint)
         {
             string[] endpointParts = assetEndpoint.Split([':', '/']);
 

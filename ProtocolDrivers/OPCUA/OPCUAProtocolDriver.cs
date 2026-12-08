@@ -17,20 +17,17 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
 
         public string WoTBindingUri => "https://www.w3.org/2019/wot/opcua";
 
-        public IEnumerable<string> Discover()
+        public async Task<IReadOnlyList<string>> DiscoverAsync(CancellationToken cancellationToken = default)
         {
             List<string> discoveredServers = new();
 
             // connect to an OPC UA Global Discovery Server
             if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("OPC_UA_GDS_ENDPOINT_URL")))
             {
-                // IProtocolDriver.Discover is synchronous by contract, but DiscoveryClient is async-only.
-                // Bridge through AsyncBridge so any captured SynchronizationContext on the calling thread
-                // can never deadlock the discovery sequence.
-                var client = AsyncBridge.RunSync(() =>
-                    DiscoveryClient.CreateAsync(new Uri(Environment.GetEnvironmentVariable("OPC_UA_GDS_ENDPOINT_URL")), Program.Telemetry));
+                var client = await DiscoveryClient.CreateAsync(
+                    new Uri(Environment.GetEnvironmentVariable("OPC_UA_GDS_ENDPOINT_URL")), Program.Telemetry, ct: cancellationToken).ConfigureAwait(false);
 
-                var servers = AsyncBridge.RunSync(() => client.FindServersAsync(default));
+                var servers = await client.FindServersAsync(default, cancellationToken).ConfigureAwait(false);
                 foreach (var server in servers)
                 {
                     Log.Logger.Information($"Server: {server.ApplicationName}");
@@ -44,7 +41,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             return discoveredServers;
         }
 
-        public ThingDescription BrowseAndGenerateTD(string assetName, string assetEndpoint)
+        public async Task<ThingDescription> BrowseAndGenerateTDAsync(string assetName, string assetEndpoint, CancellationToken cancellationToken = default)
         {
             ThingDescription td = new()
             {
@@ -69,9 +66,9 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             OPCUAAsset asset = new();
             try
             {
-                AsyncBridge.RunSync(() => asset.ConnectAsync(address[3], int.Parse(address[4])));
+                await asset.ConnectAsync(address[3], int.Parse(address[4])).ConfigureAwait(false);
 
-                List<BrowsedNode> nodes = asset.BrowseObjectsFolder();
+                List<BrowsedNode> nodes = await asset.BrowseObjectsFolderAsync(cancellationToken).ConfigureAwait(false);
                 foreach (BrowsedNode node in nodes)
                 {
                     if (node.IsMethod)
@@ -131,7 +128,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             }
             finally
             {
-                AsyncBridge.RunSync(() => asset.DisconnectAsync());
+                await asset.DisconnectAsync().ConfigureAwait(false);
             }
 
             return td;

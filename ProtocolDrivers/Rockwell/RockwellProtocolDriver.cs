@@ -66,7 +66,15 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         /// </summary>
         private readonly Dictionary<string, RockwellAsset> _assets = new();
 
-        public IEnumerable<string> Discover()
+        // ListIdentity discovery waits on a blocking UDP receive, so it runs on the thread pool.
+        public Task<IReadOnlyList<string>> DiscoverAsync(CancellationToken cancellationToken = default)
+            => Task.Run<IReadOnlyList<string>>(Discover, cancellationToken);
+
+        // libplctag is synchronous.
+        public Task<ThingDescription> BrowseAndGenerateTDAsync(string assetName, string assetEndpoint, CancellationToken cancellationToken = default)
+            => Task.FromResult(BrowseAndGenerateTD(assetName, assetEndpoint));
+
+        private List<string> Discover()
         {
             List<string> assets = new();
 
@@ -205,7 +213,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             return new IPAddress(result);
         }
 
-        public ThingDescription BrowseAndGenerateTD(string assetName, string assetEndpoint)
+        private ThingDescription BrowseAndGenerateTD(string assetName, string assetEndpoint)
         {
             ThingDescription td = new()
             {

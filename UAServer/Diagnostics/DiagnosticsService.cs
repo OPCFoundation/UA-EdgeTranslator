@@ -211,9 +211,10 @@ using System.Threading.Tasks;
         /// Runs DiscoverAssets: the endpoints every protocol driver reports, after the
         /// endpoint policy. Empty when the server is not running.
         /// </summary>
-        public IReadOnlyList<string> DiscoverAssets()
+        public async Task<IReadOnlyList<string>> DiscoverAssetsAsync()
         {
-            return UANodeManager.Instance?.DiscoverAssetEndpoints() ?? Array.Empty<string>();
+            UANodeManager manager = UANodeManager.Instance;
+            return manager == null ? Array.Empty<string>() : await manager.DiscoverAssetEndpointsAsync().ConfigureAwait(false);
         }
 
         /// <summary>Runs CreateAssetForEndpoint; returns null on success, else the reason.</summary>

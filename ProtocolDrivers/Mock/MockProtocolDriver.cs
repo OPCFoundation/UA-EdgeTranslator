@@ -34,9 +34,13 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
 
         public string WoTBindingUri => MockBindingUri;
 
-        public IEnumerable<string> Discover() => _discoveredEndpoints;
+        public Task<IReadOnlyList<string>> DiscoverAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<string>>(_discoveredEndpoints);
 
-        public ThingDescription BrowseAndGenerateTD(string assetName, string assetEndpoint)
+        public Task<ThingDescription> BrowseAndGenerateTDAsync(string assetName, string assetEndpoint, CancellationToken cancellationToken = default)
+            => Task.FromResult(BrowseAndGenerateTD(assetName, assetEndpoint));
+
+        private static ThingDescription BrowseAndGenerateTD(string assetName, string assetEndpoint)
         {
             if (string.IsNullOrWhiteSpace(assetName))
             {

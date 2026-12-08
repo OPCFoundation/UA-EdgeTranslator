@@ -21,11 +21,7 @@ namespace Opc.Ua.Edge.Translator
     using System.Threading.Channels;
     using System.Threading.Tasks;
 
-    // ICallAsyncNodeManager makes the server dispatch Call through CallAsync,
-    // which runs the MethodState.OnCallMethod2Async handlers. CustomNodeManager2
-    // already provides CallAsync but does not declare the interface, so without
-    // it the server falls back to the synchronous Call path, which ignores them.
-    public partial class UANodeManager : CustomNodeManager2, ICallAsyncNodeManager, IWriteAsyncNodeManager
+    public partial class UANodeManager : AsyncCustomNodeManager
     {
         private uint _lastUsedId = 0;
 
@@ -82,7 +78,14 @@ namespace Opc.Ua.Edge.Translator
         // Serializes companion models loaded from the dashboard, so two requests do not import one twice.
         private readonly SemaphoreSlim _companionModelGate = new(1, 1);
 
-        private readonly Dictionary<NodeId, FileManager> _fileManagers = new();
+        private readonly ConcurrentDictionary<NodeId, FileManager> _fileManagers = new();
+
+        // Serializes creating and removing asset nodes, so two requests for the same
+        // asset name cannot both pass the existence check.
+        private readonly SemaphoreSlim _assetGate = new(1, 1);
+
+        // Protects updates of the server's namespace table and NamespaceArray.
+        private readonly Lock _namespaceLock = new();
 
         private const string _cWotCon = "http://opcfoundation.org/UA/WoT-Con/";
 
@@ -150,11 +153,9 @@ namespace Opc.Ua.Edge.Translator
         public static UANodeManager Instance { get; private set; }
 
         public UANodeManager(IServerInternal server, ApplicationConfiguration configuration)
-        : base(server, configuration)
+        : base(server, configuration, "http://opcfoundation.org/UA/EdgeTranslator/")
         {
             Instance = this;
-
-            SystemContext.NodeIdFactory = this;
 
             _nodeFactory = new NodeFactory(this);
 
@@ -169,13 +170,6 @@ namespace Opc.Ua.Edge.Translator
             {
                 Directory.CreateDirectory(Path.Combine(Directory.GetCurrentDirectory(), "nodesets"));
             }
-
-            List<string> namespaceUris = new()
-            {
-                "http://opcfoundation.org/UA/EdgeTranslator/"
-            };
-
-            NamespaceUris = namespaceUris;
         }
 
         protected override void Dispose(bool disposing)
@@ -223,21 +217,21 @@ namespace Opc.Ua.Edge.Translator
                     }
                 }
 
-                if (_fileManagers != null && Lock != null)
+                if (_fileManagers != null)
                 {
-                    lock (Lock)
+                    foreach (NodeId fileId in _fileManagers.Keys.ToArray())
                     {
-                        foreach (FileManager manager in _fileManagers.Values)
+                        if (_fileManagers.TryRemove(fileId, out FileManager manager))
                         {
                             manager.Dispose();
                         }
-
-                        _fileManagers.Clear();
                     }
                 }
 
                 _shutdownCts?.Dispose();
             }
+
+            base.Dispose(disposing);
         }
 
         public override NodeId New(ISystemContext context, NodeState node)
@@ -259,18 +253,6 @@ namespace Opc.Ua.Edge.Translator
         // type-declaration NodeIds onto their instance NodeIds before dispatch so
         // both forms reach the same handler. (The other WoT-Con methods are real
         // children and are handled via MethodState.MethodDeclarationId instead.)
-        public override void Call(
-            OperationContext context,
-            ArrayOf<CallMethodRequest> methodsToCall,
-            IList<CallMethodResult> results,
-            IList<ServiceResult> errors)
-        {
-            RemapTypeDeclarationMethodIds(methodsToCall);
-            base.Call(context, methodsToCall, results, errors);
-        }
-
-        // The server dispatches Call through this async path, which is the one that
-        // runs MethodState.OnCallMethod2Async handlers; it needs the same remap.
         public override ValueTask CallAsync(
             OperationContext context,
             ArrayOf<CallMethodRequest> methodsToCall,
@@ -284,8 +266,8 @@ namespace Opc.Ua.Edge.Translator
 
         // Southbound write outcomes for the client Write currently being processed,
         // keyed by variable NodeId. WriteAsync awaits the driver writes first (with no
-        // lock held) and records the outcome here; the SDK's synchronous Write then
-        // calls OnWriteValue, which applies the recorded outcome instead of doing the
+        // lock held) and records the outcome here; the base WriteAsync then calls
+        // OnWriteValue, which applies the recorded outcome instead of doing the
         // I/O itself. AsyncLocal keeps concurrent client writes isolated.
         private static readonly AsyncLocal<Dictionary<NodeId, DriverWriteOutcome>> s_pendingDriverWrites = new();
 
@@ -293,10 +275,9 @@ namespace Opc.Ua.Edge.Translator
         // otherwise Connected decides the value's status code, as before.
         private readonly record struct DriverWriteOutcome(ServiceResult Error, bool Connected);
 
-        // Declaring IWriteAsyncNodeManager makes the server dispatch Write here, so the
-        // driver I/O is awaited rather than bridged. Everything else (access checks,
-        // range and type validation, auditing, value update) still runs in base.Write.
-        public async ValueTask WriteAsync(
+        // The driver I/O is awaited here first; everything else (access checks, range
+        // and type validation, auditing, value update) still runs in base.WriteAsync.
+        public override async ValueTask WriteAsync(
             OperationContext context,
             ArrayOf<WriteValue> nodesToWrite,
             IList<ServiceResult> errors,
@@ -346,7 +327,7 @@ namespace Opc.Ua.Edge.Translator
             s_pendingDriverWrites.Value = outcomes;
             try
             {
-                base.Write(context, nodesToWrite, errors);
+                await base.WriteAsync(context, nodesToWrite, errors, cancellationToken).ConfigureAwait(false);
             }
             finally
             {
@@ -354,9 +335,9 @@ namespace Opc.Ua.Edge.Translator
             }
         }
 
-        // Mirrors the checks the SDK's own Write applies before it calls OnWriteValue,
+        // Mirrors the checks the SDK's own WriteAsync applies before it calls OnWriteValue,
         // so a write the server will reject is never sent to the device. Only checks
-        // base.Write really performs belong here: an extra check would silently drop
+        // base.WriteAsync really performs belong here: an extra check would silently drop
         // writes the server would otherwise accept.
         private bool IsDriverWriteAllowed(BaseDataVariableState variable, WriteValue nodeToWrite)
         {
@@ -588,36 +569,21 @@ namespace Opc.Ua.Edge.Translator
             return td.Name;
         }
 
-        public override void CreateAddressSpace(IDictionary<NodeId, IList<IReference>> externalReferences)
+        public override async ValueTask CreateAddressSpaceAsync(IDictionary<NodeId, IList<IReference>> externalReferences, CancellationToken cancellationToken = default)
         {
-            IList<IReference> objectsFolderReferences = null;
-
-            lock (Lock)
+            if (!externalReferences.ContainsKey(ObjectIds.ObjectsFolder))
             {
-                if (!externalReferences.TryGetValue(ObjectIds.ObjectsFolder, out objectsFolderReferences))
-                {
-                    externalReferences[ObjectIds.ObjectsFolder] = objectsFolderReferences = new List<IReference>();
-                }
+                externalReferences[ObjectIds.ObjectsFolder] = new List<IReference>();
             }
 
-            // Async methods internally acquire Lock where needed.
-            // Holding Lock here while blocking would deadlock with AddNamespace's lock(Lock) on the continuation thread.
-            // AsyncBridge.RunSync offloads the await onto the thread pool with no captured SynchronizationContext,
-            // which is the only safe way to bridge async work into this synchronous SDK override.
-            AsyncBridge.RunSync(() => AddNodesetAsync(_cWotCon));
+            await AddNodesetAsync(_cWotCon).ConfigureAwait(false);
 
-            lock (Lock)
-            {
-                AddNodesForAssetManagement();
-            }
+            await AddNodesForAssetManagementAsync(cancellationToken).ConfigureAwait(false);
 
-            AsyncBridge.RunSync(LoadLocalWoTFilesAsync);
+            await LoadLocalWoTFilesAsync().ConfigureAwait(false);
 
-            lock (Lock)
-            {
-                AddReverseReferences(externalReferences);
-                base.CreateAddressSpace(externalReferences);
-            }
+            // loads no predefined nodes of its own, but adds the reverse references of the nodes added above
+            await base.CreateAddressSpaceAsync(externalReferences, cancellationToken).ConfigureAwait(false);
         }
 
         private async Task LoadLocalWoTFilesAsync()
@@ -631,7 +597,8 @@ namespace Opc.Ua.Edge.Translator
                     // The asset is always named after its Thing Description, whatever the file is called.
                     string assetName = ThingDescriptionName(contents);
 
-                    if (!CreateAssetNode(assetName, out NodeState assetNode))
+                    (bool created, NodeState assetNode) = await CreateAssetNodeAsync(assetName).ConfigureAwait(false);
+                    if (!created)
                     {
                         throw new Exception("Asset already exists");
                     }
@@ -646,14 +613,14 @@ namespace Opc.Ua.Edge.Translator
             }
         }
 
-        private void AddNodesForAssetManagement()
+        private async Task AddNodesForAssetManagementAsync(CancellationToken cancellationToken)
         {
             ushort WoTConNamespaceIndex = (ushort)Server.NamespaceUris.GetIndex(_cWotCon);
 
             _assetManagement = FindPredefinedNode<BaseObjectState>(new NodeId(_cWoTAssetManagement, WoTConNamespaceIndex));
 
             MethodState createAsset = FindPredefinedNode<MethodState>(new NodeId(_cWoTCreateAsset, WoTConNamespaceIndex));
-            createAsset.OnCallMethod = new GenericMethodCalledEventHandler(OnCreateAsset);
+            createAsset.OnCallMethod2Async = OnCreateAssetAsync;
             createAsset.InputArguments = _nodeFactory.CreateMethodArguments(createAsset, ["AssetName"], ["A unique name for the asset."], [new ExpandedNodeId(DataTypes.String)], true, false, new NodeId(_cWoTCreateAssetInputArguments, WoTConNamespaceIndex));
             createAsset.OutputArguments = _nodeFactory.CreateMethodArguments(createAsset, ["AssetId"], ["The NodeId of the WoTAsset object, if call was successful."], [new ExpandedNodeId(DataTypes.NodeId)], false, false, new NodeId(_cWoTCreateAssetOutputArguments, WoTConNamespaceIndex));
 
@@ -662,24 +629,24 @@ namespace Opc.Ua.Edge.Translator
             deleteAsset.InputArguments = _nodeFactory.CreateMethodArguments(deleteAsset, ["AssetId"], ["The NodeId of the WoTAsset object."], [new ExpandedNodeId(DataTypes.NodeId)], true, false, new NodeId(_cWoTDeleteAssetInputArguments, WoTConNamespaceIndex));
 
             MethodState discoverAssets = _nodeFactory.CreateMethod(_assetManagement, "DiscoverAssets", WoTConNamespaceIndex);
-            discoverAssets.OnCallMethod = new GenericMethodCalledEventHandler(OnDiscoverAssets);
+            discoverAssets.OnCallMethod2Async = OnDiscoverAssetsAsync;
             discoverAssets.MethodDeclarationId = new NodeId(_cWoTDiscoverAssetsType, WoTConNamespaceIndex);
             discoverAssets.OutputArguments = _nodeFactory.CreateMethodArguments(discoverAssets, ["AssetEndpoints"], ["The list of discovered asset endpoints."], [new ExpandedNodeId(DataTypes.String)], false, true);
-            AddPredefinedNode(SystemContext, discoverAssets);
+            await AddPredefinedNodeAsync(discoverAssets, cancellationToken).ConfigureAwait(false);
 
             MethodState createAssetForEndpoint = _nodeFactory.CreateMethod(_assetManagement, "CreateAssetForEndpoint", WoTConNamespaceIndex);
             createAssetForEndpoint.OnCallMethod2Async = OnCreateAssetForEndpointAsync;
             createAssetForEndpoint.MethodDeclarationId = new NodeId(_cWoTCreateAssetForEndpointType, WoTConNamespaceIndex);
             createAssetForEndpoint.InputArguments = _nodeFactory.CreateMethodArguments(createAssetForEndpoint, ["AssetName", "AssetEndpoint"], ["The name to be assigned to the asset.", "The endpoint to the asset on the network."], [new ExpandedNodeId(DataTypes.String), new ExpandedNodeId(DataTypes.String)], true);
             createAssetForEndpoint.OutputArguments = _nodeFactory.CreateMethodArguments(createAssetForEndpoint, ["AssetId"], ["The NodeId of the WoTAsset object, if call was successful."], [new ExpandedNodeId(DataTypes.NodeId)], false);
-            AddPredefinedNode(SystemContext, createAssetForEndpoint);
+            await AddPredefinedNodeAsync(createAssetForEndpoint, cancellationToken).ConfigureAwait(false);
 
             MethodState connectionTest = _nodeFactory.CreateMethod(_assetManagement, "ConnectionTest", WoTConNamespaceIndex);
             connectionTest.OnCallMethod2Async = OnConnectionTestAsync;
             connectionTest.MethodDeclarationId = new NodeId(_cWoTConnectionTestType, WoTConNamespaceIndex);
             connectionTest.InputArguments = _nodeFactory.CreateMethodArguments(connectionTest, ["AssetEndpoint"], ["The endpoint description of the asset to test the connection to."], [new ExpandedNodeId(DataTypes.String)], true);
             connectionTest.OutputArguments = _nodeFactory.CreateMethodArguments(connectionTest, ["Success", "Status"], ["Returns TRUE if a connection could be established to the asset.", "If a connection was established successfully, an asset-specific status code string describing the current health of the asset is returned."], [new ExpandedNodeId(DataTypes.String), new ExpandedNodeId(DataTypes.String)], false);
-            AddPredefinedNode(SystemContext, connectionTest);
+            await AddPredefinedNodeAsync(connectionTest, cancellationToken).ConfigureAwait(false);
 
             // create file node to upload local nodeset files to the server
             FileState fileNode = new(_assetManagement);
@@ -688,31 +655,31 @@ namespace Opc.Ua.Edge.Translator
             _assetManagement.AddChild(fileNode);
 
             FileManager fileManager = new(this, fileNode);
-            _fileManagers.Add(_assetManagement.NodeId, fileManager);
-            AddPredefinedNode(SystemContext, fileNode);
+            _fileManagers[_assetManagement.NodeId] = fileManager;
+            await AddPredefinedNodeAsync(fileNode, cancellationToken).ConfigureAwait(false);
 
             // create a property listing our supported WoT protocol bindings
             PropertyState supportedWoTBindingsProperty = _nodeFactory.CreateProperty(_assetManagement, "SupportedWoTBindings", DataTypes.UriString, WoTConNamespaceIndex, false);
-            AddPredefinedNode(SystemContext, supportedWoTBindingsProperty);
+            await AddPredefinedNodeAsync(supportedWoTBindingsProperty, cancellationToken).ConfigureAwait(false);
 
             // create a property listing our supported OPC UA nodesets to map to
             PropertyState supportedOPCUAInfoModelsProperty = _nodeFactory.CreateProperty(_assetManagement, "SupportedOPCUAInfoModels", DataTypes.UriString, WoTConNamespaceIndex, false);
-            AddPredefinedNode(SystemContext, supportedOPCUAInfoModelsProperty);
+            await AddPredefinedNodeAsync(supportedOPCUAInfoModelsProperty, cancellationToken).ConfigureAwait(false);
 
             BaseObjectState configuration = _nodeFactory.CreateObject(
                 _assetManagement,
                 "Configuration",
                 new ExpandedNodeId(_cWoTAssetConfigurationType, _cWotCon), WoTConNamespaceIndex);
-            AddPredefinedNode(SystemContext, configuration);
+            await AddPredefinedNodeAsync(configuration, cancellationToken).ConfigureAwait(false);
 
             // create a property for the license key
             PropertyState licenseProperty = _nodeFactory.CreateProperty(configuration, "License", DataTypes.String, WoTConNamespaceIndex, true, string.Empty);
             _uaProperties["License"] = licenseProperty;
-            AddPredefinedNode(SystemContext, licenseProperty);
+            await AddPredefinedNodeAsync(licenseProperty, cancellationToken).ConfigureAwait(false);
 
             // create a variable for the current memory working set
             BaseDataVariableState variable = _nodeFactory.CreateVariable(_assetManagement, "MemoryWorkingSet(MB)", DataTypes.Int32, WoTConNamespaceIndex);
-            AddPredefinedNode(SystemContext, variable);
+            await AddPredefinedNodeAsync(variable, cancellationToken).ConfigureAwait(false);
         }
 
         private async Task LoadNamespacesFromThingDescriptionAsync(ThingDescription td)
@@ -812,7 +779,7 @@ namespace Opc.Ua.Edge.Translator
                 {
                     try
                     {
-                        AddPredefinedNode(SystemContext, predefinedNodes[i]);
+                        await AddPredefinedNodeAsync(predefinedNodes[i]).ConfigureAwait(false);
                     }
                     catch (Exception ex)
                     {
@@ -822,7 +789,7 @@ namespace Opc.Ua.Edge.Translator
 
                 // ensure reverse references are registered for the predefined nodes added at runtime
                 Dictionary<NodeId, IList<IReference>> externalReferences = new();
-                AddReverseReferences(externalReferences);
+                await AddReverseReferencesAsync(externalReferences).ConfigureAwait(false);
 
                 // apply external refs via MasterNodeManager
                 foreach (var kvp in externalReferences)
@@ -924,14 +891,6 @@ namespace Opc.Ua.Edge.Translator
             return loaded;
         }
 
-        public override void DeleteAddressSpace()
-        {
-            lock (Lock)
-            {
-                base.DeleteAddressSpace();
-            }
-        }
-
         // Reads a method argument as a string with the same semantics as the pre-2.0.0
         // `object?.ToString()`: a missing/null argument yields null. Do not replace this
         // with Variant.ToString(): it renders a null value as the literal "<null>",
@@ -942,7 +901,7 @@ namespace Opc.Ua.Edge.Translator
             return arguments[index].AsBoxedObject()?.ToString();
         }
 
-        public ServiceResult OnCreateAsset(ISystemContext context, MethodState method, ArrayOf<Variant> inputArguments, List<Variant> outputArguments)
+        public async ValueTask<ServiceResult> OnCreateAssetAsync(ISystemContext context, MethodState method, NodeId objectId, ArrayOf<Variant> inputArguments, List<Variant> outputArguments, CancellationToken cancellationToken)
         {
             ServiceResult authorized = WotCon.AssetManagementAuthorization.Authorize(context, "CreateAsset", mutates: true);
             if (ServiceResult.IsBad(authorized))
@@ -957,7 +916,7 @@ namespace Opc.Ua.Edge.Translator
                 return StatusCodes.BadInvalidArgument;
             }
 
-            bool success = CreateAssetNode(assetName, out NodeState assetNode);
+            (bool success, NodeState assetNode) = await CreateAssetNodeAsync(assetName, cancellationToken).ConfigureAwait(false);
             if (!success)
             {
                 return new ServiceResult(StatusCodes.BadBrowseNameDuplicated, new Opc.Ua.LocalizedText(assetNode.NodeId.ToString()));
@@ -1008,10 +967,10 @@ namespace Opc.Ua.Edge.Translator
         }
 
         /// <summary>Dashboard entry point for DiscoverAssets: the endpoints the drivers report.</summary>
-        public IReadOnlyList<string> DiscoverAssetEndpoints()
+        public async Task<IReadOnlyList<string>> DiscoverAssetEndpointsAsync(CancellationToken cancellationToken = default)
         {
             List<Variant> outputs = new() { Variant.Null };
-            ServiceResult result = OnDiscoverAssets(SystemContext, null, default, outputs);
+            ServiceResult result = await OnDiscoverAssetsAsync(SystemContext, null, NodeId.Null, default, outputs, cancellationToken).ConfigureAwait(false);
             if (ServiceResult.IsBad(result))
             {
                 throw new ServiceResultException(result);
@@ -1031,20 +990,7 @@ namespace Opc.Ua.Edge.Translator
         /// <summary>Dashboard entry point for DeleteAsset, by asset name.</summary>
         public async Task<ServiceResult> DeleteAssetByNameAsync(string assetName, CancellationToken cancellationToken = default)
         {
-            NodeId assetId = NodeId.Null;
-            lock (Lock)
-            {
-                INodeBrowser browser = _assetManagement.CreateBrowser(SystemContext, null, ReferenceTypeIds.Organizes, true, BrowseDirection.Forward, QualifiedName.Null, null, true);
-                for (IReference reference = browser.Next(); reference != null; reference = browser.Next())
-                {
-                    NodeState target = Find(ExpandedNodeId.ToNodeId(reference.TargetId, Server.NamespaceUris));
-                    if (target != null && target.DisplayName.Text == assetName)
-                    {
-                        assetId = target.NodeId;
-                        break;
-                    }
-                }
-            }
+            NodeId assetId = FindAssetNodeIdByName(assetName);
 
             if (assetId.IsNull)
             {
@@ -1056,21 +1002,16 @@ namespace Opc.Ua.Edge.Translator
             return await OnDeleteAssetAsync(SystemContext, null, NodeId.Null, inputs, outputs, cancellationToken).ConfigureAwait(false);
         }
 
-        private bool CreateAssetNode(string assetName, out NodeState assetNode)
+        // Returns the existing asset node, and false, when an asset of that name already exists.
+        private async Task<(bool Created, NodeState AssetNode)> CreateAssetNodeAsync(string assetName, CancellationToken cancellationToken = default)
         {
-            lock (Lock)
+            await _assetGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
             {
-                // check if the asset node already exists
-                INodeBrowser browser = _assetManagement.CreateBrowser(SystemContext, null, ReferenceTypeIds.Organizes, true, BrowseDirection.Forward, QualifiedName.Null, null, true);
-
-                for (IReference reference = browser.Next(); reference != null; reference = browser.Next())
+                NodeId existingId = FindAssetNodeIdByName(assetName);
+                if (!existingId.IsNull && Find(existingId) is NodeState existing)
                 {
-                    NodeState target = Find(ExpandedNodeId.ToNodeId(reference.TargetId, Server.NamespaceUris));
-                    if ((target != null) && (target.DisplayName.Text == assetName))
-                    {
-                        assetNode = target;
-                        return false;
-                    }
+                    return (false, existing);
                 }
 
                 NodeId iWoTAssetTypeId = ExpandedNodeId.ToNodeId(new ExpandedNodeId(_cIWoTAssetType, _cWotCon), Server.NamespaceUris);
@@ -1093,7 +1034,7 @@ namespace Opc.Ua.Edge.Translator
                 asset.AddReference(ReferenceTypeIds.Organizes, true, _assetManagement.NodeId);
 
                 FileManager fileManager = new(this, fileNode);
-                _fileManagers.Add(asset.NodeId, fileManager);
+                _fileManagers[asset.NodeId] = fileManager;
 
                 // OPC UA Part 4 §5.12.2.2 (Table 59) lets a client Call this
                 // per-asset CloseAndUpdate method using the WoTAssetFileType
@@ -1103,10 +1044,13 @@ namespace Opc.Ua.Edge.Translator
                 // NodeState.FindMethod resolves both forms to this handler.
                 fileNode.Close.MethodDeclarationId = new NodeId(_cWoTCloseAndUpdateType, WoTConNamespaceIndex);
 
-                AddPredefinedNode(SystemContext, asset);
+                await AddPredefinedNodeAsync(asset, cancellationToken).ConfigureAwait(false);
 
-                assetNode = asset;
-                return true;
+                return (true, asset);
+            }
+            finally
+            {
+                _assetGate.Release();
             }
         }
 
@@ -1163,12 +1107,13 @@ namespace Opc.Ua.Edge.Translator
         /// </summary>
         private async ValueTask<ServiceResult> RemoveAssetAsync(NodeId assetId, bool deleteWoTFile, CancellationToken cancellationToken)
         {
-            // The driver's connection is released after the lock: C# cannot await
-            // inside a lock, and the asset is already unreachable by then.
+            // The driver's connection is released after the asset gate is released;
+            // the asset is already unreachable by then.
             IAsset assetToDisconnect = null;
             string disconnectedAssetName = null;
 
-            lock (Lock)
+            await _assetGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
             {
                 NodeState asset = FindPredefinedNode<BaseObjectState>(assetId);
                 if (asset == null)
@@ -1181,7 +1126,7 @@ namespace Opc.Ua.Edge.Translator
                 // Dispose the FileManager (closes any open upload MemoryStream
                 // handles and clears its handle table) before dropping it;
                 // Remove() alone would leak those streams until finalization.
-                if (_fileManagers.Remove(assetId, out FileManager fileManager))
+                if (_fileManagers.TryRemove(assetId, out FileManager fileManager))
                 {
                     fileManager.Dispose();
                 }
@@ -1189,7 +1134,7 @@ namespace Opc.Ua.Edge.Translator
                 _assetManagement.RemoveReference(ReferenceTypeIds.Organizes, false, assetId);
                 asset.RemoveReference(ReferenceTypeIds.Organizes, true, _assetManagement.NodeId);
 
-                DeleteNode(SystemContext, assetId);
+                await DeleteNodeAsync(SystemContext, assetId, cancellationToken).ConfigureAwait(false);
 
                 // The Thing Description file in settings/ is kept by default: deleting WoT
                 // files is the WoT Files page's job. DELETE_WOT_FILE_ON_ASSET_DELETE=1 opts in
@@ -1262,6 +1207,10 @@ namespace Opc.Ua.Edge.Translator
                 }
 
                 RaiseModelChangedEvent(asset.NodeId, ModelChangeStructureVerbMask.NodeDeleted);
+            }
+            finally
+            {
+                _assetGate.Release();
             }
 
             // Release the southbound connection (socket/stream) the driver holds.
@@ -1354,14 +1303,7 @@ namespace Opc.Ua.Edge.Translator
                 Log.Logger.Warning("WoT file [{FileName}] has no valid Thing Description name; deleting the file only.", fileName);
             }
 
-            NodeId assetId = NodeId.Null;
-            if (assetName != null)
-            {
-                lock (Lock)
-                {
-                    assetId = FindAssetNodeIdByName(assetName);
-                }
-            }
+            NodeId assetId = assetName != null ? FindAssetNodeIdByName(assetName) : NodeId.Null;
 
             if (!assetId.IsNull)
             {
@@ -1411,7 +1353,8 @@ namespace Opc.Ua.Edge.Translator
                 {
                     string contents = System.IO.File.ReadAllText(file);
                     string assetName = ThingDescriptionName(contents);
-                    if (!CreateAssetNode(assetName, out NodeState assetNode))
+                    (bool created, NodeState assetNode) = await CreateAssetNodeAsync(assetName).ConfigureAwait(false);
+                    if (!created)
                     {
                         alreadyLoaded++;
                         continue;
@@ -1432,7 +1375,7 @@ namespace Opc.Ua.Edge.Translator
         }
 
         // Resolves the NodeId of an asset under the AssetManagement object by its
-        // display name. The caller must hold Lock while browsing the address space.
+        // display name. NodeState synchronizes its references, so no lock is needed.
         private NodeId FindAssetNodeIdByName(string assetName)
         {
             if (_assetManagement == null || string.IsNullOrEmpty(assetName))
@@ -1454,7 +1397,7 @@ namespace Opc.Ua.Edge.Translator
             return NodeId.Null;
         }
 
-        public ServiceResult OnDiscoverAssets(ISystemContext context, MethodState method, ArrayOf<Variant> inputArguments, List<Variant> outputArguments)
+        private async ValueTask<ServiceResult> OnDiscoverAssetsAsync(ISystemContext context, MethodState method, NodeId objectId, ArrayOf<Variant> inputArguments, List<Variant> outputArguments, CancellationToken cancellationToken)
         {
             ServiceResult authorized = WotCon.AssetManagementAuthorization.Authorize(context, "DiscoverAssets", mutates: false);
             if (ServiceResult.IsBad(authorized))
@@ -1481,7 +1424,7 @@ namespace Opc.Ua.Edge.Translator
             {
                 foreach (var drv in Program.Drivers.AllDrivers)
                 {
-                    foreach (string endpoint in drv.Discover())
+                    foreach (string endpoint in await drv.DiscoverAsync(cancellationToken).ConfigureAwait(false))
                     {
                         string host = GetEndpointHost(endpoint);
                         if (!string.IsNullOrEmpty(host) && !knownHosts.Add(host))
@@ -1552,7 +1495,7 @@ namespace Opc.Ua.Edge.Translator
                 return endpointCheck;
             }
 
-            bool success = CreateAssetNode(assetName, out NodeState assetNode);
+            (bool success, NodeState assetNode) = await CreateAssetNodeAsync(assetName, cancellationToken).ConfigureAwait(false);
             if (!success)
             {
                 return new ServiceResult(StatusCodes.BadBrowseNameDuplicated, new Ua.LocalizedText(assetNode.NodeId.ToString()));
@@ -1565,7 +1508,7 @@ namespace Opc.Ua.Edge.Translator
                 try
                 {
                     // generate WoT File contents
-                    ThingDescription td = drv.BrowseAndGenerateTD(assetName, assetEndpoint);
+                    ThingDescription td = await drv.BrowseAndGenerateTDAsync(assetName, assetEndpoint, cancellationToken).ConfigureAwait(false);
 
                     contents = JsonConvert.SerializeObject(td, Formatting.Indented);
 
@@ -1741,7 +1684,7 @@ namespace Opc.Ua.Edge.Translator
                 unitId = await AssetConnectionTestAsync(td).ConfigureAwait(false);
             }
 
-            AttachEventingAsset(td.Name, parent);
+            await AttachEventingAssetAsync(td.Name, parent).ConfigureAwait(false);
 
             // create nodes for each TD property
             if ((td.Properties != null) && (td.Properties.Count > 0))
@@ -1754,7 +1697,7 @@ namespace Opc.Ua.Edge.Translator
                         {
                             try
                             {
-                                AddNodeForWoTForm(parent, td, property, form, td.Name, unitId);
+                                await AddNodeForWoTFormAsync(parent, td, property, form, td.Name, unitId).ConfigureAwait(false);
                             }
                             catch (Exception ex)
                             {
@@ -1764,14 +1707,14 @@ namespace Opc.Ua.Edge.Translator
                     }
                     else
                     {
-                        AddConstantProperty(parent, td, property);
+                        await AddConstantPropertyAsync(parent, td, property).ConfigureAwait(false);
                     }
                 }
             }
 
-            AddActionsFromWoTFile(parent, td);
+            await AddActionsFromWoTFileAsync(parent, td).ConfigureAwait(false);
 
-            AddNodesForWoTEvents(parent, td, unitId);
+            await AddNodesForWoTEventsAsync(parent, td, unitId).ConfigureAwait(false);
 
             _ = Task.Run(() => ReadAssetTagsAsync(td.Name));
 
@@ -1799,7 +1742,8 @@ namespace Opc.Ua.Edge.Translator
             // The asset (and its settings file) is always named after the Thing Description.
             string assetName = ThingDescriptionName(contents);
 
-            if (!CreateAssetNode(assetName, out NodeState assetNode))
+            (bool created, NodeState assetNode) = await CreateAssetNodeAsync(assetName).ConfigureAwait(false);
+            if (!created)
             {
                 throw new InvalidOperationException($"An asset named '{assetName}' already exists.");
             }
@@ -1817,9 +1761,11 @@ namespace Opc.Ua.Edge.Translator
             return settingsFileName;
         }
 
+        // Synchronous, for IProtocolDriver.RegisterStructureTypes; asynchronous callers
+        // await AddPredefinedNodeAsync instead.
         public void AddPredefinedNodePublic(NodeState node)
         {
-            AddPredefinedNode(SystemContext, node);
+            AddNode(node);
         }
 
         /// <summary>
@@ -1829,6 +1775,12 @@ namespace Opc.Ua.Edge.Translator
         /// registry) has linked metadata the server has not resolved yet, a namespace
         /// without its own metadata cannot be answered that way: every browse of a node
         /// referencing it fails with BadWouldBlock, so the asset showed no children.
+        /// <para>
+        /// Linking the new metadata drops the server's namespace metadata cache, which is
+        /// rebuilt only by the next asynchronous lookup. Since SDK 2.0.3, every browse of a
+        /// node in another namespace (e.g. a new asset under AssetManagement) failed with
+        /// BadWouldBlock until such a lookup came in. The lookup below rebuilds the cache.
+        /// </para>
         /// </summary>
         public async Task EnsureNamespaceMetadataAsync(string namespaceUri, CancellationToken cancellationToken = default)
         {
@@ -1844,6 +1796,8 @@ namespace Opc.Ua.Edge.Translator
                 {
                     Log.Logger.Warning("Could not create the NamespaceMetadata of {NamespaceUri}; browsing its nodes may fail.", namespaceUri);
                 }
+
+                await configuration.GetNamespaceMetadataStateAsync(namespaceUri, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -1860,7 +1814,7 @@ namespace Opc.Ua.Edge.Translator
 
             NamespaceTable serverNSTable = Server.NamespaceUris;
 
-            lock (Lock)
+            lock (_namespaceLock)
             {
                 int index = serverNSTable.GetIndex(namespaceUri);
                 if (index >= 0)
@@ -1878,7 +1832,7 @@ namespace Opc.Ua.Edge.Translator
                 SetNamespaces(nodeManagerNSTable.ToArray());
 
                 // register the new URI with the MasterNodeManager
-                Server.NodeManager.RegisterNamespaceManager(namespaceUri, this);
+                Server.NodeManager.RegisterNamespaceManager(namespaceUri, (IAsyncNodeManager)this);
             }
 
             if (Server.ServerObject != null)
@@ -1889,10 +1843,9 @@ namespace Opc.Ua.Edge.Translator
                 // ServerInternalData.OnReadNamespaceArray, which returns a copy of the
                 // live namespace table, so readers never observe a partial update here.
                 // These writes still matter for subscribers, which are notified through
-                // the change masks and the UrisVersion bump below. Serialise them on this
-                // node manager's lock, taken separately (never nested inside the lock
-                // above) to keep the original lock-ordering guarantee.
-                lock (Lock)
+                // the change masks and the UrisVersion bump below. Serialise them on the
+                // namespace lock, taken separately (never nested inside the lock above).
+                lock (_namespaceLock)
                 {
                     // update the NamespaceArray variable with the new list of namespaces
                     var nsArrayVar = Server.ServerObject.NamespaceArray;
@@ -1920,7 +1873,7 @@ namespace Opc.Ua.Edge.Translator
             }
         }
 
-        private void AddConstantProperty(NodeState parent, ThingDescription td, KeyValuePair<string, Property> property)
+        private async Task AddConstantPropertyAsync(NodeState parent, ThingDescription td, KeyValuePair<string, Property> property)
         {
             ushort assetNamespaceIndex = (ushort)Server.NamespaceUris.GetIndex("http://opcfoundation.org/UA/" + td.Name + "/");
 
@@ -1951,12 +1904,12 @@ namespace Opc.Ua.Edge.Translator
                     variable = _nodeFactory.CreateVariable(parent, property.Key, DataTypes.String, assetNamespaceIndex, false, property.Value.Const.ToString());
                 }
 
-                AddPredefinedNode(SystemContext, variable);
+                await AddPredefinedNodeAsync(variable).ConfigureAwait(false);
                 _uaVariables.TryAdd($"{td.Name}:{property.Key}", variable);
             }
         }
 
-        private void AddActionsFromWoTFile(NodeState parent, ThingDescription td)
+        private async Task AddActionsFromWoTFileAsync(NodeState parent, ThingDescription td)
         {
             ushort assetNamespaceIndex = (ushort)Server.NamespaceUris.GetIndex("http://opcfoundation.org/UA/" + td.Name + "/");
 
@@ -2060,7 +2013,7 @@ namespace Opc.Ua.Edge.Translator
                     }
 
                     parent.AddChild(method);
-                    AddPredefinedNode(SystemContext, method);
+                    await AddPredefinedNodeAsync(method).ConfigureAwait(false);
                 }
             }
         }
@@ -2080,11 +2033,11 @@ namespace Opc.Ua.Edge.Translator
         /// cleanly onto a single OPC UA variable. Rather than duplicating the
         /// node-creation logic, every event affordance is projected onto the
         /// equivalent <see cref="Property"/> and pushed through the same
-        /// <see cref="AddNodeForWoTForm"/> path the property affordances use, so
+        /// <see cref="AddNodeForWoTFormAsync"/> path the property affordances use, so
         /// type mapping, complex types and tag creation behave identically.
         /// </para>
         /// </summary>
-        private void AddNodesForWoTEvents(NodeState assetFolder, ThingDescription td, byte unitId)
+        private async Task AddNodesForWoTEventsAsync(NodeState assetFolder, ThingDescription td, byte unitId)
         {
             if ((td.Events == null) || (td.Events.Count == 0))
             {
@@ -2116,7 +2069,7 @@ namespace Opc.Ua.Edge.Translator
                 {
                     try
                     {
-                        AddNodeForWoTForm(assetFolder, td, new KeyValuePair<string, Property>(tdEvent.Key, property), form, td.Name, unitId);
+                        await AddNodeForWoTFormAsync(assetFolder, td, new KeyValuePair<string, Property>(tdEvent.Key, property), form, td.Name, unitId).ConfigureAwait(false);
                     }
                     catch (Exception ex)
                     {
@@ -2207,7 +2160,7 @@ namespace Opc.Ua.Edge.Translator
             return variable;
         }
 
-        private void AddVariableOnce(string variableId, Func<BaseDataVariableState> create)
+        private async Task AddVariableOnceAsync(string variableId, Func<BaseDataVariableState> create)
         {
             if (_uaVariables.ContainsKey(variableId))
             {
@@ -2216,10 +2169,10 @@ namespace Opc.Ua.Edge.Translator
 
             BaseDataVariableState variable = create();
             _uaVariables[variableId] = variable;
-            AddPredefinedNode(SystemContext, variable);
+            await AddPredefinedNodeAsync(variable).ConfigureAwait(false);
         }
 
-        private void AddNodeForWoTForm(NodeState assetFolder, ThingDescription td, KeyValuePair<string, Property> property, object form, string assetId, byte unitId)
+        private async Task AddNodeForWoTFormAsync(NodeState assetFolder, ThingDescription td, KeyValuePair<string, Property> property, object form, string assetId, byte unitId)
         {
             string variableId;
             string variableName;
@@ -2242,12 +2195,12 @@ namespace Opc.Ua.Edge.Translator
             if (property.Value.Type == TypeEnum.Array)
             {
                 // An array property becomes a one-dimensional array of its element type.
-                AddVariableOnce(variableId, () => CreateArrayVariable(assetFolder, variableName, property.Value, assetNamespaceIndex));
+                await AddVariableOnceAsync(variableId, () => CreateArrayVariable(assetFolder, variableName, property.Value, assetNamespaceIndex)).ConfigureAwait(false);
             }
             else if (string.IsNullOrEmpty(property.Value.OpcUaFieldPath) && TryGetCoreScalarDataType(property.Value.OpcUaType, out NodeId coreDataType))
             {
                 // A built-in DataType of the OPC UA base namespace, such as Boolean or Double.
-                AddVariableOnce(variableId, () => _nodeFactory.CreateVariable(assetFolder, variableName, coreDataType, assetNamespaceIndex, !property.Value.ReadOnly));
+                await AddVariableOnceAsync(variableId, () => _nodeFactory.CreateVariable(assetFolder, variableName, coreDataType, assetNamespaceIndex, !property.Value.ReadOnly)).ConfigureAwait(false);
             }
             else if (!string.IsNullOrEmpty(property.Value.OpcUaType))
             {
@@ -2271,10 +2224,10 @@ namespace Opc.Ua.Edge.Translator
                                 // Check if we already created this object instance for a previous field
                                 BaseObjectState objectInstance;
                                 NodeState childVariable = null;
-                                // This node manager creates the instance itself (AddPredefinedNode
+                                // This node manager creates the instance itself (AddPredefinedNodeAsync
                                 // below), so look it up locally. FindNodeInAddressSpace is obsolete
                                 // in SDK 2.0.0 and points at the async master node manager, which
-                                // would force sync-over-async here for a node we own.
+                                // would route a lookup for a node we own through the server.
                                 var existingNode = Find(new NodeId(variableId, assetNamespaceIndex));
                                 if (existingNode == null)
                                 {
@@ -2283,7 +2236,7 @@ namespace Opc.Ua.Edge.Translator
                                     // mapped onto the same object reuses this instance instead of
                                     // creating a duplicate in the EdgeTranslator namespace.
                                     objectInstance = _nodeFactory.CreateObject(assetFolder, variableName, ParseExpandedNodeId(property.Value.OpcUaType), assetNamespaceIndex, variableId);
-                                    AddPredefinedNode(SystemContext, objectInstance);
+                                    await AddPredefinedNodeAsync(objectInstance).ConfigureAwait(false);
                                 }
                                 else
                                 {
@@ -2291,7 +2244,7 @@ namespace Opc.Ua.Edge.Translator
                                 }
 
                                 // Instantiate a child variable underneath the object instance
-                                childVariable = InstantiateObjectTypeChild(objectInstance, objectType, assetNamespaceIndex, variableName, property.Value.OpcUaFieldPath, !property.Value.ReadOnly);
+                                childVariable = await InstantiateObjectTypeChildAsync(objectInstance, objectType, assetNamespaceIndex, variableName, property.Value.OpcUaFieldPath, !property.Value.ReadOnly).ConfigureAwait(false);
                                 if (childVariable != null)
                                 {
                                     // variableId names the object instance, which several fields
@@ -2356,13 +2309,13 @@ namespace Opc.Ua.Edge.Translator
                                 {
                                     BaseDataVariableState variable = _nodeFactory.CreateVariable(assetFolder, variableName, dataType.NodeId, assetNamespaceIndex, !property.Value.ReadOnly, complexTypeInstance);
                                     _uaVariables[variableId] = variable;
-                                    AddPredefinedNode(SystemContext, variable);
+                                    await AddPredefinedNodeAsync(variable).ConfigureAwait(false);
                                 }
                             }
                             else
                             {
                                 // OPC UA type info not found, default to float
-                                AddVariableOnce(variableId, () => _nodeFactory.CreateVariable(assetFolder, variableName, DataTypes.Float, assetNamespaceIndex, !property.Value.ReadOnly));
+                                await AddVariableOnceAsync(variableId, () => _nodeFactory.CreateVariable(assetFolder, variableName, DataTypes.Float, assetNamespaceIndex, !property.Value.ReadOnly)).ConfigureAwait(false);
                             }
                         }
                         else
@@ -2395,31 +2348,31 @@ namespace Opc.Ua.Edge.Translator
 
                                 ExtensionObject complexTypeInstance = new(defaultBinaryEncodingId, new ByteString(encoder.CloseAndReturnBuffer()));
 
-                                AddVariableOnce(variableId, () => _nodeFactory.CreateVariable(assetFolder, variableName, dataType.NodeId, assetNamespaceIndex, !property.Value.ReadOnly, complexTypeInstance));
+                                await AddVariableOnceAsync(variableId, () => _nodeFactory.CreateVariable(assetFolder, variableName, dataType.NodeId, assetNamespaceIndex, !property.Value.ReadOnly, complexTypeInstance)).ConfigureAwait(false);
                             }
                             else
                             {
                                 // it's an OPC UA built-in type
-                                AddVariableOnce(variableId, () => _nodeFactory.CreateVariable(assetFolder, variableName, dataType.NodeId, assetNamespaceIndex, !property.Value.ReadOnly));
+                                await AddVariableOnceAsync(variableId, () => _nodeFactory.CreateVariable(assetFolder, variableName, dataType.NodeId, assetNamespaceIndex, !property.Value.ReadOnly)).ConfigureAwait(false);
                             }
                         }
                     }
                     else
                     {
                         // no namespace info, default to float
-                        AddVariableOnce(variableId, () => _nodeFactory.CreateVariable(assetFolder, variableName, DataTypes.Float, assetNamespaceIndex, !property.Value.ReadOnly));
+                        await AddVariableOnceAsync(variableId, () => _nodeFactory.CreateVariable(assetFolder, variableName, DataTypes.Float, assetNamespaceIndex, !property.Value.ReadOnly)).ConfigureAwait(false);
                     }
                 }
                 else
                 {
                     // can't parse type info, default to float
-                    AddVariableOnce(variableId, () => _nodeFactory.CreateVariable(assetFolder, variableName, DataTypes.Float, assetNamespaceIndex, !property.Value.ReadOnly));
+                    await AddVariableOnceAsync(variableId, () => _nodeFactory.CreateVariable(assetFolder, variableName, DataTypes.Float, assetNamespaceIndex, !property.Value.ReadOnly)).ConfigureAwait(false);
                 }
             }
             else
             {
                 // no type info, default to float
-                AddVariableOnce(variableId, () => _nodeFactory.CreateVariable(assetFolder, variableName, DataTypes.Float, assetNamespaceIndex, !property.Value.ReadOnly));
+                await AddVariableOnceAsync(variableId, () => _nodeFactory.CreateVariable(assetFolder, variableName, DataTypes.Float, assetNamespaceIndex, !property.Value.ReadOnly)).ConfigureAwait(false);
             }
 
             // check if we need to create a new asset first
@@ -2518,7 +2471,7 @@ namespace Opc.Ua.Edge.Translator
             return connection.UnitId;
         }
 
-        private void AttachEventingAsset(string assetId, NodeState assetNode)
+        private async Task AttachEventingAssetAsync(string assetId, NodeState assetNode)
         {
             if (!_assets.TryGetValue(assetId, out IAsset asset) || asset is not IEventingAsset eventingAsset)
             {
@@ -2529,7 +2482,7 @@ namespace Opc.Ua.Edge.Translator
             ushort namespaceIndex = (ushort)Server.NamespaceUris.GetIndexOrAppend(namespaceUri);
             BaseObjectState source = _nodeFactory.CreateObject(assetNode as BaseObjectState, "Alarms", ObjectTypeIds.BaseObjectType, namespaceIndex, assetId + "_Alarms");
             source.EventNotifier = EventNotifiers.SubscribeToEvents;
-            AddPredefinedNode(SystemContext, source);
+            await AddPredefinedNodeAsync(source).ConfigureAwait(false);
             _eventSources[assetId] = source;
 
             AlarmProjectionQueue projectionQueue = CreateAlarmProjectionQueue(assetId);
@@ -2894,9 +2847,9 @@ namespace Opc.Ua.Edge.Translator
 
                     // The driver write was already awaited in WriteAsync (no lock held,
                     // no sync-over-async); apply its outcome here. The server always
-                    // dispatches Write through WriteAsync (IWriteAsyncNodeManager), so a
-                    // missing outcome means the SDK pre-checks rejected the write and no
-                    // southbound I/O was attempted.
+                    // dispatches Write through WriteAsync, so a missing outcome means
+                    // the SDK pre-checks rejected the write and no southbound I/O was
+                    // attempted.
                     if (s_pendingDriverWrites.Value is not { } pending
                         || !pending.TryGetValue(variable.NodeId, out DriverWriteOutcome outcome))
                     {
@@ -3828,7 +3781,7 @@ namespace Opc.Ua.Edge.Translator
             }
         }
 
-        private NodeState InstantiateObjectTypeChild(BaseObjectState objectInstance, BaseObjectTypeState objectType, ushort namespaceIndex, string parentName, string fieldName, bool writeable)
+        private async Task<NodeState> InstantiateObjectTypeChildAsync(BaseObjectState objectInstance, BaseObjectTypeState objectType, ushort namespaceIndex, string parentName, string fieldName, bool writeable)
         {
             NodeState mappedChild = null;
 
@@ -3846,13 +3799,13 @@ namespace Opc.Ua.Edge.Translator
                 {
                     if (declaration.DisplayName.Text == fieldName)
                     {
-                        mappedChild = CreateObjectTypeChild(objectInstance, declaration, isProperty, namespaceIndex, parentName, writeable, mapped: true);
+                        mappedChild = await CreateObjectTypeChildAsync(objectInstance, declaration, isProperty, namespaceIndex, parentName, writeable, mapped: true).ConfigureAwait(false);
                     }
                     else if (declaration.ModellingRuleId == ObjectIds.ModellingRule_Mandatory)
                     {
                         // An instance must carry every mandatory child of its type,
                         // even when the Thing Description maps no tag onto it.
-                        CreateObjectTypeChild(objectInstance, declaration, isProperty, namespaceIndex, parentName, false, mapped: false);
+                        await CreateObjectTypeChildAsync(objectInstance, declaration, isProperty, namespaceIndex, parentName, false, mapped: false).ConfigureAwait(false);
                     }
                 }
 
@@ -3862,7 +3815,7 @@ namespace Opc.Ua.Edge.Translator
             return mappedChild;
         }
 
-        private BaseVariableState CreateObjectTypeChild(BaseObjectState objectInstance, BaseVariableState declaration, bool isProperty, ushort namespaceIndex, string parentName, bool writeable, bool mapped)
+        private async Task<BaseVariableState> CreateObjectTypeChildAsync(BaseObjectState objectInstance, BaseVariableState declaration, bool isProperty, ushort namespaceIndex, string parentName, bool writeable, bool mapped)
         {
             // Placeholder declarations are named like "<MeasurementValue>"; the
             // instance uses the plain name, in the type's namespace.
@@ -3911,7 +3864,7 @@ namespace Opc.Ua.Edge.Translator
             child.TypeDefinitionId = declaration.TypeDefinitionId;
             child.ValueRank = declaration.ValueRank;
 
-            AddPredefinedNode(SystemContext, child);
+            await AddPredefinedNodeAsync(child).ConfigureAwait(false);
 
             return child;
         }

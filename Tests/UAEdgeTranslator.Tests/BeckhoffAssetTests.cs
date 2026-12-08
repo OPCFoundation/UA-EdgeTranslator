@@ -368,10 +368,10 @@ namespace UAEdgeTranslator.Tests
         [InlineData("ads://192.168.0.1:192.168.0.2:port")]
         [InlineData("")]
         [InlineData(null)]
-        public void Browse_rejects_an_endpoint_that_is_not_an_ads_endpoint(string endpoint)
+        public async Task Browse_rejects_an_endpoint_that_is_not_an_ads_endpoint(string endpoint)
         {
             // the endpoint is checked before any connection attempt
-            Exception error = Assert.Throws<Exception>(() => new BeckhoffProtocolDriver().BrowseAndGenerateTD("plc", endpoint));
+            Exception error = await Assert.ThrowsAsync<Exception>(() => new BeckhoffProtocolDriver().BrowseAndGenerateTDAsync("plc", endpoint));
 
             Assert.Contains(EndpointFormat, error.Message);
         }
@@ -496,6 +496,40 @@ namespace UAEdgeTranslator.Tests
             finally
             {
                 silent.Stop();
+            }
+        }
+
+        [Fact]
+        public async Task A_device_that_closes_the_accepted_connection_points_to_the_AMS_route()
+        {
+            // TwinCAT accepts the TCP connection of an address it has no AMS route for and closes it at once
+            System.Net.Sockets.TcpListener closing = new(System.Net.IPAddress.Loopback, 0);
+            closing.Start();
+            try
+            {
+                int tcpPort = ((System.Net.IPEndPoint)closing.LocalEndpoint).Port;
+                Task accept = Task.Run(async () =>
+                {
+                    using System.Net.Sockets.Socket peer = await closing.AcceptSocketAsync();
+                    peer.Close();
+                });
+
+                await using BeckhoffAsset asset = new();
+                Assert.Null(AdsEndpoint.TryParse($"ads://127.0.0.1:{tcpPort}/5.24.37.144.1.1:851/", out AdsEndpoint endpoint));
+                using CancellationTokenSource cancel = new(TimeSpan.FromSeconds(30));
+
+                await asset.ConnectAsync(endpoint, cancel.Token);
+                await accept;
+
+                Assert.False(asset.IsConnected);
+                Assert.DoesNotContain("Nothing accepted a connection", asset.LastConnectError);
+                Assert.Contains($"accepted the connection on the AMS/TCP port {tcpPort} of 127.0.0.1 and closed it", asset.LastConnectError);
+                Assert.Contains("no AMS route", asset.LastConnectError);
+                Assert.Contains(BeckhoffAsset.SourceNetIdVariable, asset.LastConnectError);
+            }
+            finally
+            {
+                closing.Stop();
             }
         }
 

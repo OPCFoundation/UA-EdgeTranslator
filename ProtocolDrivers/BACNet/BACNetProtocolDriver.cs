@@ -105,12 +105,12 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             return string.Empty;
         }
 
-        public IEnumerable<string> Discover()
+        public async Task<IReadOnlyList<string>> DiscoverAsync(CancellationToken cancellationToken = default)
         {
             lock (_discoveryLock)
             {
                 // Reset previous discovery results and avoid accumulating handlers
-                // when Discover() is called more than once.
+                // when DiscoverAsync() is called more than once.
                 _discoveredAssets.Clear();
                 if (_client == null)
                 {
@@ -124,7 +124,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                 _client.WhoIs();
             }
 
-            Thread.Sleep(10000);
+            await Task.Delay(10000, cancellationToken).ConfigureAwait(false);
 
             lock (_discoveryLock)
             {
@@ -153,7 +153,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         /// as a property, every Notification Class object as an event, and the alarm services as the actions
         /// GetCurrentEvents and AcknowledgeEvent.
         /// </summary>
-        public ThingDescription BrowseAndGenerateTD(string assetName, string assetEndpoint)
+        public async Task<ThingDescription> BrowseAndGenerateTDAsync(string assetName, string assetEndpoint, CancellationToken cancellationToken = default)
         {
             string problem = BACnetUri.TryParseBase(assetEndpoint, out string host, out int port, out uint device);
             if (problem != null)
@@ -162,8 +162,9 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             }
 
             ThingDescription td = NewThingDescription(assetName, assetEndpoint.Trim());
-            using CancellationTokenSource timeout = new(s_browseTimeout);
-            Task.Run(() => BrowseAsync(td, host, port, device, timeout.Token)).GetAwaiter().GetResult();
+            using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(s_browseTimeout);
+            await BrowseAsync(td, host, port, device, timeout.Token).ConfigureAwait(false);
             return td;
         }
 

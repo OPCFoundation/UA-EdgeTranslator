@@ -5,6 +5,8 @@ namespace Opc.Ua.Edge.Translator
     using System;
     using System.Security.Cryptography;
     using System.Security.Cryptography.X509Certificates;
+    using System.Threading;
+    using System.Threading.Tasks;
 
     /// <summary>
     /// Produces <see cref="X509Certificate2"/> instances suitable for use as a TLS server
@@ -29,7 +31,7 @@ namespace Opc.Ua.Edge.Translator
         /// The certificate manager is not initialised yet, or no certificate with a
         /// private key is available.
         /// </exception>
-        public static X509Certificate2 GetApplicationCertificate(ApplicationConfiguration configuration)
+        public static async Task<X509Certificate2> GetApplicationCertificateAsync(ApplicationConfiguration configuration, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(configuration);
 
@@ -40,10 +42,9 @@ namespace Opc.Ua.Edge.Translator
             CertificateIdentifier identifier = configuration.SecurityConfiguration?.ApplicationCertificate
                 ?? throw new InvalidOperationException("No OPC UA application certificate is configured.");
 
-            Certificate certificate = AsyncBridge.RunSync(
-                () => manager.CertificateProvider
-                    .GetPrivateKeyCertificateAsync(identifier, null, configuration.ApplicationUri)
-                    .AsTask());
+            Certificate certificate = await manager.CertificateProvider
+                .GetPrivateKeyCertificateAsync(identifier, null, configuration.ApplicationUri, cancellationToken)
+                .ConfigureAwait(false);
 
             if (certificate == null)
             {

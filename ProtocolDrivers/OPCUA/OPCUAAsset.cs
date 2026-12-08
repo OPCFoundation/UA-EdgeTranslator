@@ -670,7 +670,7 @@ using Opc.Ua;
         /// (which includes UA Properties, since Properties are Variables with a PropertyType
         /// type definition) found in the address space, with the full dot-notation browse path.
         /// </summary>
-        public List<BrowsedNode> BrowseObjectsFolder()
+        public async Task<List<BrowsedNode>> BrowseObjectsFolderAsync(CancellationToken cancellationToken = default)
         {
             List<BrowsedNode> results = new();
 
@@ -680,12 +680,12 @@ using Opc.Ua;
             }
 
             HashSet<NodeId> visited = new();
-            BrowseRecursive(ObjectIds.ObjectsFolder, string.Empty, results, visited);
+            await BrowseRecursiveAsync(ObjectIds.ObjectsFolder, string.Empty, results, visited, cancellationToken).ConfigureAwait(false);
 
             return results;
         }
 
-        private void BrowseRecursive(NodeId nodeId, string parentPath, List<BrowsedNode> results, HashSet<NodeId> visited)
+        private async Task BrowseRecursiveAsync(NodeId nodeId, string parentPath, List<BrowsedNode> results, HashSet<NodeId> visited, CancellationToken cancellationToken)
         {
             if (nodeId.IsNull)
             {
@@ -714,12 +714,12 @@ using Opc.Ua;
 
             try
             {
-                BrowseResponse browseResponse = _session.BrowseAsync(
+                BrowseResponse browseResponse = await _session.BrowseAsync(
                     null,
                     null,
                     0u,
                     nodesToBrowse,
-                    CancellationToken.None).AsTask().GetAwaiter().GetResult();
+                    cancellationToken).ConfigureAwait(false);
 
                 // A null ArrayOf reports Count == 0, so this covers the old null check.
                 ArrayOf<BrowseResult> browseResults = browseResponse.Results;
@@ -746,11 +746,11 @@ using Opc.Ua;
                 {
                     ArrayOf<ByteString> continuationPoints = new(new[] { continuationPoint });
 
-                    BrowseNextResponse browseNextResponse = _session.BrowseNextAsync(
+                    BrowseNextResponse browseNextResponse = await _session.BrowseNextAsync(
                         null,
                         false,
                         continuationPoints,
-                        CancellationToken.None).AsTask().GetAwaiter().GetResult();
+                        cancellationToken).ConfigureAwait(false);
 
                     ArrayOf<BrowseResult> nextResults = browseNextResponse.Results;
                     if (nextResults.Count == 0 || StatusCode.IsBad(nextResults[0].StatusCode))
@@ -762,7 +762,7 @@ using Opc.Ua;
                     continuationPoint = nextResults[0].ContinuationPoint;
                 }
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 Log.Logger.Warning($"Failed to browse node {nodeId}: {ex.Message}");
                 return;
@@ -812,7 +812,7 @@ using Opc.Ua;
                 // argument properties are read here, not recursed into as tags.
                 if (reference.NodeClass == NodeClass.Method)
                 {
-                    BrowsedNode method = BuildBrowsedMethod(nodeId, childNodeId, childPath);
+                    BrowsedNode method = await BuildBrowsedMethodAsync(nodeId, childNodeId, childPath, cancellationToken).ConfigureAwait(false);
                     if (method != null)
                     {
                         results.Add(method);
@@ -824,7 +824,7 @@ using Opc.Ua;
                 // Only add variables to the results, but keep recursing through objects since variables can be nested under objects or other variables (e.g. Properties).
                 if (reference.NodeClass == NodeClass.Variable)
                 {
-                    BrowsedNode node = BuildBrowsedNode(childNodeId, childPath);
+                    BrowsedNode node = await BuildBrowsedNodeAsync(childNodeId, childPath, cancellationToken).ConfigureAwait(false);
                     if (node != null)
                     {
                         results.Add(node);
@@ -832,7 +832,7 @@ using Opc.Ua;
                 }
 
                 // Variables can themselves have children (e.g. UA Properties), so always recurse.
-                BrowseRecursive(childNodeId, childPath, results, visited);
+                await BrowseRecursiveAsync(childNodeId, childPath, results, visited, cancellationToken).ConfigureAwait(false);
             }
         }
 
@@ -845,7 +845,7 @@ using Opc.Ua;
             }
         }
 
-        private BrowsedNode BuildBrowsedMethod(NodeId objectId, NodeId methodId, string browsePath)
+        private async Task<BrowsedNode> BuildBrowsedMethodAsync(NodeId objectId, NodeId methodId, string browsePath, CancellationToken cancellationToken)
         {
             try
             {
@@ -865,19 +865,22 @@ using Opc.Ua;
                     }
                 });
 
-                BrowseResponse response = _session.BrowseAsync(null, null, 0u, nodesToBrowse, CancellationToken.None).AsTask().GetAwaiter().GetResult();
+                BrowseResponse response = await _session.BrowseAsync(null, null, 0u, nodesToBrowse, cancellationToken).ConfigureAwait(false);
                 if (response.Results.Count > 0 && StatusCode.IsGood(response.Results[0].StatusCode))
                 {
-                    foreach (ReferenceDescription argument in response.Results[0].References)
+                    // ArrayOf enumerates a span, which cannot live across the awaits below.
+                    List<ReferenceDescription> arguments = new();
+                    AddReferences(arguments, response.Results[0].References);
+                    foreach (ReferenceDescription argument in arguments)
                     {
                         string name = argument.BrowseName.Name;
                         if (name == BrowseNames.InputArguments)
                         {
-                            inputs = ReadArguments(ExpandedNodeId.ToNodeId(argument.NodeId, _session.NamespaceUris));
+                            inputs = await ReadArgumentsAsync(ExpandedNodeId.ToNodeId(argument.NodeId, _session.NamespaceUris), cancellationToken).ConfigureAwait(false);
                         }
                         else if (name == BrowseNames.OutputArguments)
                         {
-                            outputs = ReadArguments(ExpandedNodeId.ToNodeId(argument.NodeId, _session.NamespaceUris));
+                            outputs = await ReadArgumentsAsync(ExpandedNodeId.ToNodeId(argument.NodeId, _session.NamespaceUris), cancellationToken).ConfigureAwait(false);
                         }
                     }
                 }
@@ -891,17 +894,17 @@ using Opc.Ua;
                     OutputArguments = outputs
                 };
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 Log.Logger.Warning($"Failed to read the arguments of method {methodId}: {ex.Message}");
                 return null;
             }
         }
 
-        private Dictionary<string, Property> ReadArguments(NodeId argumentsId)
+        private async Task<Dictionary<string, Property>> ReadArgumentsAsync(NodeId argumentsId, CancellationToken cancellationToken)
         {
             ArrayOf<ReadValueId> nodesToRead = new(new[] { new ReadValueId() { NodeId = argumentsId, AttributeId = Attributes.Value } });
-            ReadResponse readResponse = _session.ReadAsync(null, 0, TimestampsToReturn.Neither, nodesToRead, CancellationToken.None).AsTask().GetAwaiter().GetResult();
+            ReadResponse readResponse = await _session.ReadAsync(null, 0, TimestampsToReturn.Neither, nodesToRead, cancellationToken).ConfigureAwait(false);
             if (readResponse.Results.Count == 0 || VariantConversion.ToClrValue(readResponse.Results[0].WrappedValue) is not System.Collections.IEnumerable values)
             {
                 return null;
@@ -929,7 +932,7 @@ using Opc.Ua;
             return arguments.Count > 0 ? arguments : null;
         }
 
-        private BrowsedNode BuildBrowsedNode(NodeId nodeId, string browsePath)
+        private async Task<BrowsedNode> BuildBrowsedNodeAsync(NodeId nodeId, string browsePath, CancellationToken cancellationToken)
         {
             try
             {
@@ -940,12 +943,12 @@ using Opc.Ua;
                     new ReadValueId() { NodeId = nodeId, AttributeId = Attributes.AccessLevel }
                 });
 
-                ReadResponse readResponse = _session.ReadAsync(
+                ReadResponse readResponse = await _session.ReadAsync(
                     null,
                     0,
                     TimestampsToReturn.Neither,
                     nodesToRead,
-                    CancellationToken.None).AsTask().GetAwaiter().GetResult();
+                    cancellationToken).ConfigureAwait(false);
 
                 // A null ArrayOf reports Count == 0, so this covers the old null check.
                 ArrayOf<DataValue> values = readResponse.Results;
@@ -982,7 +985,7 @@ using Opc.Ua;
                     ReadOnly = !writable
                 };
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 Log.Logger.Warning($"Failed to read attributes for node {nodeId}: {ex.Message}");
                 return null;

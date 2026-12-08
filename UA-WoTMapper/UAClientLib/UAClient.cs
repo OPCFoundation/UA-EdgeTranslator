@@ -124,7 +124,7 @@ namespace WotOpcUaMapper.UAClientLib
 
             // load dependencies (depth-first) then the main nodeset
             await LoadDependenciesRecursiveAsync(mainXml, nodeManager, dependencyResolver, loaded).ConfigureAwait(false);
-            LoadSingleNodeset(mainXml, nodeManager, loaded);
+            await LoadSingleNodesetAsync(mainXml, nodeManager, loaded).ConfigureAwait(false);
 
             // connect a client session to the just-started server
             var configuredEndpoint = new ConfiguredEndpoint(null, selectedEndpoint,
@@ -168,7 +168,7 @@ namespace WotOpcUaMapper.UAClientLib
             }
 
             await LoadDependenciesRecursiveAsync(xml, nodeManager, dependencyResolver, loaded).ConfigureAwait(false);
-            LoadSingleNodeset(xml, nodeManager, loaded);
+            await LoadSingleNodesetAsync(xml, nodeManager, loaded).ConfigureAwait(false);
             MissingNamespaces.RemoveAll(LoadedNamespaces.ContainsKey);
 
             await _session.FetchNamespaceTablesAsync().ConfigureAwait(false);
@@ -205,14 +205,14 @@ namespace WotOpcUaMapper.UAClientLib
 
                 // resolve the dependency's own dependencies first
                 await LoadDependenciesRecursiveAsync(depXml, nodeManager, resolver, loaded).ConfigureAwait(false);
-                LoadSingleNodeset(depXml, nodeManager, loaded, version);
+                await LoadSingleNodesetAsync(depXml, nodeManager, loaded, version).ConfigureAwait(false);
             }
         }
 
-        private void LoadSingleNodeset(string xml, NodesetFileNodeManager nodeManager, HashSet<string> loaded, string? requestedVersion = null)
+        private async Task LoadSingleNodesetAsync(string xml, NodesetFileNodeManager nodeManager, HashSet<string> loaded, string? requestedVersion = null)
         {
             nodeManager.AddNamespace(xml);
-            nodeManager.AddNodes(xml);
+            await nodeManager.AddNodesAsync(xml).ConfigureAwait(false);
 
             var (ns, loadedVersion) = ParseModelNamespaceAndVersion(xml);
             if (!string.IsNullOrEmpty(ns))
