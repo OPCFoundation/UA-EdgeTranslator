@@ -43,8 +43,8 @@ namespace Opc.Ua.Edge.Translator
                 ManufacturerName = "OPC Foundation",
                 ProductName = "UA Edge Translator",
                 ProductUri = "http://opcfoundation.org/UA/EdgeTranslator",
-                SoftwareVersion = Utils.GetAssemblySoftwareVersion(),
-                BuildNumber = Utils.GetAssemblyBuildNumber(),
+                SoftwareVersion = AppVersion.Version,
+                BuildNumber = AppVersion.BuildNumber,
                 BuildDate = Utils.GetAssemblyTimestamp()
             };
 

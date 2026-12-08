@@ -18,10 +18,6 @@
     <!-- Visual Studio's Debug (fast mode) container builds the first Dockerfile stage by
          default, which is the copilot-cli download stage; build the runtime stage instead. -->
     <DockerfileFastModeStage>base</DockerfileFastModeStage>
-    <!-- Build number shown on the Overview page. CI passes /p:BuildNumber (the
-         GitHub run number); local builds default to 0. -->
-    <BuildNumber Condition="'$(BuildNumber)' == ''">0</BuildNumber>
-    <FileVersion>$(VersionPrefix).$(BuildNumber)</FileVersion>
     <!-- F5 / "Docker" launch profile run arguments. We deliberately do NOT
          pass the privileged flag here. Drivers that need raw hardware access
          (LoRaWAN serial, Matter BLE, Modbus RTU) should add only the

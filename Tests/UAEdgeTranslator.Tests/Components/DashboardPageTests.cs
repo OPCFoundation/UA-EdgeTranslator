@@ -60,8 +60,11 @@ namespace Opc.Ua.Edge.Translator.Tests.Components
 		{
 			IRenderedComponent<Overview> page = Render<Overview>();
 
-			Assert.Matches(@"<span class=""kv-key"">Version</span><span class=""kv-value"">\d+\.\d+\.\d+</span>", page.Markup);
+			// major.minor.patch.build, whose last part is the build number shown below it.
+			Assert.Matches(@"<span class=""kv-key"">Version</span><span class=""kv-value"">\d+\.\d+\.\d+\.\d+</span>", page.Markup);
+			Assert.Contains($"<span class=\"kv-key\">Version</span><span class=\"kv-value\">{AppVersion.Version}</span>", page.Markup, System.StringComparison.Ordinal);
 			Assert.Matches(@"<span class=""kv-key"">Build</span><span class=""kv-value mono"">\d+( \([0-9a-f]+\))?</span>", page.Markup);
+			Assert.Contains($"<span class=\"kv-key\">Build</span><span class=\"kv-value mono\">{AppVersion.BuildNumber}", page.Markup, System.StringComparison.Ordinal);
 		}
         [Fact]
         public void OpcUaSettings_renders_security_policies_and_limits()

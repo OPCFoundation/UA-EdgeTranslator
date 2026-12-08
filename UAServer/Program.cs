@@ -227,7 +227,8 @@
                 ?? "unknown";
 
             Log.Logger.Information(
-                "UA Edge Translator starting. Version={Version}, Runtime={Runtime}, OS={OS}, Architecture={Arch}",
+                "UA Edge Translator starting. Version={Version} ({InformationalVersion}), Runtime={Runtime}, OS={OS}, Architecture={Arch}",
+                AppVersion.Version,
                 informationalVersion,
                 RuntimeInformation.FrameworkDescription,
                 RuntimeInformation.OSDescription,

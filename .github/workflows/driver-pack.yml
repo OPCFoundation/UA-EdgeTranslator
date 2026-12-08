@@ -74,7 +74,8 @@ jobs:
             -c Release \
             -o drivers/_driverpack/${{ matrix.driver.name }} \
             -f net11.0 \
-            /p:PlatformTarget=AnyCPU
+            /p:PlatformTarget=AnyCPU \
+            /p:BuildNumber=${{ github.run_number }}
 
       - name: Upload staged drivers as artifact (debug aid)
         uses: actions/upload-artifact@v7
@@ -108,7 +109,7 @@ jobs:
       - name: Publish driver (self-contained folder with deps)
         run: |
           New-Item -ItemType Directory -Force -Path drivers/_driverpack/${{ matrix.driver.name }}
-          dotnet publish ${{ matrix.driver.csproj }} -c Release -o drivers/_driverpack/${{ matrix.driver.name }} -f net11.0-windows -r win-x86 -p:Platform=x86
+          dotnet publish ${{ matrix.driver.csproj }} -c Release -o drivers/_driverpack/${{ matrix.driver.name }} -f net11.0-windows -r win-x86 -p:Platform=x86 -p:BuildNumber=${{ github.run_number }}
 
       - name: Upload staged drivers as artifact (debug aid)
         uses: actions/upload-artifact@v7

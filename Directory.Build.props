@@ -14,7 +14,17 @@
 	<RepositoryUrl>https://github.com/OPCFoundation/UA-EdgeTranslator</RepositoryUrl>
 	<RepositoryType>git</RepositoryType>
 
-	<VersionPrefix>1.2.0</VersionPrefix>
+	<!--
+	Every project (server, protocol drivers, tools) is versioned
+	major.minor.patch.build. CI passes /p:BuildNumber (the GitHub run number);
+	local builds default to 0. The build number goes into the file version, which
+	the UI displays; the assembly version stays major.minor.patch.0 so protocol
+	drivers built in a different run still bind to the server's interfaces.
+	-->
+	<VersionPrefix>1.3.0</VersionPrefix>
+	<BuildNumber Condition="'$(BuildNumber)' == ''">0</BuildNumber>
+	<AssemblyVersion>$(VersionPrefix).0</AssemblyVersion>
+	<FileVersion>$(VersionPrefix).$(BuildNumber)</FileVersion>
 
 	<TreatWarningsAsErrors>true</TreatWarningsAsErrors>
 	<EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>

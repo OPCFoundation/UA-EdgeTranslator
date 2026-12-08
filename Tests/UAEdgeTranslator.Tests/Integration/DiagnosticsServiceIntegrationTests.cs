@@ -151,7 +151,8 @@ namespace Opc.Ua.Edge.Translator.Tests.Integration
             Assert.False(string.IsNullOrEmpty(mock.WoTBindingUri));
             Assert.Contains("MockProtocolDriver", mock.TypeName, System.StringComparison.Ordinal);
             Assert.False(string.IsNullOrEmpty(mock.Assembly));
-            Assert.False(string.IsNullOrEmpty(mock.Version));
+            // The driver's file version, which carries the build number: major.minor.patch.build.
+            Assert.Matches(@"^\d+\.\d+\.\d+\.\d+$", mock.Version);
         }
 
         // ----- WoT files -----------------------------------------------------

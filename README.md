@@ -418,6 +418,8 @@ Alongside the OPC UA control/data plane, UA Edge Translator hosts a lightweight,
 
 The UI provides the following sections:
 
+> **Version:** UA Edge Translator and its protocol drivers are versioned `major.minor.patch.build`, e.g. `1.3.0.42`. The version is set by `VersionPrefix` in [Directory.Build.props](Directory.Build.props); the build number is the GitHub Actions run number of the workflow that built the image or driver pack (`/p:BuildNumber=<n>`) and `0` for local builds. The full version is shown below the product name in the sidebar, on the Overview page (together with the build number and commit) and for each driver on the Protocol Drivers page; it is also reported as the OPC UA server's `SoftwareVersion` and `BuildNumber`.
+
 ### Overview (`/`)
 
 A live summary of the host: headline counters for connected vs. configured devices, loaded WoT files, available protocol drivers and current memory usage (working set), together with the application identity (name, Application/Product URIs, version, .NET runtime, host name and uptime) and the configured OPC UA server endpoints. A banner appears while the server is in [provisioning mode](#provisioning).
@@ -444,7 +446,7 @@ The southbound asset connection status — one row per onboarded asset, showing 
 
 ### Protocol Drivers (`/drivers`)
 
-The loaded southbound protocol drivers — one row per registered driver, showing its URI scheme, WoT binding URI, owning assembly and version. Drivers are discovered as DLLs from the `drivers/` folder at startup.
+The loaded southbound protocol drivers — one row per registered driver, showing its URI scheme, WoT binding URI, owning assembly and version (including the build number). Drivers are discovered as DLLs from the `drivers/` folder at startup.
 
 ![UA Edge Translator — Protocol Drivers page](docs/screenshots/diagnostics-protocol-drivers.png)
 

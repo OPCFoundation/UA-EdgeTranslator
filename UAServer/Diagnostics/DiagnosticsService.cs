@@ -13,7 +13,6 @@ namespace Opc.Ua.Edge.Translator.Diagnostics
     using System.Globalization;
     using System.IO;
     using System.Linq;
-    using System.Reflection;
     using System.Security.Cryptography;
     using System.Security.Cryptography.X509Certificates;
 using System.Threading.Tasks;
@@ -296,14 +295,13 @@ using System.Threading.Tasks;
                 try
                 {
                     Type type = driver.GetType();
-                    AssemblyName assembly = type.Assembly.GetName();
 
                     drivers.Add(new ProtocolDriverInfo(
                         driver.Scheme ?? string.Empty,
                         driver.WoTBindingUri ?? string.Empty,
                         type.FullName ?? type.Name,
-                        assembly.Name ?? string.Empty,
-                        assembly.Version?.ToString() ?? string.Empty));
+                        type.Assembly.GetName().Name ?? string.Empty,
+                        AppVersion.Of(type.Assembly)));
                 }
                 catch (Exception ex)
                 {
@@ -820,33 +818,16 @@ using System.Threading.Tasks;
 
         private static string GetVersion()
         {
-            Version version = typeof(Program).Assembly.GetName().Version;
-            return version is null ? "unknown" : version.ToString(3);
+            return string.IsNullOrEmpty(AppVersion.Version) ? "unknown" : AppVersion.Version;
         }
 
-        // Build number = the 4th component of the file version (the CI run number,
-        // 0 for local builds), followed by the short commit hash when the
-        // informational version carries one ("<version>+<sha>").
+        // The build number (the CI run number, 0 for local builds), followed by the
+        // short commit hash when the build knew it.
         private static string GetBuildNumber()
         {
-            Assembly assembly = typeof(Program).Assembly;
-
-            string build = "0";
-            string fileVersion = assembly.GetCustomAttribute<AssemblyFileVersionAttribute>()?.Version;
-            if (System.Version.TryParse(fileVersion, out Version parsed) && parsed.Revision >= 0)
-            {
-                build = Num(parsed.Revision);
-            }
-
-            string informational = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
-            int plus = informational?.IndexOf('+', StringComparison.Ordinal) ?? -1;
-            if (informational != null && plus >= 0 && plus < informational.Length - 1)
-            {
-                string commit = informational[(plus + 1)..];
-                return build + " (" + (commit.Length > 7 ? commit[..7] : commit) + ")";
-            }
-
-            return build;
+            return string.IsNullOrEmpty(AppVersion.Commit)
+                ? AppVersion.BuildNumber
+                : AppVersion.BuildNumber + " (" + AppVersion.Commit + ")";
         }
 
         private static string Num(IFormattable value)
