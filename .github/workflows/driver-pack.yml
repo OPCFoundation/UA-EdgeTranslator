@@ -319,16 +319,13 @@ jobs:
         with:
           dotnet-version: "11.0.x"
 
-      - name: Download driver pack
+      # One download for both, so the pattern always matches several artifacts: when a pattern
+      # matches a single artifact (e.g. msidriver-* with only Matter), download-artifact
+      # extracts it straight into path instead of path/<artifact name>.
+      - name: Download driver pack and Windows builds of drivers
         uses: actions/download-artifact@v8
         with:
-          pattern: driverpack-*
-          path: msi-drivers
-
-      - name: Download Windows builds of drivers
-        uses: actions/download-artifact@v8
-        with:
-          pattern: msidriver-*
+          pattern: "{driverpack,msidriver}-*"
           path: msi-drivers
 
       - name: Download signed driver allow-list

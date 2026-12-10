@@ -174,6 +174,10 @@ foreach ($runtimeDir in 'pki', 'settings', 'logs', 'nodesets', 'drivers') {
 
 if ($DriversDir) {
 	Write-Host "Staging the drivers from $DriversDir..."
+	$strayFiles = @(Get-ChildItem -File -Path (Join-Path $DriversDir '*') -Include *.dll, *.exe -Name)
+	if ($strayFiles) {
+		throw "$DriversDir contains driver files outside of a driver folder ($($strayFiles[0]), ...); was a single artifact extracted without its msidriver-<name> or driverpack-<name> folder?"
+	}
 	$driverDirs = [ordered]@{}
 	foreach ($dir in Get-ChildItem -Directory -Path $DriversDir | Sort-Object Name) {
 		if ($dir.Name -eq 'drivers-allowlist' -or $dir.Name -like 'msidriver-*') {
