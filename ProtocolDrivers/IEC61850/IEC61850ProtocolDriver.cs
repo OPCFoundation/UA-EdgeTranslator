@@ -11,22 +11,15 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
     using System.Threading;
     using System.Threading.Tasks;
 
-    public class IEC61850ProtocolDriver: IProtocolDriver
+    public class IEC61850ProtocolDriver : IProtocolDriver
     {
-        public string Scheme => "iec61850";
+        // Browsing generates properties for status, measured and setpoint values only, as
+        // configuration, description and control-block attributes would swamp the Thing Description.
+        private static readonly FunctionalConstraint[] _browsedFunctionalConstraints = [FunctionalConstraint.ST, FunctionalConstraint.MX, FunctionalConstraint.SP];
+
+        public string Scheme => IEC61850Endpoint.Scheme;
 
         public string WoTBindingUri => "https://www.w3.org/2019/wot/iec61850";
-
-        // Created lazily rather than in a field initialiser: constructing an
-        // IedConnection P/Invokes into the native 'iec61850' library, so an
-        // eager initialiser made merely *loading* this driver throw
-        // EntryPointNotFoundException wherever that native library is absent.
-        // DriverLoadContext instantiates every driver via
-        // Activator.CreateInstance at startup, so the failure took the driver
-        // out entirely instead of only failing an actual browse.
-        private IedConnection _client;
-
-        private IedConnection Client => _client ??= new IedConnection();
 
         public Task<IReadOnlyList<string>> DiscoverAsync(CancellationToken cancellationToken = default)
         {
@@ -34,13 +27,16 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             return Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
         }
 
-        // The IEC 61850 client library is synchronous.
+        // The IEC 61850 client library is synchronous, so the browse runs on the thread pool.
         public Task<ThingDescription> BrowseAndGenerateTDAsync(string assetName, string assetEndpoint, CancellationToken cancellationToken = default)
-            => Task.FromResult(BrowseAndGenerateTD(assetName, assetEndpoint));
+            => Task.Run(() => BrowseAndGenerateTD(assetName, assetEndpoint, cancellationToken), cancellationToken);
 
-        private ThingDescription BrowseAndGenerateTD(string assetName, string assetEndpoint)
+        private static ThingDescription BrowseAndGenerateTD(string assetName, string assetEndpoint, CancellationToken cancellationToken)
         {
-            var address = assetEndpoint.Split([':', '/']);
+            if (!IEC61850Endpoint.TryParse(assetEndpoint, out string host, out int port))
+            {
+                throw new ArgumentException($"Expected an IEC 61850 server address in the format iec61850://host[:port], not '{assetEndpoint}'.", nameof(assetEndpoint));
+            }
 
             ThingDescription td = new()
             {
@@ -50,121 +46,194 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                 Security = ["nosec_sc"],
                 Type = ["Thing"],
                 Name = assetName,
-                Base = assetEndpoint,
+                Base = IEC61850Endpoint.ToUri(host, port),
                 Title = assetName,
                 Properties = new Dictionary<string, Property>(),
                 Actions = new Dictionary<string, TDAction>()
             };
 
+            IedConnection client = IEC61850NativeLibrary.CreateConnection();
             try
             {
-                Client.Connect(address[1], 102);
+                client.Connect(host, port);
 
-                Log.Logger.Information("Connected to IEC61850 at " + address[1]);
+                Log.Logger.Information("Connected to IEC 61850 server {Host}:{Port}", host, port);
 
-                var mmsCon = Client.GetMmsConnection();
+                MmsServerIdentity identity = client.GetMmsConnection().GetServerIdentity();
+                Log.Logger.Information("IEC 61850 server identity: vendor {Vendor}, model {Model}, revision {Revision}", identity.vendorName, identity.modelName, identity.revision);
 
-                var identity = mmsCon.GetServerIdentity();
-
-                Log.Logger.Information("Vendor:   " + identity.vendorName);
-                Log.Logger.Information("Model:    " + identity.modelName);
-                Log.Logger.Information("Revision: " + identity.revision);
-
-                var serverDirectory = Client.GetServerDirectory(false);
-
-                foreach (var ldName in serverDirectory)
+                foreach (string ldName in client.GetServerDirectory(false))
                 {
-                    Log.Logger.Information("LD: " + ldName);
-
-                    var lnNames = Client.GetLogicalDeviceDirectory(ldName);
-
-                    foreach (var lnName in lnNames)
+                    foreach (string lnName in client.GetLogicalDeviceDirectory(ldName))
                     {
-                        Log.Logger.Information("  LN: " + lnName);
+                        string lnReference = ldName + "/" + lnName;
 
-                        var logicalNodeReference = ldName + "/" + lnName;
-
-                        // discover data objects
-                        var dataObjects = Client.GetLogicalNodeDirectory(logicalNodeReference, ACSIClass.ACSI_CLASS_DATA_OBJECT);
-
-                        foreach (var dataObject in dataObjects)
+                        foreach (string dataObject in client.GetLogicalNodeDirectory(lnReference, ACSIClass.ACSI_CLASS_DATA_OBJECT))
                         {
-                            Log.Logger.Information("    DO: " + dataObject);
+                            cancellationToken.ThrowIfCancellationRequested();
 
-                            var dataDirectory = Client.GetDataDirectoryFC(logicalNodeReference + "." + dataObject);
+                            string doReference = lnReference + "." + dataObject;
 
-                            foreach (var dataDirectoryElement in dataDirectory)
+                            foreach (string element in client.GetDataDirectoryFC(doReference))
                             {
-                                var daReference = logicalNodeReference + "." + dataObject + "." + ObjectReference.getElementName(dataDirectoryElement);
-
-                                // get the type specification of a variable
-                                var specification = Client.GetVariableSpecification(daReference, ObjectReference.getFC(dataDirectoryElement));
-
-                                Log.Logger.Information("      DA/SDO: [" + ObjectReference.getFC(dataDirectoryElement) + "] " +
-                                                   ObjectReference.getElementName(dataDirectoryElement) + " : " + specification.GetType()
-                                                   + "(" + specification.Size() + ")");
-
-                                if (specification.GetType() == MmsType.MMS_STRUCTURE)
+                                FunctionalConstraint fc = ObjectReference.getFC(element);
+                                if (Array.IndexOf(_browsedFunctionalConstraints, fc) < 0)
                                 {
-                                    foreach (MmsVariableSpecification elementSpec in specification)
-                                    {
-                                        Log.Logger.Information("           " + elementSpec.GetName() + " : " + elementSpec.GetType());
-                                    }
+                                    continue;
                                 }
+
+                                string daReference = doReference + "." + ObjectReference.getElementName(element);
+                                MmsVariableSpecification specification = client.GetVariableSpecification(daReference, fc);
+                                AddProperties(td.Properties, daReference, fc, specification);
                             }
-                        }
-
-                        // discover data sets
-                        var dataSets = Client.GetLogicalNodeDirectory(logicalNodeReference, ACSIClass.ACSI_CLASS_DATA_SET);
-                        foreach (var dataSet in dataSets)
-                        {
-                            Log.Logger.Information("    Dataset: " + dataSet);
-                        }
-
-                        // discover unbuffered report control blocks
-                        var urcbs = Client.GetLogicalNodeDirectory(logicalNodeReference, ACSIClass.ACSI_CLASS_URCB);
-
-                        foreach (var urcb in urcbs)
-                        {
-                            Log.Logger.Information("    URCB: " + urcb);
-                        }
-
-                        // discover buffered report control blocks
-                        var brcbs = Client.GetLogicalNodeDirectory(logicalNodeReference, ACSIClass.ACSI_CLASS_BRCB);
-
-                        foreach (var brcb in brcbs)
-                        {
-                            Log.Logger.Information("    BRCB: " + brcb);
                         }
                     }
                 }
 
-                Client.Abort();
+                Log.Logger.Information("Generated {Count} properties for IEC 61850 server {Host}:{Port}", td.Properties.Count, host, port);
             }
-            catch (IedConnectionException e)
+            catch (IedConnectionException ex)
             {
-                Log.Logger.Information(e.Message);
+                Log.Logger.Warning(ex, "Could not browse IEC 61850 server {Host}:{Port}", host, port);
+            }
+            finally
+            {
+                try
+                {
+                    client.Abort();
+                }
+                catch (IedConnectionException)
+                {
+                    // never connected or already closed
+                }
+
+                client.Dispose();
             }
 
             return td;
         }
 
-        public async Task<AssetConnection> CreateAndConnectAssetAsync(ThingDescription td, CancellationToken cancellationToken = default)
+        private static void AddProperties(Dictionary<string, Property> properties, string reference, FunctionalConstraint fc, MmsVariableSpecification specification)
         {
-            byte unitId = 1;
-            unitId = 1;
+            MmsType type = specification.GetType();
 
-            string[] address = td.Base.Split([':', '/']);
-            if ((address.Length != 6) || (address[0] != "iec61850"))
+            if (type == MmsType.MMS_STRUCTURE)
             {
-                throw new Exception("Expected IEC61850 device address in the format iec61850://ipaddress:port!");
+                foreach (MmsVariableSpecification child in specification)
+                {
+                    AddProperties(properties, reference + "." + child.GetName(), fc, child);
+                }
+
+                return;
             }
 
-            // check if we can reach the IEC61850 asset
-            IEC61850Asset asset = new();
-            await asset.ConnectAsync(address[3] + ":" + address[4], int.Parse(address[5])).ConfigureAwait(false);
+            if (!TryMapType(type, specification.Size(), out TypeEnum propertyType, out TypeString formType))
+            {
+                return;
+            }
 
-            return new AssetConnection(asset, unitId);
+            properties.TryAdd(CreatePropertyName(reference, fc), CreateProperty(new IEC61850Address(reference, fc), propertyType, formType));
+        }
+
+        /// <summary>The property name for a data attribute: the object reference with '/' and '.' replaced, plus the FC.</summary>
+        public static string CreatePropertyName(string reference, FunctionalConstraint fc)
+        {
+            ArgumentNullException.ThrowIfNull(reference);
+
+            return reference.Replace('/', '_').Replace('.', '_') + "_" + fc;
+        }
+
+        public static Property CreateProperty(IEC61850Address address, TypeEnum propertyType, TypeString formType)
+        {
+            // status and measured values are read-only in IEC 61850
+            bool readOnly = address.FunctionalConstraint != FunctionalConstraint.SP;
+
+            GenericForm form = new()
+            {
+                Href = address.ToHref(),
+                Op = readOnly ? [Op.Readproperty, Op.Observeproperty] : [Op.Readproperty, Op.Observeproperty, Op.Writeproperty],
+                Type = formType,
+                PollingTime = 1000
+            };
+
+            return new Property()
+            {
+                Type = propertyType,
+                ReadOnly = readOnly,
+                Observable = true,
+                Forms = [form]
+            };
+        }
+
+        /// <summary>Maps an MMS basic type and its size in bits to WoT property and form types.</summary>
+        public static bool TryMapType(MmsType type, int size, out TypeEnum propertyType, out TypeString formType)
+        {
+            switch (type)
+            {
+                case MmsType.MMS_BOOLEAN:
+                    propertyType = TypeEnum.Boolean;
+                    formType = TypeString.Boolean;
+                    return true;
+
+                case MmsType.MMS_INTEGER:
+                    propertyType = TypeEnum.Integer;
+                    formType = size > 32 ? TypeString.Long : TypeString.Integer;
+                    return true;
+
+                case MmsType.MMS_UNSIGNED:
+                    propertyType = TypeEnum.Integer;
+                    formType = size > 16 ? TypeString.Long : TypeString.UnsignedShort;
+                    return true;
+
+                case MmsType.MMS_BIT_STRING:
+                    propertyType = TypeEnum.Integer;
+                    formType = TypeString.Long;
+                    return true;
+
+                case MmsType.MMS_FLOAT:
+                    propertyType = TypeEnum.Number;
+                    formType = size > 32 ? TypeString.Double : TypeString.Float;
+                    return true;
+
+                case MmsType.MMS_VISIBLE_STRING:
+                case MmsType.MMS_STRING:
+                    propertyType = TypeEnum.String;
+                    formType = TypeString.String;
+                    return true;
+
+                case MmsType.MMS_UTC_TIME:
+                    propertyType = TypeEnum.String;
+                    formType = TypeString.DateTime;
+                    return true;
+
+                default:
+                    propertyType = default;
+                    formType = default;
+                    return false;
+            }
+        }
+
+        public async Task<AssetConnection> CreateAndConnectAssetAsync(ThingDescription td, CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(td);
+
+            if (!IEC61850Endpoint.TryParse(td.Base, out string host, out int port) || !td.Base.Contains("://", StringComparison.Ordinal))
+            {
+                throw new ArgumentException($"Expected an IEC 61850 server address in the format iec61850://host[:port], not '{td.Base}'.", nameof(td));
+            }
+
+            IEC61850Asset asset = new();
+            try
+            {
+                await asset.ConnectAsync(host, port, cancellationToken).ConfigureAwait(false);
+            }
+            catch
+            {
+                await asset.DisposeAsync().ConfigureAwait(false);
+                throw;
+            }
+
+            return new AssetConnection(asset, 1);
         }
 
         public AssetTag CreateTag(
@@ -178,16 +247,19 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         {
             GenericForm iec61850Form = JsonConvert.DeserializeObject<GenericForm>(form.ToString());
 
+            // reject malformed hrefs when the asset is created rather than on every read
+            IEC61850Address address = IEC61850Address.Parse(iec61850Form.Href);
+
             return new AssetTag()
             {
                 Name = variableId,
-                Address = iec61850Form.Href,
+                Address = address.ToHref(),
                 UnitID = unitId,
                 Type = iec61850Form.Type.ToString(),
+                PollingInterval = (int)iec61850Form.PollingTime,
                 MappedUAExpandedNodeID = mappedUAExpandedNodeId,
                 MappedUAFieldPath = mappedUAFieldPath
             };
-
         }
     }
 }

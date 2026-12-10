@@ -32,8 +32,14 @@
     <PackageVersion Include="Microsoft.Copilot.SDK" Version="2.0.5" />
     <!-- Engineering tool integration -->
     <PackageVersion Include="Aml.Engine" Version="4.5.2" />
+    <!-- Windows service hosting (Windows MSI installation) -->
+    <PackageVersion Include="Microsoft.Extensions.Hosting.WindowsServices" Version="11.0.1" />
     <!-- Tooling / build -->
     <PackageVersion Include="Microsoft.VisualStudio.Azure.Containers.Tools.Targets" Version="1.23.0" />
+    <!-- WiX extensions of the Windows MSI (Installer\UAEdgeTranslator.Installer.wixproj); keep in step with its WixToolset.Sdk version -->
+    <PackageVersion Include="WixToolset.UI.wixext" Version="6.0.2" />
+    <PackageVersion Include="WixToolset.Util.wixext" Version="6.0.2" />
+    <PackageVersion Include="WixToolset.Firewall.wixext" Version="6.0.2" />
     <!-- Protocol drivers -->
     <PackageVersion Include="BACnet" Version="4.0.0" />
     <PackageVersion Include="Viscon.Communication.Ads" Version="0.2.0" />

@@ -1,0 +1,241 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Windows Installer package of UA Edge Translator. It installs the self-contained server
+  and the protocol drivers of the driver pack (including the signed driver allow-list,
+  when present) and registers the translator as the Windows service "UAEdgeTranslator".
+  Build it with Installer\build-msi.ps1, which stages ServerDir and DriversDir; see the
+  "Installing on Windows (MSI)" section of README.md for the supported msiexec properties.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+	 xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util"
+	 xmlns:fw="http://wixtoolset.org/schemas/v4/wxs/firewall">
+
+  <?define ServiceName = "UAEdgeTranslator" ?>
+  <?define RegistryRoot = "SOFTWARE\OPC Foundation\UA Edge Translator" ?>
+  <?define EnvironmentKey = "$(var.RegistryRoot)\Environment" ?>
+  <!-- Only SYSTEM and Administrators may read the credentials, keys and logs of the service. -->
+  <?define ProtectedFolderSddl = "D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)" ?>
+  <?define ProtectedKeySddl = "D:PAI(A;CI;KA;;;SY)(A;CI;KA;;;BA)" ?>
+  <?include Conditions.wxi ?>
+
+  <!-- The x64 and x86 packages share the upgrade code: they install the same service, so
+	   installing one replaces the other. -->
+  <Package Name="UA Edge Translator"
+		   Manufacturer="OPC Foundation"
+		   Version="$(var.ProductVersion)"
+		   UpgradeCode="4B1BAFD4-D8E3-419E-A260-81FC396E0115"
+		   Scope="perMachine"
+		   Language="1033">
+
+	<SummaryInformation Description="UA Edge Translator $(var.ProductVersion) ($(sys.BUILDARCH))" />
+
+	<!-- The build number is the fourth version field, which Windows Installer ignores when
+		 comparing versions, so builds of the same release must be allowed to upgrade each other. -->
+	<MajorUpgrade AllowSameVersionUpgrades="yes"
+				  DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
+
+	<MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+	<Property Id="ARPURLINFOABOUT" Value="https://github.com/OPCFoundation/UA-EdgeTranslator" />
+	<Property Id="ARPHELPLINK" Value="https://github.com/OPCFoundation/UA-EdgeTranslator/issues" />
+
+	<!-- Configuration that can be passed on the msiexec command line or entered in the UI. -->
+	<Property Id="OPCUA_USERNAME" Secure="yes" />
+	<Property Id="OPCUA_PASSWORD" Secure="yes" Hidden="yes" />
+	<Property Id="APP_NAME" Secure="yes" />
+	<Property Id="FIREWALL" Value="1" Secure="yes" />
+
+	<!-- Set once credentials were stored by an earlier installation. Read from a marker
+		 rather than from the protected Environment key, so the password is never read back. -->
+	<Property Id="CREDENTIALS_CONFIGURED" Secure="yes">
+	  <RegistrySearch Id="CredentialsConfiguredSearch"
+					  Root="HKLM"
+					  Key="$(var.RegistryRoot)"
+					  Name="CredentialsConfigured"
+					  Type="raw" />
+	</Property>
+
+	<!-- The UI enforces the credentials on the configuration dialog; this aborts unattended
+		 installations (/qn, /qb) without them, before anything is installed. -->
+	<CustomAction Id="RequireCredentials"
+				  Error="UA Edge Translator requires an OPC UA username and password. Pass both OPCUA_USERNAME and OPCUA_PASSWORD on the msiexec command line or enter them in the setup dialog." />
+	<InstallExecuteSequence>
+	  <Custom Action="RequireCredentials" After="LaunchConditions" Condition="$(var.CredentialsMissing)" />
+	</InstallExecuteSequence>
+
+	<Feature Id="Main" Title="UA Edge Translator" AllowAbsent="no">
+	  <ComponentGroupRef Id="ServerComponents" />
+	  <ComponentGroupRef Id="DriverComponents" />
+	  <ComponentGroupRef Id="ServiceComponents" />
+	  <ComponentGroupRef Id="DataFolderComponents" />
+	  <ComponentGroupRef Id="ConfigurationComponents" />
+	</Feature>
+
+	<UIRef Id="EdgeTranslatorUI" />
+	<WixVariable Id="WixUILicenseRtf" Value="License.rtf" />
+  </Package>
+
+  <Fragment>
+	<StandardDirectory Id="ProgramFiles6432Folder">
+	  <Directory Id="OPCFOUNDATIONFOLDER" Name="OPC Foundation">
+		<Directory Id="INSTALLFOLDER" Name="UA Edge Translator">
+		  <Directory Id="DRIVERSFOLDER" Name="drivers" />
+		  <Directory Id="PKIFOLDER" Name="pki" />
+		  <Directory Id="SETTINGSFOLDER" Name="settings" />
+		  <Directory Id="LOGSFOLDER" Name="logs" />
+		  <Directory Id="NODESETSFOLDER" Name="nodesets" />
+		</Directory>
+	  </Directory>
+	</StandardDirectory>
+	<StandardDirectory Id="ProgramMenuFolder">
+	  <Directory Id="PROGRAMMENUFOLDER" Name="UA Edge Translator" />
+	</StandardDirectory>
+  </Fragment>
+
+  <!-- The self-contained server (dotnet publish output). The executable is authored
+	   separately because the service is registered on it. Runtime data folders (pki,
+	   settings, logs, nodesets, drivers) are removed by build-msi.ps1 and rejected by the
+	   CheckStagedPayload target, so keys created by a local run are never shipped. -->
+  <Fragment>
+	<ComponentGroup Id="ServerComponents" Directory="INSTALLFOLDER">
+	  <Files Include="$(var.ServerDir)\**">
+		<Exclude Files="$(var.ServerDir)\UAEdgeTranslator.exe" />
+	  </Files>
+	</ComponentGroup>
+  </Fragment>
+
+  <!-- drivers\<name>\ for every protocol driver, plus drivers.allowlist.json and its
+	   Sigstore bundle when the drivers come from the signed driver pack. -->
+  <Fragment>
+	<ComponentGroup Id="DriverComponents" Directory="DRIVERSFOLDER">
+	  <Files Include="$(var.DriversDir)\**" />
+	</ComponentGroup>
+  </Fragment>
+
+  <Fragment>
+	<ComponentGroup Id="ServiceComponents" Directory="INSTALLFOLDER">
+	  <Component Id="ServiceExecutable">
+		<File Id="UAEdgeTranslatorExe" Source="$(var.ServerDir)\UAEdgeTranslator.exe" KeyPath="yes" />
+		<ServiceInstall Id="EdgeTranslatorService"
+						Name="$(var.ServiceName)"
+						DisplayName="UA Edge Translator"
+						Description="Connects brownfield industrial assets to OPC UA (OPC Foundation UA Edge Translator)."
+						Type="ownProcess"
+						Start="auto"
+						ErrorControl="normal"
+						Account="LocalSystem"
+                        Vital="yes">
+          <util:ServiceConfig FirstFailureActionType="restart"
+							  SecondFailureActionType="restart"
+							  ThirdFailureActionType="restart"
+							  RestartServiceDelayInSeconds="30"
+							  ResetPeriodInDays="1" />
+		</ServiceInstall>
+		<ServiceControl Id="EdgeTranslatorServiceStopRemove"
+						Name="$(var.ServiceName)"
+						Stop="both"
+						Remove="uninstall"
+						Wait="yes" />
+		<!-- Credentials are guaranteed by RequireCredentials. Not waiting for the service keeps
+			 a start failure (e.g. port 4840 in use) from rolling back the installation; the
+			 service log and the failure actions take over from there. -->
+		<ServiceControl Id="EdgeTranslatorServiceStart"
+						Name="$(var.ServiceName)"
+						Start="install"
+						Wait="no" />
+	  </Component>
+
+	  <Component Id="DashboardShortcut" Directory="PROGRAMMENUFOLDER">
+		<util:InternetShortcut Id="DashboardUrl"
+							   Name="UA Edge Translator Dashboard"
+							   Target="http://localhost:8081" />
+		<RemoveFolder Id="RemoveProgramMenuFolder" On="uninstall" />
+		<RegistryValue Root="HKLM"
+					   Key="$(var.RegistryRoot)"
+					   Name="DashboardShortcut"
+					   Type="integer"
+					   Value="1"
+					   KeyPath="yes" />
+	  </Component>
+
+	  <Component Id="FirewallOpcUa" Condition="FIREWALL" Guid="DF8D11E2-E873-4153-AAA0-1687EA701267">
+		<CreateFolder />
+		<fw:FirewallException Id="FirewallOpcUaTcp"
+							  Name="UA Edge Translator (OPC UA)"
+							  Description="OPC UA client connections to UA Edge Translator."
+							  Port="4840"
+							  Protocol="tcp"
+							  Scope="any" />
+	  </Component>
+	</ComponentGroup>
+  </Fragment>
+
+  <!-- Folders the service writes to. They are restricted to SYSTEM and Administrators
+	   (pki holds the private key, settings the persisted settings) and are kept on
+	   uninstall and upgrade, as they hold the certificates and configuration. -->
+  <Fragment>
+	<ComponentGroup Id="DataFolderComponents">
+	  <Component Id="PkiFolder" Directory="PKIFOLDER" Guid="FACA00D5-B07B-4C2D-A996-6A5AF48FF223">
+		<CreateFolder>
+		  <PermissionEx Sddl="$(var.ProtectedFolderSddl)" />
+		</CreateFolder>
+	  </Component>
+	  <Component Id="SettingsFolder" Directory="SETTINGSFOLDER" Guid="2649EC71-D63C-41BD-BCA3-7467C4568E3D">
+		<CreateFolder>
+		  <PermissionEx Sddl="$(var.ProtectedFolderSddl)" />
+		</CreateFolder>
+	  </Component>
+	  <Component Id="LogsFolder" Directory="LOGSFOLDER" Guid="7D95894D-AAB5-4A03-A98C-CCF537B73989">
+		<CreateFolder>
+		  <PermissionEx Sddl="$(var.ProtectedFolderSddl)" />
+		</CreateFolder>
+	  </Component>
+	  <Component Id="NodesetsFolder" Directory="NODESETSFOLDER" Guid="20D7CE44-84F2-4B72-B7FB-246924623B76">
+		<CreateFolder>
+		  <PermissionEx Sddl="$(var.ProtectedFolderSddl)" />
+		</CreateFolder>
+	  </Component>
+	</ComponentGroup>
+  </Fragment>
+
+  <!-- Environment variables of the service (see WindowsServiceHost.cs). The values are only
+	   written when the property is set and are permanent, so an upgrade or repair without
+	   the properties keeps the configured values. -->
+  <Fragment>
+	<ComponentGroup Id="ConfigurationComponents" Directory="INSTALLFOLDER">
+	  <Component Id="CredentialsEnvironment"
+				 Condition="OPCUA_USERNAME AND OPCUA_PASSWORD"
+				 Permanent="yes">
+		<RegistryValue Root="HKLM"
+					   Key="$(var.EnvironmentKey)"
+					   Name="OPCUA_USERNAME"
+					   Type="string"
+					   Value="[OPCUA_USERNAME]"
+					   KeyPath="yes">
+		  <PermissionEx Sddl="$(var.ProtectedKeySddl)" />
+		</RegistryValue>
+		<RegistryValue Root="HKLM"
+					   Key="$(var.EnvironmentKey)"
+					   Name="OPCUA_PASSWORD"
+					   Type="string"
+					   Value="[OPCUA_PASSWORD]" />
+		<RegistryValue Root="HKLM"
+					   Key="$(var.RegistryRoot)"
+					   Name="CredentialsConfigured"
+					   Type="integer"
+					   Value="1" />
+	  </Component>
+
+	  <Component Id="AppNameEnvironment" Condition="APP_NAME" Permanent="yes">
+		<RegistryValue Root="HKLM"
+					   Key="$(var.EnvironmentKey)"
+					   Name="APP_NAME"
+					   Type="string"
+					   Value="[APP_NAME]"
+					   KeyPath="yes">
+		  <PermissionEx Sddl="$(var.ProtectedKeySddl)" />
+		</RegistryValue>
+	  </Component>
+	</ComponentGroup>
+  </Fragment>
+</Wix>

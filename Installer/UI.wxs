@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Installer UI: the WixUI_InstallDir dialog sequence with an additional dialog for the
+  OPC UA credentials, the application name and the firewall rule.
+
+  First-time install: Welcome, License, InstallDir, Configuration, VerifyReady.
+  Maintenance: MaintenanceWelcome, MaintenanceType, VerifyReady.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+
+  <?include Conditions.wxi ?>
+
+  <Fragment>
+	<UI Id="EdgeTranslatorUI">
+	  <TextStyle Id="WixUI_Font_Normal" FaceName="Tahoma" Size="8" />
+	  <TextStyle Id="WixUI_Font_Bigger" FaceName="Tahoma" Size="12" />
+	  <TextStyle Id="WixUI_Font_Title" FaceName="Tahoma" Size="9" Bold="yes" />
+
+	  <Property Id="DefaultUIFont" Value="WixUI_Font_Normal" />
+	  <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
+
+	  <DialogRef Id="BrowseDlg" />
+	  <DialogRef Id="DiskCostDlg" />
+	  <DialogRef Id="ErrorDlg" />
+	  <DialogRef Id="FatalError" />
+	  <DialogRef Id="FilesInUse" />
+	  <DialogRef Id="MsiRMFilesInUse" />
+	  <DialogRef Id="PrepareDlg" />
+	  <DialogRef Id="ProgressDlg" />
+	  <DialogRef Id="ResumeDlg" />
+	  <DialogRef Id="UserExit" />
+
+
+	  <Publish Dialog="ExitDialog" Control="Finish" Event="EndDialog" Value="Return" Order="999" />
+
+	  <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="LicenseAgreementDlg" Condition="NOT Installed" />
+	  <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" Condition="Installed AND PATCH" />
+
+	  <Publish Dialog="LicenseAgreementDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" />
+	  <Publish Dialog="LicenseAgreementDlg" Control="Next" Event="NewDialog" Value="InstallDirDlg" Condition="LicenseAccepted = &quot;1&quot;" />
+
+	  <Publish Dialog="InstallDirDlg" Control="Back" Event="NewDialog" Value="LicenseAgreementDlg" />
+	  <Publish Dialog="InstallDirDlg" Control="Next" Event="SetTargetPath" Value="[WIXUI_INSTALLDIR]" Order="3" />
+	  <Publish Dialog="InstallDirDlg" Control="Next" Event="CheckTargetPath" Value="[WIXUI_INSTALLDIR]" Order="1" />
+	  <Publish Dialog="InstallDirDlg" Control="Next" Event="NewDialog" Value="ConfigurationDlg" Order="4" />
+	  <Publish Dialog="InstallDirDlg" Control="ChangeFolder" Property="_BrowseProperty" Value="[WIXUI_INSTALLDIR]" Order="1" />
+	  <Publish Dialog="InstallDirDlg" Control="ChangeFolder" Event="SpawnDialog" Value="BrowseDlg" Order="2" />
+	  <Publish Dialog="BrowseDlg" Control="OK" Event="CheckTargetPath" Value="[_BrowseProperty]" Order="1" />
+	  <Publish Dialog="BrowseDlg" Control="OK" Event="SetTargetPath" Value="[_BrowseProperty]" Order="3" />
+	  <Publish Dialog="BrowseDlg" Control="OK" Event="EndDialog" Value="Return" Order="4" />
+
+	  <Publish Dialog="ConfigurationDlg" Control="Back" Event="NewDialog" Value="InstallDirDlg" />
+	  <Publish Dialog="ConfigurationDlg" Control="Next" Event="SpawnDialog" Value="CredentialsRequiredDlg" Order="1" Condition="$(var.CredentialsMissing)" />
+	  <Publish Dialog="ConfigurationDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" Order="2" Condition="NOT ($(var.CredentialsMissing))" />
+
+	  <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="ConfigurationDlg" Order="1" Condition="NOT Installed" />
+	  <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="MaintenanceTypeDlg" Order="2" Condition="Installed AND NOT PATCH" />
+	  <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" Order="2" Condition="Installed AND PATCH" />
+
+	  <Publish Dialog="MaintenanceWelcomeDlg" Control="Next" Event="NewDialog" Value="MaintenanceTypeDlg" />
+
+	  <Publish Dialog="MaintenanceTypeDlg" Control="RepairButton" Event="NewDialog" Value="VerifyReadyDlg" />
+	  <Publish Dialog="MaintenanceTypeDlg" Control="RemoveButton" Event="NewDialog" Value="VerifyReadyDlg" />
+	  <Publish Dialog="MaintenanceTypeDlg" Control="Back" Event="NewDialog" Value="MaintenanceWelcomeDlg" />
+
+	  <Property Id="ARPNOMODIFY" Value="1" />
+	</UI>
+
+	<UIRef Id="WixUI_Common" />
+  </Fragment>
+
+  <Fragment>
+	<UI>
+	  <Dialog Id="ConfigurationDlg" Width="370" Height="270" Title="!(loc.InstallDirDlg_Title)">
+		<Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)" />
+		<Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)" />
+		<Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
+		  <Publish Event="SpawnDialog" Value="CancelDlg" />
+		</Control>
+
+		<Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="!(loc.InstallDirDlgBannerBitmap)" />
+		<Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+		<Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+		<Control Id="Title" Type="Text" X="15" Y="6" Width="200" Height="15" Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}Service configuration" />
+		<Control Id="Description" Type="Text" X="25" Y="23" Width="280" Height="15" Transparent="yes" NoPrefix="yes" Text="Configure the UA Edge Translator Windows service." />
+
+		<Control Id="Intro" Type="Text" X="20" Y="52" Width="330" Height="30" NoPrefix="yes" Text="Required: OPC UA clients and the diagnostics dashboard (http://localhost:8081) log in with this username and password. When upgrading, leave both empty to keep the credentials of the earlier installation." />
+
+		<Control Id="UsernameLabel" Type="Text" X="20" Y="88" Width="330" Height="10" Text="OPC UA &amp;username (OPCUA_USERNAME):" />
+		<Control Id="UsernameEdit" Type="Edit" X="20" Y="100" Width="330" Height="18" Property="OPCUA_USERNAME" />
+
+		<Control Id="PasswordLabel" Type="Text" X="20" Y="124" Width="330" Height="10" Text="OPC UA &amp;password (OPCUA_PASSWORD):" />
+		<Control Id="PasswordEdit" Type="Edit" X="20" Y="136" Width="330" Height="18" Password="yes" Property="OPCUA_PASSWORD" />
+
+		<Control Id="AppNameLabel" Type="Text" X="20" Y="160" Width="330" Height="10" Text="&amp;Application name (APP_NAME, optional; default UAEdgeTranslator):" />
+		<Control Id="AppNameEdit" Type="Edit" X="20" Y="172" Width="330" Height="18" Property="APP_NAME" />
+
+		<Control Id="FirewallCheckBox" Type="CheckBox" X="20" Y="200" Width="330" Height="17" Property="FIREWALL" CheckBoxValue="1" Text="Allow OPC UA clients through Windows &amp;Firewall (TCP port 4840)" />
+	  </Dialog>
+
+	  <Dialog Id="CredentialsRequiredDlg" Width="260" Height="85" Title="[ProductName] Setup" NoMinimize="yes">
+		<Control Id="OK" Type="PushButton" X="102" Y="57" Width="56" Height="17" Default="yes" Cancel="yes" Text="!(loc.WixUIOK)">
+		  <Publish Event="EndDialog" Value="Return" />
+		</Control>
+		<Control Id="Text" Type="Text" X="48" Y="15" Width="194" Height="36" NoPrefix="yes" Text="UA Edge Translator does not start without credentials. Enter both an OPC UA username and a password." />
+		<Control Id="Icon" Type="Icon" X="15" Y="15" Width="24" Height="24" FixedSize="yes" IconSize="32" Text="WixUI_Ico_Exclam" />
+	  </Dialog>
+	</UI>
+  </Fragment>
+</Wix>

@@ -4,15 +4,23 @@
     <TargetFramework>net11.0</TargetFramework>
     <Platforms>x64</Platforms>
     <PlatformTarget>x64</PlatformTarget>
+    <!--
+      The .NET 11 x86 JIT can overwrite the return value of an inlined cdecl P/Invoke while removing its
+      arguments (https://github.com/dotnet/runtime/issues/137798), which corrupts every string and handle the
+      libiec61850 wrapper reads in a 32-bit process. The JIT does not inline P/Invokes into unoptimized code,
+      so the driver is always compiled without optimizations. Remove once the runtime fix ships.
+    -->
+    <Optimize>false</Optimize>
   </PropertyGroup>
 
   <ItemGroup>
-    <Content Include="libiec61850.so">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
-    <Content Include="libiec61850.dll">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
+    <!--
+      Native libiec61850 per runtime identifier (runtimes/<rid>/native), built from the pinned
+      upstream release by native/build-native.ps1. IEC61850NativeLibrary loads the one matching
+      the operating system and architecture of the process.
+    -->
+    <None Remove="runtimes\**" />
+    <Content Include="runtimes\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

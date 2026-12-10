@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Conditions shared by Package.wxs and UI.wxs.
+
+  CredentialsMissing: a new installation needs both OPCUA_USERNAME and OPCUA_PASSWORD, as
+  the server refuses to start without them. Both may only be left empty when an earlier
+  installation already stored credentials (CREDENTIALS_CONFIGURED, e.g. on an upgrade).
+-->
+<Include>
+  <?define CredentialsMissing = "NOT Installed AND ((NOT OPCUA_USERNAME AND NOT OPCUA_PASSWORD AND NOT CREDENTIALS_CONFIGURED) OR (OPCUA_USERNAME AND NOT OPCUA_PASSWORD) OR (OPCUA_PASSWORD AND NOT OPCUA_USERNAME))" ?>
+</Include>

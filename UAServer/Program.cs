@@ -35,7 +35,7 @@
 
         public static ProtocolDriverRegistry Drivers { get; } = new();
 
-        public static ConsoleTelemetry Telemetry { get; private set; } = new();
+        public static ConsoleTelemetry Telemetry { get; private set; } = CreateTelemetry();
 
         // OPCUA_USERNAME / OPCUA_PASSWORD are validated and snapshotted at
         // startup (see ValidateRequiredEnvironment) so they cannot change at
@@ -49,6 +49,13 @@
         {
             // Creating the telemetry configures the Serilog logger used by the settings below.
             _ = Telemetry;
+
+            if (WindowsServiceHost.IsWindowsService)
+            {
+                Log.Logger.Information(
+                    "Running as Windows service {ServiceName} in {Directory}; loaded {Count} environment variables from HKLM\\{Key}.",
+                    WindowsServiceHost.ServiceName, Directory.GetCurrentDirectory(), WindowsServiceHost.RegistryEnvironmentCount, WindowsServiceHost.EnvironmentKeyPath);
+            }
 
             // Apply settings persisted from the dashboard before anything reads the
             // environment, so a persisted value beats the environment variable.
@@ -105,6 +112,10 @@
             ApplicationInstance.MessageDlg = new ApplicationMessageDlg();
             WebApplicationBuilder builder = DiagnosticsWebHost.CreateBuilder();
             DiagnosticsWebHost.ConfigureBuilder(builder, DiagnosticsWebHost.UrlFor());
+
+            // Reports start and stop to the service control manager when installed as a
+            // Windows service (MSI); a no-op when run from a console or in a container.
+            builder.Services.AddWindowsService(options => options.ServiceName = WindowsServiceHost.ServiceName);
             HostedOpcUaApplication opcUa = builder.Services.AddEdgeTranslatorServer(
                 Telemetry,
                 Path.Combine(Directory.GetCurrentDirectory(), "Ua.Edge.Translator.Config.xml"),
@@ -138,6 +149,14 @@
                 await app.DisposeAsync().ConfigureAwait(false);
                 Telemetry?.Dispose();
             }
+        }
+
+        // Runs during type initialization, i.e. before Main, so a Windows service has its
+        // working directory and environment in place before the logs path is resolved.
+        private static ConsoleTelemetry CreateTelemetry()
+        {
+            WindowsServiceHost.PrepareProcess();
+            return new ConsoleTelemetry();
         }
 
         /// <summary>

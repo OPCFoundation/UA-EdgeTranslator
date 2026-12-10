@@ -1,32 +1,12 @@
 # ProtocolDrivers/Dockerfile.driverpack
 # Driver pack image that contains published driver folders under /drivers/<name>.
 # Built by GitHub Actions: artifacts are downloaded into drivers/_driverpack/driverpack-*
+#
+# The IEC61850 driver ships its native libiec61850 for every supported platform
+# under runtimes/<rid>/native (see ProtocolDrivers/IEC61850/native/build-native.ps1)
+# and loads the one matching the process, so one driver pack serves linux/amd64
+# and linux/arm64.
 
-# -----------------------------------------------------------------------------
-# Stage 1: build libiec61850.so from source for the target architecture.
-# The prebuilt libiec61850.so shipped in ProtocolDrivers/IEC61850/ is x86_64
-# only, so on linux/arm64 the IEC61850 driver fails to dlopen it. Building from
-# source under buildx (with QEMU for cross-arch) yields a native .so for both
-# linux/amd64 and linux/arm64.
-# -----------------------------------------------------------------------------
-FROM debian:bookworm-slim AS libiec61850-builder
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends \
-        build-essential cmake git ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
-ARG LIBIEC61850_VERSION=v1.5.3
-RUN git clone --depth 1 --branch ${LIBIEC61850_VERSION} \
-        https://github.com/mz-automation/libiec61850.git /src/libiec61850
-WORKDIR /src/libiec61850
-RUN make dynlib -j"$(nproc)" \
-    && set -eux; \
-       so="$(find build -maxdepth 1 -name 'libiec61850.so*' -type f | head -n1)"; \
-       test -n "$so"; \
-       cp "$so" /libiec61850.so
-
-# -----------------------------------------------------------------------------
-# Stage 2: assemble the driver pack image.
-# -----------------------------------------------------------------------------
 FROM mcr.microsoft.com/dotnet/runtime:11.0-alpine
 
 # We'll assemble a clean /drivers/<driverName>/ layout in the image.
@@ -39,6 +19,8 @@ COPY drivers/_driverpack/ /tmp/driverpack/
 # Flatten:
 #   /tmp/driverpack/driverpack-bacnet  -> /drivers/bacnet
 #   /tmp/driverpack/driverpack-matter  -> /drivers/matter
+# msidriver-* artifacts (Windows builds for the MSI, e.g. of the Matter driver) are skipped;
+# they are only in the tree so that the signed allow-list covers them.
 RUN set -eux; \
     mkdir -p /drivers; \
     for d in /tmp/driverpack/driverpack-*; do \
@@ -49,10 +31,6 @@ RUN set -eux; \
       cp -a "$d/." "/drivers/$name/"; \
     done; \
     rm -rf /tmp/driverpack
-
-# Overwrite the prebuilt (x86_64-only) libiec61850.so with one built for the
-# current target architecture during this multi-arch build.
-COPY --from=libiec61850-builder /libiec61850.so /drivers/iec61850/libiec61850.so
 
 # Ship the SHA-256 allow-list manifest produced by the GitHub workflow next to
 # the drivers. UA Edge Translator's DriverLoadContext.LoadProtocolDrivers reads

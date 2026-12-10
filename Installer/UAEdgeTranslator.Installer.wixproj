@@ -1,0 +1,45 @@
+<Project Sdk="WixToolset.Sdk/6.0.2">
+
+  <!--
+	Windows MSI of UA Edge Translator. Not part of UAEdgeTranslator.sln, as WiX only builds
+	on Windows; build it with build-msi.ps1, which publishes the server, stages the drivers
+	and passes their folders as ServerDir and DriversDir:
+
+	  dotnet build Installer\UAEdgeTranslator.Installer.wixproj -c Release -p:Platform=x64
+		-p:ServerDir=<server publish folder> -p:DriversDir=<folder of drivers\<name> folders>
+
+	WiX v6 is used under the Open Source Maintenance Fee of the WiX Toolset
+	(https://wixtoolset.org/osmf/). The WixToolset.*.wixext versions in
+	Directory.Packages.props must match the SDK version above.
+  -->
+  <PropertyGroup>
+	<ProductVersion>$(VersionPrefix).$(BuildNumber)</ProductVersion>
+	<OutputName>UAEdgeTranslator-$(ProductVersion)-$(Platform)</OutputName>
+	<ServerDir Condition="'$(ServerDir)' == ''">$(MSBuildThisFileDirectory)obj\stage\$(Platform)\server</ServerDir>
+	<DriversDir Condition="'$(DriversDir)' == ''">$(MSBuildThisFileDirectory)obj\stage\$(Platform)\drivers</DriversDir>
+	<DefineConstants>$(DefineConstants);ProductVersion=$(ProductVersion);ServerDir=$(ServerDir);DriversDir=$(DriversDir)</DefineConstants>
+	<!-- ICE61 warns about AllowSameVersionUpgrades, which is needed because Windows Installer
+		 ignores the fourth (build number) version field.
+		 ICE38 assumes ProgramMenuFolder is per-user; the package is per-machine (ALLUSERS=1), so the
+		 shortcut goes to the all-users Start menu and an HKLM key path is correct. -->
+	<SuppressIces>ICE61;ICE38</SuppressIces>
+  </PropertyGroup>
+
+  <ItemGroup>
+	<PackageReference Include="WixToolset.UI.wixext" />
+	<PackageReference Include="WixToolset.Util.wixext" />
+	<PackageReference Include="WixToolset.Firewall.wixext" />
+  </ItemGroup>
+
+  <Target Name="CheckStagedPayload" BeforeTargets="CoreCompile">
+	<Error Condition="!Exists('$(ServerDir)\UAEdgeTranslator.exe')"
+		   Text="ServerDir '$(ServerDir)' does not contain UAEdgeTranslator.exe. Build the MSI with Installer\build-msi.ps1." />
+	<Error Condition="!Exists('$(DriversDir)')"
+		   Text="DriversDir '$(DriversDir)' does not exist. Build the MSI with Installer\build-msi.ps1." />
+	<!-- Runtime data of a local run (certificates, private keys such as the Matter fabric in
+		 pki\fabric, settings, logs) must never be packaged. -->
+	<Error Condition="Exists('$(ServerDir)\pki') Or Exists('$(ServerDir)\settings') Or Exists('$(ServerDir)\logs') Or Exists('$(ServerDir)\nodesets') Or Exists('$(ServerDir)\drivers')"
+		   Text="ServerDir '$(ServerDir)' contains runtime data (pki, settings, logs, nodesets or drivers). Build the MSI with Installer\build-msi.ps1, which removes it." />
+  </Target>
+
+</Project>
