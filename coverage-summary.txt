@@ -1,13 +1,13 @@
 Summary
-  Generated on: 12/08/2026 - 13:44:40
-  Coverage date: 12/08/2026 - 13:44:38
+  Generated on: 12/10/2026 - 10:51:52
+  Coverage date: 12/10/2026 - 10:51:49
   Parser: Cobertura
   Assemblies: 1
   Classes: 79
   Files: 68
-  Line coverage: 82.3%
-  Covered lines: 6607
-  Uncovered lines: 1412
+  Line coverage: 82.4%
+  Covered lines: 6610
+  Uncovered lines: 1409
   Coverable lines: 8019
   Total lines: 20825
   Branch coverage: 72.5% (3483 of 4801)
@@ -19,7 +19,7 @@ Summary
   Fully covered methods: 469
   Total methods: 768
 
-UAEdgeTranslator                                                   82.3%
+UAEdgeTranslator                                                   82.4%
   Opc.Ua.Cloud.ConsoleTelemetry                                    98.7%
   Opc.Ua.Cloud.Library.Models.Category                              100%
   Opc.Ua.Cloud.Library.Models.Nodeset                               100%
@@ -97,5 +97,5 @@ UAEdgeTranslator                                                   82.3%
   Opc.Ua.Edge.Translator.WotCon.WotAssetReconnector                  79%
   Opc.Ua.Edge.Translator.WotCon.WotImportNormalizer                99.2%
   Opc.Ua.Edge.Translator.WotCon.WotMappingTypeModel                59.4%
-  Opc.Ua.Edge.Translator.WotCon.WotRegistryHost                    87.3%
+  Opc.Ua.Edge.Translator.WotCon.WotRegistryHost                    88.3%
   Opc.Ua.Edge.Translator.WotRegistryHostedService                     0%
