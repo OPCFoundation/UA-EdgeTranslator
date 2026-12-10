@@ -55,5 +55,14 @@
     <PackageVersion Include="coverlet.collector" Version="10.1.1" />
     <!-- Blazor component testing for the diagnostics dashboard pages. -->
     <PackageVersion Include="bunit" Version="2.15.2" />
+    <!--
+    Security pins for transitive dependencies (CentralPackageTransitivePinningEnabled lifts them).
+    GHSA-jhxf-6qff-p2jg (crafted JSON/CBOR denial of service) is fixed in 10.0.16 and 11.0.1:
+    Microsoft.Bcl.Cryptography arrives via OPC UA WotCon/Https -> JwtBearer -> Microsoft.IdentityModel.Tokens,
+    System.Text.Json via UA-WoTGenerator's dependencies. Drop a pin once the packages pulling it in move past it.
+    -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
+    <PackageVersion Include="System.Text.Json" Version="11.0.1" />
+    <PackageVersion Include="System.Formats.Cbor" Version="11.0.1" />
   </ItemGroup>
 </Project>

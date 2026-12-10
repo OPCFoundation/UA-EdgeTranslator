@@ -349,7 +349,7 @@ All environment variables of UA Edge Translator itself can also be viewed and ch
 * `WOTCON_MANAGEMENT_ROLE` - NodeId of the role required to call the asset-management methods (`CreateAsset`, `DeleteAsset`, `CreateAssetForEndpoint`, `DiscoverAssets`, `ConnectionTest`, WoT file writes). Defaults to the well-known `ConfigureAdmin` role (`i=15716`).
 * `COPILOT_GITHUB_TOKEN` - GitHub token with GitHub Copilot access. When set, together with an installed [GitHub Copilot CLI](https://github.com/github/copilot-cli), **Suggest projection** on the dashboard's [Projections](#projections-projections) page uses a GitHub Copilot agent. Unset by default, in which case only the built-in heuristic is used. See [Configuring GitHub Copilot for Suggest projection](#configuring-github-copilot-for-suggest-projection).
 * `COPILOT_CLI_PATH` - Path to the GitHub Copilot CLI executable used by the agent. Defaults to `copilot` (`copilot.exe` on Windows) on the `PATH`. The container image ships the CLI as `/usr/local/bin/copilot`, so this is not needed there.
-* `COPILOT_MODEL` - Model the GitHub Copilot agent uses. Defaults to the Copilot CLI default.
+* `COPILOT_MODEL` - Model the GitHub Copilot agent uses, e.g. claude-sonnet-5.5 or gpt-6.2-sol. Defaults to the Copilot CLI default.
 
 ## WoT Connectivity 1.1 registry (preview)
 
