@@ -94,7 +94,9 @@ jobs:
             BUILD_NUMBER=${{ github.run_number }}
 
       # Sign the published image keylessly via cosign + GitHub OIDC.
-      # Skipped on PRs because nothing was pushed.
+      # Skipped on PRs because nothing was pushed. cosign only retries Rekor /
+      # Fulcio twice internally, so transient Sigstore outages (e.g. HTTP 500
+      # "unexpected result from transparency log") are retried with backoff.
       - name: Install cosign
         if: github.event_name != 'pull_request'
         uses: sigstore/cosign-installer@v4.1.4
@@ -106,8 +108,16 @@ jobs:
           DIGEST: ${{ steps.build.outputs.digest }}
         run: |
           set -euo pipefail
+          retry() {
+            local n=1 max=5 delay=15
+            until "$@"; do
+              if [ "$n" -ge "$max" ]; then echo "::error::$1 failed after $n attempts"; return 1; fi
+              echo "::warning::$1 attempt $n/$max failed (Sigstore unavailable?); retrying in ${delay}s"
+              sleep "$delay"; n=$((n + 1)); delay=$((delay * 2))
+            done
+          }
           for tag in $TAGS; do
-            cosign sign --yes "${tag}@${DIGEST}"
+            retry cosign sign --yes "${tag}@${DIGEST}"
           done
 
       # Generate a CycloneDX SBOM from the published image and attach it as a
@@ -129,8 +139,16 @@ jobs:
           DIGEST: ${{ steps.build.outputs.digest }}
         run: |
           set -euo pipefail
+          retry() {
+            local n=1 max=5 delay=15
+            until "$@"; do
+              if [ "$n" -ge "$max" ]; then echo "::error::$1 failed after $n attempts"; return 1; fi
+              echo "::warning::$1 attempt $n/$max failed (Sigstore unavailable?); retrying in ${delay}s"
+              sleep "$delay"; n=$((n + 1)); delay=$((delay * 2))
+            done
+          }
           for tag in $TAGS; do
-            cosign attest --yes \
+            retry cosign attest --yes \
               --predicate sbom.cdx.json \
               --type cyclonedx \
               "${tag}@${DIGEST}"

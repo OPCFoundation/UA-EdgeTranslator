@@ -232,7 +232,18 @@ jobs:
           #   "Bundle has no verification material."
           # which surfaces as "Protocol driver allow-list … failed signature
           # verification; refusing to load ANY protocol driver."
-          cosign sign-blob \
+          # cosign only retries Rekor / Fulcio twice internally, so transient
+          # Sigstore outages (e.g. HTTP 500 from the transparency log) are
+          # retried here with backoff.
+          retry() {
+            local n=1 max=5 delay=15
+            until "$@"; do
+              if [ "$n" -ge "$max" ]; then echo "::error::$1 failed after $n attempts"; return 1; fi
+              echo "::warning::$1 attempt $n/$max failed (Sigstore unavailable?); retrying in ${delay}s"
+              sleep "$delay"; n=$((n + 1)); delay=$((delay * 2))
+            done
+          }
+          retry cosign sign-blob \
             --new-bundle-format \
             --bundle drivers/drivers.allowlist.sigstore.json \
             drivers/drivers.allowlist.json
