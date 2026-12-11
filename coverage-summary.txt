@@ -1,17 +1,17 @@
 Summary
-  Generated on: 12/11/2026 - 13:23:42
-  Coverage date: 12/11/2026 - 13:23:40
+  Generated on: 12/11/2026 - 18:43:37
+  Coverage date: 12/11/2026 - 18:43:35
   Parser: Cobertura
   Assemblies: 1
   Classes: 87
   Files: 73
-  Line coverage: 82%
-  Covered lines: 7092
-  Uncovered lines: 1547
+  Line coverage: 82.3%
+  Covered lines: 7117
+  Uncovered lines: 1522
   Coverable lines: 8639
   Total lines: 22106
-  Branch coverage: 72% (3714 of 5155)
-  Covered branches: 3714
+  Branch coverage: 72.3% (3731 of 5155)
+  Covered branches: 3731
   Total branches: 5155
   Method coverage: 92.2% (745 of 808)
   Full method coverage: 60.7% (491 of 808)
@@ -19,7 +19,7 @@ Summary
   Fully covered methods: 491
   Total methods: 808
 
-UAEdgeTranslator                                                         82%
+UAEdgeTranslator                                                       82.3%
   Opc.Ua.Cloud.ConsoleTelemetry                                        98.7%
   Opc.Ua.Cloud.Library.Models.Category                                  100%
   Opc.Ua.Cloud.Library.Models.Nodeset                                   100%
@@ -85,7 +85,7 @@ UAEdgeTranslator                                                         82%
   Opc.Ua.Edge.Translator.TlsServerCertificates                         65.3%
   Opc.Ua.Edge.Translator.TranslatorSettings                            87.1%
   Opc.Ua.Edge.Translator.UACloudLibraryClient                          88.4%
-  Opc.Ua.Edge.Translator.UANodeManager                                 76.3%
+  Opc.Ua.Edge.Translator.UANodeManager                                 77.6%
   Opc.Ua.Edge.Translator.UANodeManagerFactory                           100%
   Opc.Ua.Edge.Translator.UAServer                                      97.4%
   Opc.Ua.Edge.Translator.VariantConversion                             93.7%
