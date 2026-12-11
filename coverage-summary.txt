@@ -1,102 +1,109 @@
 Summary
-  Generated on: 12/11/2026 - 10:31:53
-  Coverage date: 12/11/2026 - 10:31:51
+  Generated on: 12/11/2026 - 13:09:53
+  Coverage date: 12/11/2026 - 13:09:50
   Parser: Cobertura
   Assemblies: 1
-  Classes: 80
-  Files: 69
-  Line coverage: 81.9%
-  Covered lines: 6587
-  Uncovered lines: 1455
-  Coverable lines: 8042
-  Total lines: 20926
-  Branch coverage: 71.9% (3469 of 4819)
-  Covered branches: 3469
-  Total branches: 4819
-  Method coverage: 92.3% (713 of 772)
-  Full method coverage: 61% (471 of 772)
-  Covered methods: 713
-  Fully covered methods: 471
-  Total methods: 772
+  Classes: 87
+  Files: 73
+  Line coverage: 82.3%
+  Covered lines: 7117
+  Uncovered lines: 1522
+  Coverable lines: 8639
+  Total lines: 22106
+  Branch coverage: 72.3% (3732 of 5155)
+  Covered branches: 3732
+  Total branches: 5155
+  Method coverage: 92.2% (745 of 808)
+  Full method coverage: 60.7% (491 of 808)
+  Covered methods: 745
+  Fully covered methods: 491
+  Total methods: 808
 
-UAEdgeTranslator                                                   81.9%
-  Opc.Ua.Cloud.ConsoleTelemetry                                    98.7%
-  Opc.Ua.Cloud.Library.Models.Category                              100%
-  Opc.Ua.Cloud.Library.Models.Nodeset                               100%
-  Opc.Ua.Cloud.Library.Models.Organisation                          100%
-  Opc.Ua.Cloud.Library.Models.UANameSpace                           100%
-  Opc.Ua.Edge.Translator.ApplicationMessageDlg                      100%
-  Opc.Ua.Edge.Translator.AppVersion                                89.4%
-  Opc.Ua.Edge.Translator.AsyncBridge                                100%
-  Opc.Ua.Edge.Translator.ByteSwapper                                100%
-  Opc.Ua.Edge.Translator.Components.App                            66.6%
-  Opc.Ua.Edge.Translator.Components.Layout.MainLayout               100%
-  Opc.Ua.Edge.Translator.Components.Pages.Certificates             82.2%
-  Opc.Ua.Edge.Translator.Components.Pages.Devices                  43.6%
-  Opc.Ua.Edge.Translator.Components.Pages.Drivers                   100%
-  Opc.Ua.Edge.Translator.Components.Pages.Explorer                 87.1%
-  Opc.Ua.Edge.Translator.Components.Pages.OpcUaSettings            92.8%
-  Opc.Ua.Edge.Translator.Components.Pages.Overview                 83.3%
-  Opc.Ua.Edge.Translator.Components.Pages.Projections              71.9%
-  Opc.Ua.Edge.Translator.Components.Pages.Settings                 99.6%
-  Opc.Ua.Edge.Translator.Components.Pages.WotFiles                 79.1%
-  Opc.Ua.Edge.Translator.Components.Shared.AddressSpaceTree         100%
-  Opc.Ua.Edge.Translator.Components.Shared.JsonTreeView            95.6%
-  Opc.Ua.Edge.Translator.Components.Shared.PageHeader               100%
-  Opc.Ua.Edge.Translator.Components.Shared.StatusPill               100%
-  Opc.Ua.Edge.Translator.Diagnostics.AddressSpaceNode                 0%
-  Opc.Ua.Edge.Translator.Diagnostics.AddressSpaceService           86.6%
-  Opc.Ua.Edge.Translator.Diagnostics.DiagnosticsService            80.3%
-  Opc.Ua.Edge.Translator.Diagnostics.DiagnosticsWebHost            95.6%
-  Opc.Ua.Edge.Translator.Diagnostics.NodeMappingInfo                100%
-  Opc.Ua.Edge.Translator.Diagnostics.TelemetryCounters              100%
-  Opc.Ua.Edge.Translator.DriverLoadContext                         84.2%
-  Opc.Ua.Edge.Translator.FileManager                               81.5%
-  Opc.Ua.Edge.Translator.Historian.AssetHistorianProvider          74.2%
-  Opc.Ua.Edge.Translator.HostedOpcUaApplication                    71.8%
-  Opc.Ua.Edge.Translator.Interfaces.AssetTagResult                  100%
-  Opc.Ua.Edge.Translator.Interfaces.IProtocolDriver                 100%
-  Opc.Ua.Edge.Translator.ModbusBatch                               93.1%
-  Opc.Ua.Edge.Translator.ModbusReadBlock                            100%
-  Opc.Ua.Edge.Translator.ModbusValueCodec                          98.7%
-  Opc.Ua.Edge.Translator.ModbusWriteBlock                           100%
-  Opc.Ua.Edge.Translator.Models.AssetActionResult                   100%
-  Opc.Ua.Edge.Translator.Models.AssetConnection                     100%
-  Opc.Ua.Edge.Translator.Models.AssetHistoryCapabilities            100%
-  Opc.Ua.Edge.Translator.Models.AssetHistoryReadResult<T>           100%
-  Opc.Ua.Edge.Translator.Models.AssetModifiedValue                    0%
-  Opc.Ua.Edge.Translator.Models.AssetValue                           75%
-  Opc.Ua.Edge.Translator.Models.ThingDescriptionId                 66.6%
-  Opc.Ua.Edge.Translator.NodeFactory                                100%
-  Opc.Ua.Edge.Translator.NodesetUpload                               98%
-  Opc.Ua.Edge.Translator.OpcUaHosting                              62.5%
-  Opc.Ua.Edge.Translator.Program                                     35%
-  Opc.Ua.Edge.Translator.ProtocolDrivers.ProtocolDriverRegistry    87.5%
-  Opc.Ua.Edge.Translator.SettingDefinition                          100%
-  Opc.Ua.Edge.Translator.SettingState                               100%
-  Opc.Ua.Edge.Translator.Suggestions.ServerProjectionEnvironment   51.4%
-  Opc.Ua.Edge.Translator.TlsServerCertificates                     65.3%
-  Opc.Ua.Edge.Translator.TranslatorSettings                        87.1%
-  Opc.Ua.Edge.Translator.UACloudLibraryClient                      88.4%
-  Opc.Ua.Edge.Translator.UANodeManager                             75.1%
-  Opc.Ua.Edge.Translator.UANodeManagerFactory                       100%
-  Opc.Ua.Edge.Translator.UAServer                                  97.4%
-  Opc.Ua.Edge.Translator.VariantConversion                         93.7%
-  Opc.Ua.Edge.Translator.WindowsServiceHost                        18.7%
-  Opc.Ua.Edge.Translator.WotCon.AssetEndpointPolicy                90.3%
-  Opc.Ua.Edge.Translator.WotCon.AssetManagementAuthorization       93.3%
-  Opc.Ua.Edge.Translator.WotCon.CloudLibraryNodeSetResolver        91.6%
-  Opc.Ua.Edge.Translator.WotCon.CreatingTargetVariableResolver     87.8%
-  Opc.Ua.Edge.Translator.WotCon.DriverEventSubscription            79.7%
-  Opc.Ua.Edge.Translator.WotCon.DriverWotBinder                    83.1%
-  Opc.Ua.Edge.Translator.WotCon.DriverWotBindingChannel            87.3%
-  Opc.Ua.Edge.Translator.WotCon.DriverWotBindingExecutor           89.3%
-  Opc.Ua.Edge.Translator.WotCon.LeasingWotBlobResourceStore        92.7%
-  Opc.Ua.Edge.Translator.WotCon.ObjectTypeMappingRuntimeFactory    90.4%
-  Opc.Ua.Edge.Translator.WotCon.ProvisioningGate                    100%
-  Opc.Ua.Edge.Translator.WotCon.ThingDescriptionCache                96%
-  Opc.Ua.Edge.Translator.WotCon.WotAssetReconnector                  79%
-  Opc.Ua.Edge.Translator.WotCon.WotImportNormalizer                99.2%
-  Opc.Ua.Edge.Translator.WotCon.WotMappingTypeModel                59.4%
-  Opc.Ua.Edge.Translator.WotCon.WotRegistryHost                    87.3%
-  Opc.Ua.Edge.Translator.WotRegistryHostedService                     0%
+UAEdgeTranslator                                                       82.3%
+  Opc.Ua.Cloud.ConsoleTelemetry                                        98.7%
+  Opc.Ua.Cloud.Library.Models.Category                                  100%
+  Opc.Ua.Cloud.Library.Models.Nodeset                                   100%
+  Opc.Ua.Cloud.Library.Models.Organisation                              100%
+  Opc.Ua.Cloud.Library.Models.UANameSpace                               100%
+  Opc.Ua.Edge.Translator.ApplicationMessageDlg                          100%
+  Opc.Ua.Edge.Translator.AppVersion                                    89.4%
+  Opc.Ua.Edge.Translator.AsyncBridge                                    100%
+  Opc.Ua.Edge.Translator.ByteSwapper                                     98%
+  Opc.Ua.Edge.Translator.Components.App                                66.6%
+  Opc.Ua.Edge.Translator.Components.Layout.MainLayout                   100%
+  Opc.Ua.Edge.Translator.Components.Pages.Certificates                 82.2%
+  Opc.Ua.Edge.Translator.Components.Pages.Devices                      62.8%
+  Opc.Ua.Edge.Translator.Components.Pages.Drivers                       100%
+  Opc.Ua.Edge.Translator.Components.Pages.Explorer                     87.1%
+  Opc.Ua.Edge.Translator.Components.Pages.OpcUaSettings                92.8%
+  Opc.Ua.Edge.Translator.Components.Pages.Overview                     83.3%
+  Opc.Ua.Edge.Translator.Components.Pages.Projections                  71.9%
+  Opc.Ua.Edge.Translator.Components.Pages.Settings                     99.1%
+  Opc.Ua.Edge.Translator.Components.Pages.WotFiles                     79.1%
+  Opc.Ua.Edge.Translator.Components.Shared.AddressSpaceTree             100%
+  Opc.Ua.Edge.Translator.Components.Shared.JsonTreeView                95.6%
+  Opc.Ua.Edge.Translator.Components.Shared.PageHeader                   100%
+  Opc.Ua.Edge.Translator.Components.Shared.StatusPill                   100%
+  Opc.Ua.Edge.Translator.Diagnostics.AddressSpaceNode                     0%
+  Opc.Ua.Edge.Translator.Diagnostics.AddressSpaceService               86.6%
+  Opc.Ua.Edge.Translator.Diagnostics.CreateAssetOutcome                 100%
+  Opc.Ua.Edge.Translator.Diagnostics.DiagnosticsService                81.3%
+  Opc.Ua.Edge.Translator.Diagnostics.DiagnosticsWebHost                95.6%
+  Opc.Ua.Edge.Translator.Diagnostics.NodeMappingInfo                    100%
+  Opc.Ua.Edge.Translator.Diagnostics.TelemetryCounters                  100%
+  Opc.Ua.Edge.Translator.DriverLoadContext                             84.2%
+  Opc.Ua.Edge.Translator.FileManager                                   81.5%
+  Opc.Ua.Edge.Translator.Generation.BindingExamples                     100%
+  Opc.Ua.Edge.Translator.Generation.CopilotThingDescriptionGenerator      0%
+  Opc.Ua.Edge.Translator.Generation.ThingDescriptionAgentTools         96.9%
+  Opc.Ua.Edge.Translator.Generation.ThingDescriptionGenerationResult    100%
+  Opc.Ua.Edge.Translator.Generation.ThingDescriptionNormalizer         86.4%
+  Opc.Ua.Edge.Translator.Generation.ThingDescriptionRequest             100%
+  Opc.Ua.Edge.Translator.Historian.AssetHistorianProvider              74.2%
+  Opc.Ua.Edge.Translator.HostedOpcUaApplication                        71.8%
+  Opc.Ua.Edge.Translator.Interfaces.AssetTagResult                      100%
+  Opc.Ua.Edge.Translator.Interfaces.IProtocolDriver                     100%
+  Opc.Ua.Edge.Translator.ModbusBatch                                   93.1%
+  Opc.Ua.Edge.Translator.ModbusReadBlock                                100%
+  Opc.Ua.Edge.Translator.ModbusValueCodec                              98.8%
+  Opc.Ua.Edge.Translator.ModbusWriteBlock                               100%
+  Opc.Ua.Edge.Translator.Models.AssetActionResult                       100%
+  Opc.Ua.Edge.Translator.Models.AssetConnection                         100%
+  Opc.Ua.Edge.Translator.Models.AssetHistoryCapabilities                100%
+  Opc.Ua.Edge.Translator.Models.AssetHistoryReadResult<T>               100%
+  Opc.Ua.Edge.Translator.Models.AssetModifiedValue                        0%
+  Opc.Ua.Edge.Translator.Models.AssetValue                               75%
+  Opc.Ua.Edge.Translator.Models.ThingDescriptionId                     66.6%
+  Opc.Ua.Edge.Translator.NodeFactory                                    100%
+  Opc.Ua.Edge.Translator.NodesetUpload                                   98%
+  Opc.Ua.Edge.Translator.OpcUaHosting                                  62.5%
+  Opc.Ua.Edge.Translator.Program                                         35%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.ProtocolDriverRegistry        87.5%
+  Opc.Ua.Edge.Translator.SettingDefinition                              100%
+  Opc.Ua.Edge.Translator.SettingState                                   100%
+  Opc.Ua.Edge.Translator.Suggestions.ServerProjectionEnvironment       51.4%
+  Opc.Ua.Edge.Translator.TlsServerCertificates                         65.3%
+  Opc.Ua.Edge.Translator.TranslatorSettings                            87.1%
+  Opc.Ua.Edge.Translator.UACloudLibraryClient                          88.4%
+  Opc.Ua.Edge.Translator.UANodeManager                                 77.6%
+  Opc.Ua.Edge.Translator.UANodeManagerFactory                           100%
+  Opc.Ua.Edge.Translator.UAServer                                      97.4%
+  Opc.Ua.Edge.Translator.VariantConversion                             93.7%
+  Opc.Ua.Edge.Translator.WindowsServiceHost                            18.7%
+  Opc.Ua.Edge.Translator.WotCon.AssetEndpointPolicy                    90.3%
+  Opc.Ua.Edge.Translator.WotCon.AssetManagementAuthorization           93.3%
+  Opc.Ua.Edge.Translator.WotCon.CloudLibraryNodeSetResolver            91.6%
+  Opc.Ua.Edge.Translator.WotCon.CreatingTargetVariableResolver         87.8%
+  Opc.Ua.Edge.Translator.WotCon.DriverEventSubscription                79.7%
+  Opc.Ua.Edge.Translator.WotCon.DriverWotBinder                        83.1%
+  Opc.Ua.Edge.Translator.WotCon.DriverWotBindingChannel                87.3%
+  Opc.Ua.Edge.Translator.WotCon.DriverWotBindingExecutor               89.3%
+  Opc.Ua.Edge.Translator.WotCon.LeasingWotBlobResourceStore            92.7%
+  Opc.Ua.Edge.Translator.WotCon.ObjectTypeMappingRuntimeFactory        90.4%
+  Opc.Ua.Edge.Translator.WotCon.ProvisioningGate                        100%
+  Opc.Ua.Edge.Translator.WotCon.ThingDescriptionCache                    96%
+  Opc.Ua.Edge.Translator.WotCon.WotAssetReconnector                      79%
+  Opc.Ua.Edge.Translator.WotCon.WotImportNormalizer                    99.2%
+  Opc.Ua.Edge.Translator.WotCon.WotMappingTypeModel                    59.4%
+  Opc.Ua.Edge.Translator.WotCon.WotRegistryHost                        87.3%
+  Opc.Ua.Edge.Translator.WotRegistryHostedService                         0%
