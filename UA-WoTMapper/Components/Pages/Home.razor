@@ -895,7 +895,7 @@
 
         if (applied > 0)
         {
-            text.Append($"{(result.UsedCopilot ? "GitHub Copilot" : "The heuristic")} suggested projections for {applied} of {result.UnmappedCount} unmapped propert{(result.UnmappedCount == 1 ? "y" : "ies")}");
+            text.Append($"{(result.UsedCopilot ? "GitHub Copilot" + (string.IsNullOrEmpty(result.CopilotModel) ? string.Empty : $" ({result.CopilotModel})") : "The heuristic")} suggested projections for {applied} of {result.UnmappedCount} unmapped propert{(result.UnmappedCount == 1 ? "y" : "ies")}");
         }
         else
         {

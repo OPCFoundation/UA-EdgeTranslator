@@ -823,6 +823,7 @@ namespace Opc.Ua.Edge.Translator.Tests
             ProjectionSuggestionResult result = await new ProjectionSuggestionService(environment, agent).SuggestAsync(UnmappedPac4200());
 
             Assert.True(result.UsedCopilot);
+            Assert.Equal("fake-model", result.CopilotModel);
             Assert.Equal(1, agent.Calls);
             Assert.True(result.Suggestions.Count >= 12);
             Assert.Equal("s=Current", For(result.Suggestions, "CurrentL1").NodeId);
@@ -842,7 +843,7 @@ namespace Opc.Ua.Edge.Translator.Tests
             Assert.StartsWith("The GitHub Copilot agent failed (agent down)", failed.Notes[0], StringComparison.Ordinal);
 
             ProjectionSuggestionResult empty = await new ProjectionSuggestionService(environment, new FakeAgent()).SuggestAsync(UnmappedPac4200());
-            Assert.StartsWith("The GitHub Copilot agent found no projection", empty.Notes[0], StringComparison.Ordinal);
+            Assert.StartsWith("The GitHub Copilot agent (fake-model) found no projection", empty.Notes[0], StringComparison.Ordinal);
 
             FakeAgent unavailable = new() { Unavailable = "Set the token." };
             ProjectionSuggestionResult heuristic = await new ProjectionSuggestionService(environment, unavailable).SuggestAsync(UnmappedPac4200());
@@ -1011,7 +1012,7 @@ namespace Opc.Ua.Edge.Translator.Tests
                     await tools.ProposeMappingAsync(proposal.Property, proposal.Type, proposal.Field, cancellationToken);
                 }
 
-                ProjectionSuggestionResult result = new() { UsedCopilot = true, UnmappedCount = document.Properties.Count(p => !p.IsMapped) };
+                ProjectionSuggestionResult result = new() { UsedCopilot = true, CopilotModel = "fake-model", UnmappedCount = document.Properties.Count(p => !p.IsMapped) };
                 result.Suggestions.AddRange(tools.BuildSuggestions());
                 return result;
             }

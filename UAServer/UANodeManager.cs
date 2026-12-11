@@ -78,6 +78,11 @@ namespace Opc.Ua.Edge.Translator
         // Serializes companion models loaded from the dashboard, so two requests do not import one twice.
         private readonly SemaphoreSlim _companionModelGate = new(1, 1);
 
+        // The models whose nodesets this node manager imported. When the WoT Connectivity
+        // registry loaded a model first, the server already knows its namespace, so it never
+        // becomes one of this node manager's NamespaceUris although its types are imported here.
+        private readonly ConcurrentDictionary<string, byte> _importedModels = new(StringComparer.Ordinal);
+
         private readonly ConcurrentDictionary<NodeId, FileManager> _fileManagers = new();
 
         // Serializes creating and removing asset nodes, so two requests for the same
@@ -752,7 +757,7 @@ namespace Opc.Ua.Edge.Translator
                                     continue;
                                 }
 
-                                if (NamespaceUris.Contains(rm.ModelUri))
+                                if (IsModelLoaded(rm.ModelUri))
                                 {
                                     // skip any dependent nodesets already loaded
                                     continue;
@@ -785,6 +790,12 @@ namespace Opc.Ua.Edge.Translator
                     {
                         Log.Logger.Error(ex, "Failed to add predefined node: {NodeId}", predefinedNodes[i]?.NodeId);
                     }
+                }
+
+                string[] models = nodeSet.Models?.Select(m => m.ModelUri).Where(uri => !string.IsNullOrEmpty(uri)).ToArray();
+                foreach (string model in (models?.Length > 0) ? models : [namespaceUri])
+                {
+                    _importedModels[model] = 0;
                 }
 
                 // ensure reverse references are registered for the predefined nodes added at runtime
@@ -846,7 +857,7 @@ namespace Opc.Ua.Edge.Translator
             await _companionModelGate.WaitAsync().ConfigureAwait(false);
             try
             {
-                if (!NamespaceUris.Contains(namespaceUri))
+                if (!IsModelLoaded(namespaceUri))
                 {
                     await AddNodesetAsync(namespaceUri).ConfigureAwait(false);
                 }
@@ -856,7 +867,13 @@ namespace Opc.Ua.Edge.Translator
                 _companionModelGate.Release();
             }
 
-            return NamespaceUris.Contains(namespaceUri);
+            return IsModelLoaded(namespaceUri);
+        }
+
+        // A namespace this node manager owns, or a companion model whose types it imported.
+        private bool IsModelLoaded(string namespaceUri)
+        {
+            return NamespaceUris.Contains(namespaceUri) || _importedModels.ContainsKey(namespaceUri);
         }
 
         /// <summary>
@@ -985,6 +1002,50 @@ namespace Opc.Ua.Edge.Translator
             List<Variant> outputs = new() { Variant.Null };
             ArrayOf<Variant> inputs = new ArrayOf<Variant>(new[] { Variant.From(assetName), Variant.From(endpoint) });
             return await OnCreateAssetForEndpointAsync(SystemContext, null, NodeId.Null, inputs, outputs, cancellationToken).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Dashboard entry point for an asset whose driver cannot browse it (CreateAssetForEndpoint
+        /// returned BadNotImplemented): creates and onboards the asset from the Thing Description
+        /// provided for it, after the same name and endpoint checks as CreateAssetForEndpoint.
+        /// </summary>
+        public async Task<ServiceResult> CreateAssetFromThingDescriptionAsync(string contents)
+        {
+            ThingDescription td;
+            try
+            {
+                td = JsonConvert.DeserializeObject<ThingDescription>(contents?.Trim('\uFEFF') ?? string.Empty);
+            }
+            catch (JsonException ex)
+            {
+                return new ServiceResult(StatusCodes.BadDecodingError, new Ua.LocalizedText("The Thing Description is not valid JSON: " + ex.Message));
+            }
+
+            if (td == null || !IsSafeAssetName(td.Name))
+            {
+                return new ServiceResult(StatusCodes.BadInvalidArgument, new Ua.LocalizedText("The Thing Description needs a name of letters, digits, '.', '_' and '-'."));
+            }
+
+            if (string.IsNullOrEmpty(td.Base) || !Program.Drivers.TryGetByUri(td.Base, out _))
+            {
+                return new ServiceResult(StatusCodes.BadNotSupported, new Ua.LocalizedText($"No driver installed for endpoint: {td.Base}"));
+            }
+
+            ServiceResult endpointCheck = WotCon.AssetEndpointPolicy.Validate(td.Base, Program.Drivers);
+            if (ServiceResult.IsBad(endpointCheck))
+            {
+                Log.Logger.Warning("Rejecting the Thing Description of {AssetName}: endpoint {Endpoint} violates the endpoint policy.", td.Name, td.Base);
+                return endpointCheck;
+            }
+
+            if (!FindAssetNodeIdByName(td.Name).IsNull)
+            {
+                return new ServiceResult(StatusCodes.BadBrowseNameDuplicated, new Ua.LocalizedText($"An asset named '{td.Name}' already exists."));
+            }
+
+            await ImportWoTFileAsync(td.Name + ".jsonld", contents).ConfigureAwait(false);
+
+            return ServiceResult.Good;
         }
 
         /// <summary>Dashboard entry point for DeleteAsset, by asset name.</summary>
@@ -1513,6 +1574,13 @@ namespace Opc.Ua.Edge.Translator
                     contents = JsonConvert.SerializeObject(td, Formatting.Indented);
 
                     _fileManagers[assetNode.NodeId].Write(context, Encoding.UTF8.GetBytes(contents));
+                }
+                catch (NotImplementedException ex)
+                {
+                    // The driver cannot browse this kind of asset; its Thing Description must be provided.
+                    await RemoveFailedAssetAsync(assetNode).ConfigureAwait(false);
+                    Log.Logger.Information("Cannot browse {Endpoint} for asset {AssetName}: {Reason}", assetEndpoint, assetName, ex.Message);
+                    return new ServiceResult(StatusCodes.BadNotImplemented, new Ua.LocalizedText(ex.Message));
                 }
                 catch
                 {
@@ -2208,7 +2276,7 @@ namespace Opc.Ua.Edge.Translator
                 if ((opcuaTypeParts.Length > 3) && (opcuaTypeParts[0] == "nsu") && (opcuaTypeParts[2] == "i" || opcuaTypeParts[2] == "s"))
                 {
                     string namespaceURI = opcuaTypeParts[1];
-                    if (NamespaceUris.Contains(namespaceURI))
+                    if (IsModelLoaded(namespaceURI))
                     {
                         DataTypeState dataType = Find(ExpandedNodeId.ToNodeId(ParseExpandedNodeId(property.Value.OpcUaType), Server.NamespaceUris)) as DataTypeState;
 
@@ -2597,7 +2665,7 @@ namespace Opc.Ua.Edge.Translator
                 {
                     string namespaceUri = parentNodeDetails[1];
 
-                    if (!NamespaceUris.Contains(namespaceUri))
+                    if (!IsModelLoaded(namespaceUri))
                     {
                         return ExpandedNodeId.Null;
                     }

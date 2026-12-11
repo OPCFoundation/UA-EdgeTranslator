@@ -280,7 +280,7 @@ namespace Opc.Ua.Edge.Translator
                         continue;
                     }
 
-                    ushort[] registers = ToRegisters(bytes, tag.IsBigEndian);
+                    ushort[] registers = ToRegisters(bytes, ModbusValueCodec.EncodesWireOrder(tag));
                     if ((registers.Length == 0) || (registers.Length > MaxWriteRegisters) || (start + registers.Length > 0x10000))
                     {
                         unbatched.Add(i);

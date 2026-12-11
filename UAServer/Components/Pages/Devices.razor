@@ -1,4 +1,5 @@
 @page "/devices"
+@using Opc.Ua.Edge.Translator.Generation
 @implements IDisposable
 @inject DiagnosticsService Diagnostics
 
@@ -25,30 +26,107 @@
 @if (_addOpen)
 {
     <div class="dialog-backdrop" @onclick="CloseAddDialog"></div>
-    <form class="dialog" role="dialog" aria-modal="true" aria-labelledby="add-asset-title" @onsubmit="AddAsync" @onkeydown="OnDialogKeyDown">
-        <h2 id="add-asset-title" class="dialog-title">Add asset</h2>
-        <p class="dialog-hint">Enter the endpoint of an asset on the network. The matching protocol driver browses it and creates the asset.</p>
+    @if (_addStep == AddStep.Endpoint)
+    {
+        <form class="dialog" role="dialog" aria-modal="true" aria-labelledby="add-asset-title" @onsubmit="AddAsync" @onkeydown="OnDialogKeyDown">
+            <h2 id="add-asset-title" class="dialog-title">Add asset</h2>
+            <p class="dialog-hint">Enter the endpoint of an asset on the network. The matching protocol driver browses it and creates the asset. If the driver cannot browse it, you can generate its Thing Description with GitHub Copilot instead.</p>
 
-        <label class="dialog-field">
-            <span>Endpoint</span>
-            <input class="mono" autofocus @bind="_addEndpoint" @bind:event="oninput" @bind:after="OnAddEndpointChanged" placeholder="e.g. modbus://192.168.1.10:502" />
-        </label>
+            <label class="dialog-field">
+                <span>Endpoint</span>
+                <input class="mono" autofocus @bind="_addEndpoint" @bind:event="oninput" @bind:after="OnAddEndpointChanged" placeholder="e.g. modbus+tcp://192.168.1.10:502/1" />
+            </label>
 
-        <label class="dialog-field">
-            <span>Asset name</span>
-            <input class="mono" @bind="_addName" @bind:event="oninput" @bind:after="() => _addNameEdited = true" placeholder="letters, digits, '.', '_' and '-'" />
-        </label>
+            <label class="dialog-field">
+                <span>Asset name</span>
+                <input class="mono" @bind="_addName" @bind:event="oninput" @bind:after="() => _addNameEdited = true" placeholder="letters, digits, '.', '_' and '-'" />
+            </label>
 
-        @if (!string.IsNullOrEmpty(_addError))
-        {
-            <div class="banner banner-warning">@_addError</div>
-        }
+            @if (!string.IsNullOrEmpty(_addError))
+            {
+                <div class="banner banner-warning">@_addError</div>
+            }
 
-        <div class="dialog-actions">
-            <button type="button" class="btn-refresh" disabled="@_busy" @onclick="CloseAddDialog">Cancel</button>
-            <button type="submit" class="btn-trust" disabled="@(_busy || string.IsNullOrWhiteSpace(_addEndpoint) || string.IsNullOrWhiteSpace(_addName))">@(_busy ? "Adding\u2026" : "Add")</button>
-        </div>
-    </form>
+            <div class="dialog-actions">
+                <button type="button" class="btn-refresh" disabled="@_busy" @onclick="CloseAddDialog">Cancel</button>
+                <button type="submit" class="btn-trust" disabled="@(_busy || string.IsNullOrWhiteSpace(_addEndpoint) || string.IsNullOrWhiteSpace(_addName))">@(_busy ? "Adding\u2026" : "Add")</button>
+            </div>
+        </form>
+    }
+    else if (_addStep == AddStep.Generate)
+    {
+        <form class="dialog" role="dialog" aria-modal="true" aria-labelledby="generate-td-title" @onsubmit="GenerateAsync" @onkeydown="OnDialogKeyDown">
+            <h2 id="generate-td-title" class="dialog-title">Generate Thing Description</h2>
+            <div class="banner banner-info browse-not-supported">@_browseMessage</div>
+            <p class="dialog-hint">Enter the asset's make and model. A GitHub Copilot agent writes its Thing Description from the vendor's documentation, and you review it before the asset is created.</p>
+            <p class="dialog-hint mono">@_addName &middot; @_addEndpoint</p>
+
+            <label class="dialog-field">
+                <span>Manufacturer</span>
+                <input autofocus disabled="@_generating" @bind="_manufacturer" @bind:event="oninput" placeholder="e.g. Siemens" />
+            </label>
+
+            <label class="dialog-field">
+                <span>Model</span>
+                <input disabled="@_generating" @bind="_model" @bind:event="oninput" placeholder="e.g. SENTRON PAC4200" />
+            </label>
+
+            <label class="dialog-field">
+                <span>Firmware / revision (optional)</span>
+                <input disabled="@_generating" @bind="_revision" @bind:event="oninput" placeholder="e.g. V3.2" />
+            </label>
+
+            @if (!_generatorAvailable)
+            {
+                <div class="banner banner-warning copilot-unavailable">@_generatorReason Configure GitHub Copilot on the <a href="settings">Settings</a> page.</div>
+            }
+
+            @if (_generating)
+            {
+                <div class="dialog-progress" role="status"><span class="dialog-spinner" aria-hidden="true"></span>@_progressText</div>
+            }
+
+            @if (!string.IsNullOrEmpty(_addError))
+            {
+                <div class="banner banner-warning">@_addError</div>
+            }
+
+            <div class="dialog-actions">
+                <button type="button" class="btn-refresh" @onclick="CancelGenerate">@(_generating ? "Stop" : "Cancel")</button>
+                <button type="submit" class="btn-trust" disabled="@(!_generatorAvailable || _generating || string.IsNullOrWhiteSpace(_manufacturer) || string.IsNullOrWhiteSpace(_model))">@(_generating ? "Generating\u2026" : "Generate")</button>
+            </div>
+        </form>
+    }
+    else
+    {
+        <form class="dialog dialog-wide" role="dialog" aria-modal="true" aria-labelledby="review-td-title" @onsubmit="CreateFromThingDescriptionAsync" @onkeydown="OnDialogKeyDown">
+            <h2 id="review-td-title" class="dialog-title">Review Thing Description</h2>
+            <p class="dialog-hint">GitHub Copilot described the @_generatedProduct with @_generatedDataPoints data point(s). An LLM can be wrong: check the addresses, data types, byte and word order and scaling factors against the manual, and edit the JSON as needed, before you create the asset.</p>
+
+            @if (!string.IsNullOrEmpty(_generatedModel))
+            {
+                <p class="dialog-hint copilot-model">Model: <span class="mono">@_generatedModel</span></p>
+            }
+
+            @if (!string.IsNullOrEmpty(_generatedSummary))
+            {
+                <div class="banner banner-info">Copilot: @_generatedSummary</div>
+            }
+
+            <textarea class="dialog-json mono" spellcheck="false" aria-label="Thing Description" disabled="@_busy" @bind="_generatedJson" @bind:event="oninput"></textarea>
+
+            @if (!string.IsNullOrEmpty(_addError))
+            {
+                <div class="banner banner-warning">@_addError</div>
+            }
+
+            <div class="dialog-actions">
+                <button type="button" class="btn-refresh" disabled="@_busy" @onclick="BackToGenerate">Back</button>
+                <button type="button" class="btn-refresh" disabled="@_busy" @onclick="CloseAddDialog">Cancel</button>
+                <button type="submit" class="btn-trust" disabled="@(_busy || string.IsNullOrWhiteSpace(_generatedJson))">@(_busy ? "Creating\u2026" : "Create asset")</button>
+            </div>
+        </form>
+    }
 }
 
 @if (_tagAccessBlocked)
@@ -143,7 +221,29 @@ else
     private string _addName;
     private bool _addNameEdited;
     private string _addError;
+    private AddStep _addStep;
+    private string _browseMessage;
+    private string _manufacturer;
+    private string _model;
+    private string _revision;
+    private bool _generatorAvailable;
+    private string _generatorReason;
+    private bool _generating;
+    private string _progressText;
+    private CancellationTokenSource _generateCts;
+    private string _generatedJson;
+    private string _generatedSummary;
+    private string _generatedModel;
+    private string _generatedProduct;
+    private int _generatedDataPoints;
     private PeriodicTimer _timer;
+
+    private enum AddStep
+    {
+        Endpoint,
+        Generate,
+        Review,
+    }
 
     protected override void OnInitialized()
     {
@@ -236,15 +336,25 @@ else
         _message = null;
         try
         {
-            string error = await Diagnostics.CreateAssetForEndpointAsync(name, endpoint);
-            if (error == null)
+            CreateAssetOutcome outcome = await Diagnostics.CreateAssetForEndpointAsync(name, endpoint);
+            if (outcome.Succeeded)
             {
                 _discovered.Remove(endpoint);
                 ShowMessage($"Created asset {name} for {endpoint}.", false);
             }
+            else if (outcome.BrowseNotSupported)
+            {
+                // The driver cannot browse this asset: offer to generate its Thing Description.
+                _addEndpoint = endpoint;
+                _addName = name;
+                _addNameEdited = true;
+                _addError = null;
+                _addOpen = true;
+                ShowGenerateStep(outcome.Error);
+            }
             else
             {
-                ShowMessage($"Creating asset {name} failed: {error}", true);
+                ShowMessage($"Creating asset {name} failed: {outcome.Error}", true);
             }
 
             Reload();
@@ -259,14 +369,125 @@ else
     {
         _addEndpoint = _addName = _addError = null;
         _addNameEdited = false;
+        _addStep = AddStep.Endpoint;
+        _manufacturer = _model = _revision = null;
+        _generatedJson = _generatedSummary = _generatedProduct = _generatedModel = null;
         _addOpen = true;
     }
 
     private void CloseAddDialog()
     {
-        if (!_busy)
+        if (!_busy && !_generating)
         {
             _addOpen = false;
+        }
+    }
+
+    private void ShowGenerateStep(string browseMessage)
+    {
+        _browseMessage = browseMessage;
+        _generatorAvailable = Diagnostics.CanGenerateThingDescription(out _generatorReason);
+        _progressText = null;
+        _addStep = AddStep.Generate;
+    }
+
+    private void CancelGenerate()
+    {
+        if (_generating)
+        {
+            _generateCts?.Cancel();
+        }
+        else
+        {
+            CloseAddDialog();
+        }
+    }
+
+    private void BackToGenerate()
+    {
+        _addError = null;
+        _addStep = AddStep.Generate;
+    }
+
+    private async Task GenerateAsync()
+    {
+        if (!_generatorAvailable || _generating || string.IsNullOrWhiteSpace(_manufacturer) || string.IsNullOrWhiteSpace(_model))
+        {
+            return;
+        }
+
+        var request = new ThingDescriptionRequest(_addName?.Trim(), _addEndpoint?.Trim(), _manufacturer.Trim(), _model.Trim(), string.IsNullOrWhiteSpace(_revision) ? null : _revision.Trim());
+        _generateCts?.Dispose();
+        _generateCts = new CancellationTokenSource();
+        _generating = true;
+        _addError = null;
+        _progressText = $"Asking GitHub Copilot for the Thing Description of the {request.Product}\u2026";
+        var progress = new Progress<string>(p => _ = InvokeAsync(() =>
+        {
+            if (_generating)
+            {
+                _progressText = p;
+                StateHasChanged();
+            }
+        }));
+
+        try
+        {
+            ThingDescriptionGenerationResult result = await Diagnostics.GenerateThingDescriptionAsync(request, progress, _generateCts.Token);
+            if (result.Succeeded)
+            {
+                _generatedJson = result.Json;
+                _generatedSummary = result.Summary;
+                _generatedModel = result.Model;
+                _generatedDataPoints = result.DataPointCount;
+                _generatedProduct = request.Product;
+                _addStep = AddStep.Review;
+            }
+            else
+            {
+                _addError = string.IsNullOrEmpty(result.Model) ? result.Error : $"{result.Error} (Model: {result.Model})";
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            _addError = "Generating the Thing Description was stopped.";
+        }
+        finally
+        {
+            _generating = false;
+            _progressText = null;
+        }
+    }
+
+    private async Task CreateFromThingDescriptionAsync()
+    {
+        if (_busy || string.IsNullOrWhiteSpace(_generatedJson))
+        {
+            return;
+        }
+
+        _busy = true;
+        _addError = null;
+        _message = null;
+        try
+        {
+            string error = await Diagnostics.CreateAssetFromThingDescriptionAsync(_generatedJson);
+            if (error == null)
+            {
+                _addOpen = false;
+                _discovered.Remove(_addEndpoint?.Trim() ?? string.Empty);
+                ShowMessage($"Created asset {_addName} for {_addEndpoint} from its generated Thing Description.", false);
+            }
+            else
+            {
+                _addError = $"Creating asset {_addName} failed: {error}";
+            }
+
+            Reload();
+        }
+        finally
+        {
+            _busy = false;
         }
     }
 
@@ -302,17 +523,23 @@ else
         _message = null;
         try
         {
-            string error = await Diagnostics.CreateAssetForEndpointAsync(name, endpoint);
-            if (error == null)
+            CreateAssetOutcome outcome = await Diagnostics.CreateAssetForEndpointAsync(name, endpoint);
+            if (outcome.Succeeded)
             {
                 _addOpen = false;
                 _discovered.Remove(endpoint);
                 ShowMessage($"Created asset {name} for {endpoint}.", false);
             }
+            else if (outcome.BrowseNotSupported)
+            {
+                _addEndpoint = endpoint;
+                _addName = name;
+                ShowGenerateStep(outcome.Error);
+            }
             else
             {
                 // Keep the dialog open so the endpoint or name can be corrected.
-                _addError = $"Creating asset {name} failed: {error}";
+                _addError = $"Creating asset {name} failed: {outcome.Error}";
             }
 
             Reload();
@@ -359,5 +586,10 @@ else
         return new string(raw.Select(c => char.IsLetterOrDigit(c) || c == '.' || c == '_' || c == '-' ? c : '-').ToArray());
     }
 
-    public void Dispose() => _timer?.Dispose();
+    public void Dispose()
+    {
+        _timer?.Dispose();
+        _generateCts?.Cancel();
+        _generateCts?.Dispose();
+    }
 }

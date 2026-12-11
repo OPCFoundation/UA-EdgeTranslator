@@ -122,10 +122,10 @@ namespace Opc.Ua.Edge.Translator.Suggestions
             await using ConfiguredAsyncDisposable clientScope = client.ConfigureAwait(false);
             await client.StartAsync().ConfigureAwait(false);
 
-            string model = Environment.GetEnvironmentVariable(ModelVariable);
+            string model = CopilotModelTracker.RequestedModel();
             var session = await client.CreateSessionAsync(new CreateSessionOptions
             {
-                Model = string.IsNullOrWhiteSpace(model) ? null : model.Trim(),
+                Model = model,
                 SystemMessage = new SystemMessageConfig { Mode = SystemMessageMode.Replace, Content = SystemPrompt },
                 Tools = new SessionToolOptions
                 {
@@ -135,8 +135,9 @@ namespace Opc.Ua.Edge.Translator.Suggestions
                 Permissions = new SessionPermissionOptions { OnRequest = PermissionHandler.ApproveAll }
             }).ConfigureAwait(false);
             await using ConfiguredAsyncDisposable sessionScope = session.ConfigureAwait(false);
+            using CopilotModelTracker modelTracker = await CopilotModelTracker.AttachAsync(session, model, cancellationToken).ConfigureAwait(false);
 
-            progress?.Report("The GitHub Copilot agent is analysing the Thing\u2026");
+            progress?.Report($"The GitHub Copilot agent ({modelTracker.SessionModel ?? "default model"}) is analysing the Thing\u2026");
             var reply = await session.SendAndWaitAsync(
                 new MessageOptions
                 {
@@ -145,12 +146,14 @@ namespace Opc.Ua.Edge.Translator.Suggestions
                 },
                 s_timeout,
                 cancellationToken).ConfigureAwait(false);
+            modelTracker.Complete();
 
             ProjectionSuggestionResult result = new()
             {
                 Classification = DocumentProfile.From(document).Category?.Name,
                 UnmappedCount = document.Properties.Count(p => !p.IsMapped),
-                UsedCopilot = true
+                UsedCopilot = true,
+                CopilotModel = modelTracker.Model
             };
             result.Suggestions.AddRange(tools.BuildSuggestions());
             result.LoadedModels.AddRange(tools.LoadedModels);
@@ -165,7 +168,7 @@ namespace Opc.Ua.Edge.Translator.Suggestions
         }
 
         /// <summary>The Copilot CLI: COPILOT_CLI_PATH when it exists, else copilot on the PATH; null when neither is found.</summary>
-        internal static string ResolveCliPath()
+        public static string ResolveCliPath()
         {
             string configured = Environment.GetEnvironmentVariable(CliPathVariable)?.Trim().Trim('"');
             if (!string.IsNullOrEmpty(configured))
@@ -231,7 +234,7 @@ namespace Opc.Ua.Edge.Translator.Suggestions
                             return agentResult;
                         }
 
-                        agentNote = "The GitHub Copilot agent found no projection, so the heuristic was used.";
+                        agentNote = "The GitHub Copilot agent" + (string.IsNullOrEmpty(agentResult?.CopilotModel) ? string.Empty : $" ({agentResult.CopilotModel})") + " found no projection, so the heuristic was used.";
                         if (agentResult != null && agentResult.LoadedModels.Count > 0)
                         {
                             agentNote += $" It loaded {string.Join(", ", agentResult.LoadedModels)}.";

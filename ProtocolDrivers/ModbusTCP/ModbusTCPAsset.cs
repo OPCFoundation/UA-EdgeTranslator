@@ -165,7 +165,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             string[] addressParts = tag.Address.Split(['?', '&', '=']);
             byte[] tagBytes = ModbusValueCodec.Encode(tag, value);
 
-            await Write(addressParts[0], tag.UnitID, tagBytes, writeCoil, tag.IsBigEndian).ConfigureAwait(false);
+            await Write(addressParts[0], tag.UnitID, tagBytes, writeCoil, ModbusValueCodec.EncodesWireOrder(tag)).ConfigureAwait(false);
         }
 
         /// <summary>

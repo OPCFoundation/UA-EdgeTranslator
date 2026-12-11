@@ -33,26 +33,14 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         }
 
         /// <summary>
-        /// The MC protocol cannot browse the device memory of a controller, so the generated Thing Description
-        /// only names the controller; its properties are added by hand.
+        /// The MC protocol cannot browse the device memory of a controller, so after checking the endpoint this
+        /// throws <see cref="NotImplementedException"/>: the Thing Description must be provided.
         /// </summary>
         public Task<ThingDescription> BrowseAndGenerateTDAsync(string assetName, string assetEndpoint, CancellationToken cancellationToken = default)
         {
-            McEndpoint endpoint = ParseEndpoint(assetEndpoint);
+            ParseEndpoint(assetEndpoint);
 
-            return Task.FromResult(new ThingDescription()
-            {
-                Context = ["https://www.w3.org/2022/wot/td/v1.1", new Dictionary<string, string> { { McForm.Prefix, McForm.BindingNamespace } }],
-                Id = ThingDescriptionId.FromAssetName(assetName),
-                SecurityDefinitions = new() { NosecSc = new NosecSc() { Scheme = "nosec" } },
-                Security = ["nosec_sc"],
-                Type = ["Thing"],
-                Name = assetName,
-                Base = endpoint.ToBaseUri(),
-                Title = assetName,
-                Properties = new Dictionary<string, Property>(),
-                Actions = new Dictionary<string, TDAction>()
-            });
+            return Task.FromException<ThingDescription>(new NotImplementedException("MELSEC controllers cannot be browsed for their device memory over the MC protocol, so a WoT Thing Description must be provided for them."));
         }
 
         /// <summary>Parses an MC protocol endpoint, mcp://host:port[/network,station][/].</summary>

@@ -1,4 +1,6 @@
 @page "/settings"
+@using Opc.Ua.Edge.Translator.Suggestions
+@implements IDisposable
 @inject TranslatorSettings Store
 
 <PageTitle>Settings &middot; UA Edge Translator</PageTitle>
@@ -103,6 +105,10 @@ else
     private string _value;
     private string _dialogError;
 
+    private readonly CancellationTokenSource _disposed = new();
+    private bool _checkingModel;
+    private string _modelError;
+
     protected override void OnInitialized() => Reload();
 
     private void Reload()
@@ -139,6 +145,28 @@ else
                 {
                     <div class="muted setting-description">Overrides an environment value</div>
                 }
+                @if (state.Name == CopilotProjectionAgent.ModelVariable)
+                {
+                    <div class="setting-description copilot-model-in-use">
+                        @if (_checkingModel)
+                        {
+                            <span class="muted">Asking the GitHub Copilot CLI&hellip;</span>
+                        }
+                        else if (CopilotModelTracker.LastUsed is CopilotModelInfo used)
+                        {
+                            <span>In use: <strong>@used.Model</strong></span>
+                            <span class="muted">(@(used.Source == "check" ? "checked" : "last agent run") @used.Time.ToString("g"))</span>
+                        }
+                        else
+                        {
+                            <span class="muted">In use: not checked yet</span>
+                        }
+                        @if (!string.IsNullOrEmpty(_modelError))
+                        {
+                            <div class="copilot-model-error">@_modelError</div>
+                        }
+                    </div>
+                }
             </td>
             <td>
                 <div class="pill-row">
@@ -151,6 +179,10 @@ else
             </td>
             <td class="table-action">
                 <button type="button" class="btn-trust" @onclick="() => OpenEdit(state)">Edit</button>
+                @if (state.Name == CopilotProjectionAgent.ModelVariable)
+                {
+                    <button type="button" class="btn-refresh" disabled="@_checkingModel" @onclick="CheckModelAsync" title="Send a one-word prompt to GitHub Copilot and show the model that answers it">Check</button>
+                }
                 @if (state.IsPersisted)
                 {
                     <button type="button" class="btn-refresh" @onclick="() => Reset(state.Name)" title="Remove the saved value and use the environment value">Reset</button>
@@ -211,6 +243,36 @@ else
 
     private static string DefaultText(SettingDefinition definition) =>
         string.IsNullOrEmpty(definition.DefaultValue) ? "not set" : "default: " + definition.DefaultValue;
+
+    private async Task CheckModelAsync()
+    {
+        _checkingModel = true;
+        _modelError = null;
+        try
+        {
+            using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(_disposed.Token);
+            timeout.CancelAfter(TimeSpan.FromMinutes(1));
+            await CopilotModelTracker.ProbeAsync(timeout.Token);
+        }
+        catch (OperationCanceledException) when (_disposed.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (Exception ex)
+        {
+            _modelError = "Could not ask the GitHub Copilot CLI: " + ex.Message;
+        }
+        finally
+        {
+            _checkingModel = false;
+        }
+    }
+
+    public void Dispose()
+    {
+        _disposed.Cancel();
+        _disposed.Dispose();
+    }
 
     private static string SourceText(SettingSource source) => source switch
     {

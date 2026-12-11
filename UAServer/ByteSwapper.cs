@@ -68,5 +68,26 @@ namespace Opc.Ua.Edge.Translator
             // don't swap anything by default
             return value;
         }
+
+        /// <summary>
+        /// Reverses the order of the 16-bit words, keeping the byte order within each word.
+        /// </summary>
+        public static byte[] ReverseWords(byte[] value)
+        {
+            if ((value.Length % 2) != 0)
+            {
+                return value;
+            }
+
+            byte[] reversed = new byte[value.Length];
+            for (int i = 0; i < value.Length; i += 2)
+            {
+                int target = value.Length - 2 - i;
+                reversed[target] = value[i];
+                reversed[target + 1] = value[i + 1];
+            }
+
+            return reversed;
+        }
     }
 }

@@ -77,9 +77,9 @@ namespace Opc.Ua.Edge.Translator
 
         /// <summary>
         /// Encode a CLR value into Modbus wire bytes of the exact width declared by
-        /// <paramref name="tag"/>.Type. The returned buffer is in the same convention the
-        /// drivers' register-packing expects (host order, then swapped when
-        /// <see cref="AssetTag.IsBigEndian"/> is set). A 16-bit type therefore produces a
+        /// <paramref name="tag"/>.Type. The returned buffer is in the convention the
+        /// drivers' register-packing expects: wire order when
+        /// <see cref="EncodesWireOrder"/>, host order otherwise. A 16-bit type therefore produces a
         /// single register and is never promoted to a 32-bit write.
         /// </summary>
         public static byte[] Encode(AssetTag tag, object value)
@@ -132,7 +132,35 @@ namespace Opc.Ua.Edge.Translator
                     throw UnsupportedType(tag);
             }
 
-            return tag.IsBigEndian ? ByteSwapper.Swap(raw, tag.SwapPerWord) : raw;
+            return Ordered(tag, raw);
+        }
+
+        /// <summary>
+        /// Maps the W3C Modbus binding's <c>modv:mostSignificantWord</c> onto
+        /// <see cref="AssetTag.SwapPerWord"/>: the registers of a multi-register value
+        /// are in the opposite order of the bytes within a register. Without
+        /// <c>modv:mostSignificantWord</c> the word order follows the byte order, so
+        /// <c>modv:mostSignificantByte: true</c> alone is plain big endian (ABCD).
+        /// <list type="table">
+        /// <item><term>byte true, word true</term><description>ABCD</description></item>
+        /// <item><term>byte true, word false</term><description>CDAB</description></item>
+        /// <item><term>byte false, word false</term><description>DCBA</description></item>
+        /// <item><term>byte false, word true</term><description>BADC</description></item>
+        /// </list>
+        /// </summary>
+        public static bool SwapsWords(bool mostSignificantByte, bool? mostSignificantWord)
+        {
+            return (mostSignificantWord ?? mostSignificantByte) != mostSignificantByte;
+        }
+
+        /// <summary>
+        /// Whether <see cref="Encode"/> returns <paramref name="tag"/>'s bytes in wire
+        /// order ([Hi][Lo] per register) rather than host order, i.e. how the drivers
+        /// must pack them into registers.
+        /// </summary>
+        public static bool EncodesWireOrder(AssetTag tag)
+        {
+            return tag.IsBigEndian || tag.SwapPerWord;
         }
 
         /// <summary>
@@ -175,9 +203,15 @@ namespace Opc.Ua.Edge.Translator
             return data;
         }
 
-        private static byte[] Ordered(AssetTag tag, byte[] wireBytes)
+        // Converts between wire bytes and host (little endian) order; each case is its own inverse.
+        private static byte[] Ordered(AssetTag tag, byte[] bytes)
         {
-            return tag.IsBigEndian ? ByteSwapper.Swap(wireBytes, tag.SwapPerWord) : wireBytes;
+            if (tag.IsBigEndian)
+            {
+                return ByteSwapper.Swap(bytes, tag.SwapPerWord);
+            }
+
+            return tag.SwapPerWord ? ByteSwapper.ReverseWords(bytes) : bytes;
         }
 
         private static bool IsNonZero(byte[] wireBytes)

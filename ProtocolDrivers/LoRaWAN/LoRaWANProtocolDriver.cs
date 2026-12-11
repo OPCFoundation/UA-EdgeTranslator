@@ -34,21 +34,10 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             return Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
         }
 
+        /// <summary>The uplink payload layout of a LoRaWAN device cannot be queried, so its Thing Description must be provided.</summary>
         public Task<ThingDescription> BrowseAndGenerateTDAsync(string assetName, string assetEndpoint, CancellationToken cancellationToken = default)
         {
-            return Task.FromResult(new ThingDescription()
-            {
-                Context = ["https://www.w3.org/2022/wot/td/v1.1"],
-                Id = ThingDescriptionId.FromAssetName(assetName),
-                SecurityDefinitions = new() { NosecSc = new NosecSc() { Scheme = "nosec" } },
-                Security = ["nosec_sc"],
-                Type = ["Thing"],
-                Name = assetName,
-                Base = assetEndpoint,
-                Title = assetName,
-                Properties = new Dictionary<string, Property>(),
-                Actions = new Dictionary<string, TDAction>()
-            });
+            return Task.FromException<ThingDescription>(new NotImplementedException("LoRaWAN devices cannot be browsed for their payload layout, so a WoT Thing Description must be provided for them."));
         }
 
         public async Task<AssetConnection> CreateAndConnectAssetAsync(ThingDescription td, CancellationToken cancellationToken = default)

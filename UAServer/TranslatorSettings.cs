@@ -125,7 +125,7 @@ namespace Opc.Ua.Edge.Translator
             new("UACLPassword", "UA Cloud Library", "UA Cloud Library password.", IsSecret: true),
 
             // GitHub Copilot
-            new("COPILOT_GITHUB_TOKEN", "GitHub Copilot", "GitHub token with Copilot access. When set, \"Suggest projection\" on the Projections page asks a GitHub Copilot agent; otherwise the built-in heuristic suggests projections.", IsSecret: true),
+            new("COPILOT_GITHUB_TOKEN", "GitHub Copilot", "GitHub token with Copilot access. When set, \"Suggest projection\" on the Projections page asks a GitHub Copilot agent (otherwise the built-in heuristic suggests projections), and the Add dialog on the Connected Assets page can generate the Thing Description of an asset its driver cannot browse from the asset's make and model.", IsSecret: true),
             new("COPILOT_CLI_PATH", "GitHub Copilot", "Path of the GitHub Copilot CLI executable the agent runs on.", "copilot on the PATH"),
             new("COPILOT_MODEL", "GitHub Copilot", "Model the Copilot agent uses, e.g. claude-sonnet-5.5 or gpt-6.2-sol.", "The Copilot CLI's default model"),
 

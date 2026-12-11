@@ -18,6 +18,10 @@
 
         /// <summary>
         /// Browses the asset at <paramref name="assetEndpoint"/> and generates its Thing Description.
+        /// Drivers whose protocol cannot list the data points of an asset throw
+        /// <see cref="System.NotImplementedException"/>; CreateAssetForEndpoint then returns
+        /// BadNotImplemented, and the dashboard offers to generate the Thing Description with
+        /// GitHub Copilot from the asset's make and model instead.
         /// </summary>
         public Task<ThingDescription> BrowseAndGenerateTDAsync(string assetName, string assetEndpoint, CancellationToken cancellationToken = default);
 

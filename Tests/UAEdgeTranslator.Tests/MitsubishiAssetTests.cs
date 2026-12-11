@@ -791,14 +791,13 @@ namespace UAEdgeTranslator.Tests
         }
 
         [Fact]
-        public async Task Generated_thing_descriptions_have_the_normalized_base()
+        public async Task Browsing_is_not_supported_but_the_endpoint_is_still_checked()
         {
-            ThingDescription td = await new MitsubishiProtocolDriver().BrowseAndGenerateTDAsync("plc", "mcp://192.168.3.39:5007");
+            NotImplementedException notImplemented = await Assert.ThrowsAsync<NotImplementedException>(() => new MitsubishiProtocolDriver().BrowseAndGenerateTDAsync("plc", "mcp://192.168.3.39:5007"));
+            Assert.False(string.IsNullOrWhiteSpace(notImplemented.Message));
 
-            Assert.Equal(Base, td.Base);
-            Assert.Contains(td.Context, c => JToken.FromObject(c).ToString(Formatting.None).Contains("https://www.w3.org/2026/wot/mcp", StringComparison.Ordinal));
-            Assert.Empty(td.Properties);
-            await Assert.ThrowsAnyAsync<Exception>(() => new MitsubishiProtocolDriver().BrowseAndGenerateTDAsync("plc", "mcp://192.168.3.39"));
+            Exception invalid = await Assert.ThrowsAnyAsync<Exception>(() => new MitsubishiProtocolDriver().BrowseAndGenerateTDAsync("plc", "mcp://192.168.3.39"));
+            Assert.IsNotType<NotImplementedException>(invalid);
         }
 
         [Fact]

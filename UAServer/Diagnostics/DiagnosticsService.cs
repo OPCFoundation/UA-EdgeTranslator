@@ -4,6 +4,7 @@ namespace Opc.Ua.Edge.Translator.Diagnostics
     using Newtonsoft.Json.Linq;
     using Opc.Ua;
     using Opc.Ua.Cloud;
+    using Opc.Ua.Edge.Translator.Generation;
     using Opc.Ua.Edge.Translator.Interfaces;
     using Opc.Ua.Edge.Translator.Models;
     using Serilog;
@@ -15,6 +16,7 @@ namespace Opc.Ua.Edge.Translator.Diagnostics
     using System.Linq;
     using System.Security.Cryptography;
     using System.Security.Cryptography.X509Certificates;
+    using System.Threading;
 using System.Threading.Tasks;
 
     /// <summary>
@@ -216,8 +218,96 @@ using System.Threading.Tasks;
             return manager == null ? Array.Empty<string>() : await manager.DiscoverAssetEndpointsAsync().ConfigureAwait(false);
         }
 
-        /// <summary>Runs CreateAssetForEndpoint; returns null on success, else the reason.</summary>
-        public async Task<string> CreateAssetForEndpointAsync(string assetName, string endpoint)
+        /// <summary>
+        /// Runs CreateAssetForEndpoint. When the asset's driver cannot browse it (BadNotImplemented),
+        /// <see cref="CreateAssetOutcome.BrowseNotSupported"/> is set and the error is the driver's reason.
+        /// </summary>
+        public async Task<CreateAssetOutcome> CreateAssetForEndpointAsync(string assetName, string endpoint)
+        {
+            UANodeManager manager = UANodeManager.Instance;
+            if (manager == null)
+            {
+                return new CreateAssetOutcome("The OPC UA server is not running.", false);
+            }
+
+            try
+            {
+                ServiceResult result = await manager.CreateAssetForEndpointAsync(assetName, endpoint).ConfigureAwait(false);
+                if (ServiceResult.IsGood(result))
+                {
+                    return CreateAssetOutcome.Created;
+                }
+
+                if (result.StatusCode == StatusCodes.BadNotImplemented)
+                {
+                    string reason = result.LocalizedText.Text;
+                    return new CreateAssetOutcome(string.IsNullOrEmpty(reason) ? "The protocol driver cannot browse this asset." : reason, true);
+                }
+
+                return new CreateAssetOutcome(Describe(result), false);
+            }
+            catch (Exception ex)
+            {
+                Log.Logger.Error(ex, "Creating asset {AssetName} for {Endpoint} from the dashboard failed.", assetName, endpoint);
+                return new CreateAssetOutcome(ex.Message, false);
+            }
+        }
+
+        /// <summary>
+        /// Generates the Thing Description of an asset its driver cannot browse; GitHub Copilot by default.
+        /// </summary>
+        public IThingDescriptionGenerator ThingDescriptionGenerator { get; set; } = new CopilotThingDescriptionGenerator();
+
+        /// <summary>True when <see cref="ThingDescriptionGenerator"/> can run; otherwise <paramref name="reason"/> says why not.</summary>
+        public bool CanGenerateThingDescription(out string reason)
+        {
+            if (ThingDescriptionGenerator == null)
+            {
+                reason = "No Thing Description generator is configured.";
+                return false;
+            }
+
+            return ThingDescriptionGenerator.IsAvailable(out reason);
+        }
+
+        /// <summary>
+        /// Generates the Thing Description of the asset in <paramref name="request"/> from its make and model.
+        /// Failures are returned, not thrown; cancellation is thrown.
+        /// </summary>
+        public async Task<ThingDescriptionGenerationResult> GenerateThingDescriptionAsync(ThingDescriptionRequest request, IProgress<string> progress, CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(request);
+
+            if (!CanGenerateThingDescription(out string reason))
+            {
+                return ThingDescriptionGenerationResult.Failed(reason);
+            }
+
+            if (Program.Drivers == null || !Program.Drivers.TryGetByUri(request.Endpoint, out IProtocolDriver driver))
+            {
+                return ThingDescriptionGenerationResult.Failed($"No driver installed for endpoint: {request.Endpoint}");
+            }
+
+            try
+            {
+                return await ThingDescriptionGenerator.GenerateAsync(request, driver, progress, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                Log.Logger.Warning(ex, "Generating the Thing Description of {AssetName} ({Product}) failed.", request.AssetName, request.Product);
+                return ThingDescriptionGenerationResult.Failed("Generating the Thing Description failed: " + ex.Message);
+            }
+        }
+
+        /// <summary>
+        /// Checks a generated (and possibly edited) Thing Description with its protocol driver and
+        /// creates its asset. Returns null on success, else the reason.
+        /// </summary>
+        public async Task<string> CreateAssetFromThingDescriptionAsync(string json)
         {
             UANodeManager manager = UANodeManager.Instance;
             if (manager == null)
@@ -227,12 +317,27 @@ using System.Threading.Tasks;
 
             try
             {
-                ServiceResult result = await manager.CreateAssetForEndpointAsync(assetName, endpoint).ConfigureAwait(false);
+                JObject td = JObject.Parse(json ?? string.Empty);
+                string endpoint = td["base"]?.Type == JTokenType.String ? (string)td["base"] : null;
+                if (Program.Drivers != null && Program.Drivers.TryGetByUri(endpoint, out IProtocolDriver driver))
+                {
+                    IReadOnlyList<string> problems = ThingDescriptionNormalizer.Validate(td, driver, out _);
+                    if (problems.Count > 0)
+                    {
+                        return string.Join(" ", problems);
+                    }
+                }
+
+                ServiceResult result = await manager.CreateAssetFromThingDescriptionAsync(json).ConfigureAwait(false);
                 return ServiceResult.IsGood(result) ? null : Describe(result);
+            }
+            catch (JsonException ex)
+            {
+                return "The Thing Description is not valid JSON: " + ex.Message;
             }
             catch (Exception ex)
             {
-                Log.Logger.Error(ex, "Creating asset {AssetName} for {Endpoint} from the dashboard failed.", assetName, endpoint);
+                Log.Logger.Error(ex, "Creating an asset from a generated Thing Description failed.");
                 return ex.Message;
             }
         }

@@ -6,6 +6,7 @@ namespace Opc.Ua.Edge.Translator.Tests.Components
     using Opc.Ua.Edge.Translator.Components.Shared;
     using Opc.Ua.Edge.Translator.Diagnostics;
     using Opc.Ua.Edge.Translator.Tests.Integration;
+    using Opc.Ua.Edge.Translator.Tests.TestDrivers;
     using System.Threading.Tasks;
     using Xunit;
 
@@ -152,6 +153,105 @@ namespace Opc.Ua.Edge.Translator.Tests.Components
                 Assert.Single(page.FindAll("form.dialog"));
                 Assert.Contains("failed", page.Find("form.dialog .banner-warning").TextContent, System.StringComparison.Ordinal);
             }, System.TimeSpan.FromSeconds(10));
+        }
+
+        private IRenderedComponent<Devices> AddUnbrowsableAsset(FakeThingDescriptionGenerator generator)
+        {
+            Program.Drivers.Register(new NoBrowseProtocolDriver());
+            Services.GetRequiredService<DiagnosticsService>().ThingDescriptionGenerator = generator;
+
+            IRenderedComponent<Devices> page = Render<Devices>();
+            page.Find(AddButton).Click();
+            page.FindAll("form.dialog input")[0].Input(UnbrowsableAssetTests.Endpoint);
+            page.FindAll("form.dialog input")[1].Input("nb-dialog");
+            page.Find("form.dialog").Submit();
+
+            page.WaitForAssertion(() => Assert.Single(page.FindAll("form.dialog .browse-not-supported")), System.TimeSpan.FromSeconds(10));
+            return page;
+        }
+
+        [Fact]
+        public void Devices_add_dialog_asks_for_make_and_model_when_the_driver_cannot_browse_the_asset()
+        {
+            IRenderedComponent<Devices> page = AddUnbrowsableAsset(new FakeThingDescriptionGenerator());
+
+            Assert.Equal(NoBrowseProtocolDriver.Reason, page.Find("form.dialog .browse-not-supported").TextContent);
+            Assert.Contains("Generate Thing Description", page.Find("form.dialog").TextContent, System.StringComparison.Ordinal);
+            Assert.Empty(page.FindAll("form.dialog .copilot-unavailable"));
+
+            // Generate needs both the manufacturer and the model.
+            var generate = page.Find("form.dialog button[type='submit']");
+            Assert.True(generate.HasAttribute("disabled"));
+            page.FindAll("form.dialog input")[0].Input("Acme");
+            page.FindAll("form.dialog input")[1].Input("Sensor 9000");
+            Assert.False(page.Find("form.dialog button[type='submit']").HasAttribute("disabled"));
+
+            page.Find("form.dialog button[type='button']").Click();
+            Assert.Empty(page.FindAll("form.dialog"));
+        }
+
+        [Fact]
+        public void Devices_add_dialog_explains_when_github_copilot_is_not_configured()
+        {
+            IRenderedComponent<Devices> page = AddUnbrowsableAsset(new FakeThingDescriptionGenerator { Reason = "COPILOT_GITHUB_TOKEN is not set." });
+
+            page.FindAll("form.dialog input")[0].Input("Acme");
+            page.FindAll("form.dialog input")[1].Input("Sensor 9000");
+
+            var unavailable = page.Find("form.dialog .copilot-unavailable");
+            Assert.Contains("COPILOT_GITHUB_TOKEN is not set.", unavailable.TextContent, System.StringComparison.Ordinal);
+            Assert.Equal("settings", unavailable.QuerySelector("a").GetAttribute("href"));
+            Assert.True(page.Find("form.dialog button[type='submit']").HasAttribute("disabled"));
+        }
+
+        [Fact]
+        public void Devices_add_dialog_creates_the_asset_from_the_reviewed_thing_description()
+        {
+            IRenderedComponent<Devices> page = AddUnbrowsableAsset(new FakeThingDescriptionGenerator { Json = UnbrowsableAssetTests.ThingDescription("nb-dialog") });
+
+            page.FindAll("form.dialog input")[0].Input("Acme");
+            page.FindAll("form.dialog input")[1].Input("Sensor 9000");
+            page.Find("form.dialog").Submit();
+
+            page.WaitForAssertion(() => Assert.Single(page.FindAll("form.dialog textarea.dialog-json")), System.TimeSpan.FromSeconds(10));
+            Assert.Contains("Acme Sensor 9000", page.Find("form.dialog").TextContent, System.StringComparison.Ordinal);
+            Assert.Contains("Acme Sensor from its manual.", page.Find("form.dialog .banner-info").TextContent, System.StringComparison.Ordinal);
+            Assert.Contains("fake-model", page.Find("form.dialog .copilot-model").TextContent, System.StringComparison.Ordinal);
+
+            page.Find("form.dialog").Submit();
+
+            page.WaitForAssertion(() =>
+            {
+                Assert.Empty(page.FindAll("form.dialog"));
+                Assert.Contains("Created asset nb-dialog", page.Find(".banner-success").TextContent, System.StringComparison.Ordinal);
+            }, System.TimeSpan.FromSeconds(10));
+            Assert.Contains(Services.GetRequiredService<DiagnosticsService>().GetWoTFiles(), f => f.Name == "nb-dialog");
+        }
+
+        [Fact]
+        public void Devices_add_dialog_shows_why_generation_failed_and_can_go_back_from_the_review()
+        {
+            FakeThingDescriptionGenerator generator = new() { Throw = new System.InvalidOperationException("Copilot is down.") };
+            IRenderedComponent<Devices> page = AddUnbrowsableAsset(generator);
+
+            page.FindAll("form.dialog input")[0].Input("Acme");
+            page.FindAll("form.dialog input")[1].Input("Sensor 9000");
+            page.Find("form.dialog").Submit();
+
+            page.WaitForAssertion(() => Assert.Contains("Copilot is down.", page.Find("form.dialog .banner-warning").TextContent, System.StringComparison.Ordinal), System.TimeSpan.FromSeconds(10));
+
+            generator.Throw = null;
+            generator.Json = UnbrowsableAssetTests.ThingDescription("nb-dialog", href: "");
+            page.Find("form.dialog").Submit();
+            page.WaitForAssertion(() => Assert.Single(page.FindAll("form.dialog textarea.dialog-json")), System.TimeSpan.FromSeconds(10));
+
+            // The driver rejects the edited form, so the review stays open with the reason.
+            page.Find("form.dialog").Submit();
+            page.WaitForAssertion(() => Assert.Contains("has no href", page.Find("form.dialog .banner-warning").TextContent, System.StringComparison.Ordinal), System.TimeSpan.FromSeconds(10));
+
+            page.FindAll("form.dialog button[type='button']")[0].Click();
+            Assert.Single(page.FindAll("form.dialog .browse-not-supported"));
+            Assert.Equal("Acme", page.FindAll("form.dialog input")[0].GetAttribute("value"));
         }
 
         [Fact]

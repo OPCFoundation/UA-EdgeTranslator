@@ -461,15 +461,13 @@ namespace UAEdgeTranslator.Tests
         }
 
         [Fact]
-        public async System.Threading.Tasks.Task BrowseAndGenerateTD_names_the_endpoint()
+        public async System.Threading.Tasks.Task BrowseAndGenerateTD_is_not_supported_but_the_endpoint_is_still_checked()
         {
-            ThingDescription td = await new KnxProtocolDriver().BrowseAndGenerateTDAsync("home", "knx://192.168.1.10");
+            NotImplementedException notImplemented = await Assert.ThrowsAsync<NotImplementedException>(() => new KnxProtocolDriver().BrowseAndGenerateTDAsync("home", "knx://192.168.1.10"));
+            Assert.False(string.IsNullOrWhiteSpace(notImplemented.Message));
 
-            Assert.Equal(Base, td.Base);
-            Assert.Equal("home", td.Name);
-            Assert.Contains(td.Context, c => JToken.FromObject(c).ToString(Formatting.None).Contains(KnxForm.BindingNamespace, StringComparison.Ordinal));
-            Assert.Empty(td.Properties);
-            await Assert.ThrowsAnyAsync<Exception>(() => new KnxProtocolDriver().BrowseAndGenerateTDAsync("home", "http://192.168.1.10"));
+            Exception invalid = await Assert.ThrowsAnyAsync<Exception>(() => new KnxProtocolDriver().BrowseAndGenerateTDAsync("home", "http://192.168.1.10"));
+            Assert.IsNotType<NotImplementedException>(invalid);
         }
 
         [Fact]

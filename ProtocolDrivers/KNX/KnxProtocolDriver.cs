@@ -52,26 +52,15 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         }
 
         /// <summary>
-        /// KNX devices cannot be browsed for their group addresses, so the generated Thing Description only names
-        /// the endpoint; its properties are added by hand or from the group address export of ETS.
+        /// KNX devices cannot be browsed for their group addresses, so after checking the endpoint this throws
+        /// <see cref="NotImplementedException"/>: the Thing Description must be provided, e.g. from the group
+        /// address export of ETS.
         /// </summary>
         public Task<ThingDescription> BrowseAndGenerateTDAsync(string assetName, string assetEndpoint, CancellationToken cancellationToken = default)
         {
-            KnxEndpoint endpoint = ParseEndpoint(assetEndpoint);
+            ParseEndpoint(assetEndpoint);
 
-            return Task.FromResult(new ThingDescription()
-            {
-                Context = ["https://www.w3.org/2022/wot/td/v1.1", new Dictionary<string, string> { { KnxForm.Prefix, KnxForm.BindingNamespace } }],
-                Id = ThingDescriptionId.FromAssetName(assetName),
-                SecurityDefinitions = new() { NosecSc = new NosecSc() { Scheme = "nosec" } },
-                Security = ["nosec_sc"],
-                Type = ["Thing"],
-                Name = assetName,
-                Base = endpoint.ToBaseUri(),
-                Title = assetName,
-                Properties = new Dictionary<string, Property>(),
-                Actions = new Dictionary<string, TDAction>()
-            });
+            return Task.FromException<ThingDescription>(new NotImplementedException("KNX installations cannot be browsed for their group addresses, so a WoT Thing Description must be provided for them."));
         }
 
         /// <summary>Parses a KNXnet/IP endpoint, knx://host[:port][/].</summary>

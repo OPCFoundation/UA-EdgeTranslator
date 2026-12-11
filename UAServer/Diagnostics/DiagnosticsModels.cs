@@ -9,6 +9,18 @@ namespace Opc.Ua.Edge.Translator.Diagnostics
     /// <summary>Connected device row shown on the Devices page.</summary>
     public sealed record DeviceStatus(string Name, string Protocol, string Endpoint, bool IsConnected, int TagCount);
 
+    /// <summary>
+    /// Outcome of creating an asset for an endpoint: <see cref="Error"/> is null on success.
+    /// <see cref="BrowseNotSupported"/> is set when the asset's driver cannot browse it, so its
+    /// Thing Description must be provided.
+    /// </summary>
+    public sealed record CreateAssetOutcome(string Error, bool BrowseNotSupported)
+    {
+        public static CreateAssetOutcome Created { get; } = new(null, false);
+
+        public bool Succeeded => Error == null;
+    }
+
     /// <summary>A loaded southbound protocol driver shown on the Drivers page.</summary>
     public sealed record ProtocolDriverInfo(string Scheme, string WoTBindingUri, string TypeName, string Assembly, string Version);
 

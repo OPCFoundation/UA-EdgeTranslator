@@ -69,6 +69,9 @@ namespace Opc.Ua.Edge.Translator.Suggestions
 
         /// <summary>True when the GitHub Copilot agent produced the suggestions.</summary>
         public bool UsedCopilot { get; set; }
+
+        /// <summary>The model(s) the GitHub Copilot agent ran on, as reported by the Copilot runtime; null when it did not run.</summary>
+        public string CopilotModel { get; set; }
     }
 
     /// <summary>

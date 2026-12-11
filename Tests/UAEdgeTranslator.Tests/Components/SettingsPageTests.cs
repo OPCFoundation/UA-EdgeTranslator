@@ -248,6 +248,23 @@ namespace Opc.Ua.Edge.Translator.Tests.Components
         }
 
         [Fact]
+        public void Copilot_model_row_shows_the_model_in_use_and_checks_it_on_request()
+        {
+            IRenderedComponent<Settings> page = RenderPage();
+
+            IElement row = Row(page, "COPILOT_MODEL");
+            Assert.Contains("In use: not checked yet", row.QuerySelector(".copilot-model-in-use").TextContent, StringComparison.Ordinal);
+
+            row.QuerySelectorAll("button").Single(b => b.TextContent == "Check").Click();
+
+            page.WaitForAssertion(() => Assert.Contains(
+                "Set COPILOT_GITHUB_TOKEN first.",
+                Row(page, "COPILOT_MODEL").QuerySelector(".copilot-model-error").TextContent,
+                StringComparison.Ordinal), TimeSpan.FromSeconds(5));
+            Assert.DoesNotContain(Row(page, "UACLUsername").QuerySelectorAll("button"), b => b.TextContent == "Check");
+        }
+
+        [Fact]
         public void Refresh_reloads_values_saved_elsewhere()
         {
             IRenderedComponent<Settings> page = RenderPage();

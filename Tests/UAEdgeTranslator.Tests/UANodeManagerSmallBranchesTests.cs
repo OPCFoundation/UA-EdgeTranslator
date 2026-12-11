@@ -37,6 +37,7 @@ namespace Opc.Ua.Edge.Translator.Tests
             EnsureField(nm, "_tags");
             EnsureField(nm, "_tagIndex");
             EnsureField(nm, "_fileManagers");
+            EnsureField(nm, "_importedModels");
 
             // _shutdownCts is read by Dispose / OnConnectionTest.
             FieldInfo cts = _sut.GetField("_shutdownCts", BindingFlags.NonPublic | BindingFlags.Instance);

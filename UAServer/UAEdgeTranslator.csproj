@@ -71,4 +71,16 @@
     <Folder Include="settings\" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Form layout examples for the GitHub Copilot agent that generates the Thing Description of
+         an asset whose driver cannot browse it (Generation/BindingExamples.cs), one per scheme. -->
+    <EmbeddedResource Include="..\Samples\pac4200.td.jsonld" LogicalName="BindingExamples.modbus+tcp.td.jsonld" />
+    <EmbeddedResource Include="..\Samples\modbus-pac4200-sn123rtu.td.jsonld" LogicalName="BindingExamples.modbus+rtu.td.jsonld" />
+    <EmbeddedResource Include="..\Samples\HTTPClient.td.jsonld" LogicalName="BindingExamples.http.td.jsonld" />
+    <EmbeddedResource Include="..\Samples\AqaraSensorP2.td.jsonld" LogicalName="BindingExamples.matter.td.jsonld" />
+    <EmbeddedResource Include="..\Samples\DraginoLHT65N.td.jsonld" LogicalName="BindingExamples.lorawan.td.jsonld" />
+    <EmbeddedResource Include="..\Samples\KNX_Building.td.jsonld" LogicalName="BindingExamples.knx.td.jsonld" />
+    <EmbeddedResource Include="..\Samples\Mitsubishi_MC_PLC.td.jsonld" LogicalName="BindingExamples.mcp.td.jsonld" />
+  </ItemGroup>
+
 </Project>
