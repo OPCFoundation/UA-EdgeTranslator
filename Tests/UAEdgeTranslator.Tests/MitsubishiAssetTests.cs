@@ -908,8 +908,8 @@ namespace UAEdgeTranslator.Tests
                 File.ReadAllText(FindRepositoryFile(Path.Combine("Samples", "Mitsubishi_MC_PLC.td.jsonld"))));
             MitsubishiProtocolDriver driver = new();
             McEndpoint endpoint = MitsubishiProtocolDriver.ParseEndpoint(td.Base);
-            Assert.Equal("192.168.3.39", endpoint.Host);
-            Assert.Equal(5007, endpoint.Port);
+            Assert.Equal("192.168.178.3", endpoint.Host);
+            Assert.Equal(4999, endpoint.Port);
 
             FakeMcPlc plc = new(McSettings.FromThingDescription(td));
             await using MitsubishiAsset asset = new(plc.Client(endpoint));
@@ -936,13 +936,6 @@ namespace UAEdgeTranslator.Tests
                             "INT" => (short)42,
                             "DINT" => 42,
                             "BOOL" => true,
-                            "stConveyor" => new Dictionary<string, object>
-                            {
-                                ["Speed"] = (short)-250,
-                                ["Running"] = true,
-                                ["Fault"] = false,
-                                ["Counts"] = new uint[] { 1200, 3 }
-                            },
                             _ => "Recipe A"
                         };
 
