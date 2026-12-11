@@ -1,241 +1,113 @@
 {
   "@context": [
     "https://www.w3.org/2022/wot/td/v1.1",
-    {
-      "mcpv": "https://www.w3.org/2026/wot/mcp"
-    }
+    { "mcpv": "https://www.w3.org/2026/wot/mcp" }
   ],
-  "id": "urn:Mitsubishi.MELSEC-Q03UDV",
-  "securityDefinitions": {
-    "nosec_sc": {
-      "scheme": "nosec"
-    }
-  },
-  "security": [
-    "nosec_sc"
-  ],
-  "@type": [
-    "Thing"
-  ],
-  "name": "Mitsubishi.MELSEC-Q03UDV",
-  "base": "mcp://192.168.3.39:5007/0,255/",
-  "title": "Mitsubishi MELSEC-Q PLC",
-  "mcpv:series": "Q",
+  "id": "urn:Mitsubishi.MELSEC-iQR-R04ENCPU",
+  "name": "Mitsubishi.R04ENCPU",
+  "title": "Mitsubishi MELSEC iQ-R R04ENCPU demo",
+  "@type": [ "Thing" ],
+  "securityDefinitions": { "nosec_sc": { "scheme": "nosec" } },
+  "security": [ "nosec_sc" ],
+  "base": "mcp://192.168.178.3:4999/0,255/",
+  "mcpv:series": "iQ-R",
   "mcpv:frame": "3E",
   "mcpv:dataCode": "binary",
   "properties": {
-    "Temperature": {
-      "type": "number",
-      "readOnly": true,
-      "observable": true,
-      "forms": [
-        {
-          "href": "./D100:REAL",
-          "op": [
-            "readproperty",
-            "observeproperty"
-          ],
-          "contentType": "application/octet-stream",
-          "mcpv:type": "mcpv:REAL",
-          "mcpv:pollingTime": 1000
-        }
-      ]
-    },
-    "TemperatureSetpoint": {
-      "type": "number",
-      "readOnly": false,
-      "observable": true,
-      "forms": [
-        {
-          "href": "./D102:REAL",
-          "op": [
-            "readproperty",
-            "writeproperty",
-            "observeproperty"
-          ],
-          "contentType": "application/octet-stream",
-          "mcpv:type": "mcpv:REAL",
-          "mcpv:pollingTime": 1000
-        }
-      ]
-    },
-    "PartCount": {
-      "type": "integer",
-      "readOnly": true,
-      "observable": true,
-      "forms": [
-        {
-          "href": "./D200:INT",
-          "op": [
-            "readproperty",
-            "observeproperty"
-          ],
-          "contentType": "application/octet-stream",
-          "mcpv:type": "mcpv:INT",
-          "mcpv:pollingTime": 1000
-        }
-      ]
-    },
-    "TotalCount": {
-      "type": "integer",
-      "readOnly": true,
-      "observable": true,
-      "forms": [
-        {
-          "href": "./W1A0:DINT",
-          "op": [
-            "readproperty",
-            "observeproperty"
-          ],
-          "contentType": "application/octet-stream",
-          "mcpv:type": "mcpv:DINT",
-          "mcpv:pollingTime": 1000
-        }
-      ]
-    },
-    "MotorRunning": {
-      "type": "boolean",
-      "readOnly": true,
-      "observable": true,
-      "forms": [
-        {
-          "href": "./X1F:BOOL",
-          "op": [
-            "readproperty",
-            "observeproperty"
-          ],
-          "contentType": "application/octet-stream",
-          "mcpv:type": "mcpv:BOOL",
-          "mcpv:pollingTime": 1000
-        }
-      ]
-    },
-    "StartRequest": {
+    "Start": {
       "type": "boolean",
       "readOnly": false,
       "observable": true,
       "forms": [
         {
           "href": "./M100:BOOL",
-          "op": [
-            "readproperty",
-            "writeproperty",
-            "observeproperty"
-          ],
+          "op": [ "readproperty", "writeproperty", "observeproperty" ],
           "contentType": "application/octet-stream",
           "mcpv:type": "mcpv:BOOL",
           "mcpv:pollingTime": 1000
         }
       ]
     },
-    "RecipeName": {
-      "type": "string",
-      "readOnly": false,
-      "observable": true,
-      "forms": [
-        {
-          "href": "./D300:STRING(15)",
-          "op": [
-            "readproperty",
-            "writeproperty",
-            "observeproperty"
-          ],
-          "contentType": "application/octet-stream",
-          "mcpv:type": "mcpv:STRING",
-          "mcpv:length": 15,
-          "mcpv:pollingTime": 1000
-        }
-      ]
-    },
-    "TemperatureHistory": {
-      "type": "array",
-      "items": {
-        "type": "number"
-      },
-      "minItems": 10,
-      "maxItems": 10,
+    "Counter": {
+      "type": "integer",
       "readOnly": true,
       "observable": true,
       "forms": [
         {
-          "href": "./D400:REAL",
-          "op": [
-            "readproperty",
-            "observeproperty"
-          ],
+          "href": "./D100:UDINT",
+          "op": [ "readproperty", "observeproperty" ],
           "contentType": "application/octet-stream",
-          "mcpv:type": "mcpv:REAL",
-          "mcpv:elementCount": 10,
-          "mcpv:pollingTime": 5000
+          "mcpv:type": "mcpv:UDINT",
+          "mcpv:pollingTime": 1000
         }
       ]
     },
-    "Conveyor": {
-      "type": "object",
-      "properties": {
-        "Speed": {
-          "type": "integer",
-          "minimum": -32768,
-          "maximum": 32767
-        },
-        "Running": {
-          "type": "boolean"
-        },
-        "Fault": {
-          "type": "boolean"
-        },
-        "Counts": {
-          "type": "array",
-          "items": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "minItems": 2,
-          "maxItems": 2
-        }
-      },
-      "readOnly": false,
+    "CounterCopy": {
+      "type": "integer",
+      "readOnly": true,
       "observable": true,
       "forms": [
         {
-          "href": "./D2000",
-          "op": [
-            "readproperty",
-            "writeproperty",
-            "observeproperty"
-          ],
+          "href": "./D200:UDINT",
+          "op": [ "readproperty", "observeproperty" ],
           "contentType": "application/octet-stream",
-          "mcpv:structureDefinition": {
-            "mcpv:typeName": "stConveyor",
-            "mcpv:wordSize": 6,
-            "mcpv:fields": [
-              {
-                "mcpv:name": "Speed",
-                "mcpv:type": "mcpv:INT",
-                "mcpv:wordOffset": 0,
-                "description": "Belt speed in mm/s"
-              },
-              {
-                "mcpv:name": "Running",
-                "mcpv:type": "mcpv:BOOL",
-                "mcpv:wordOffset": 1,
-                "mcpv:bitOffset": 0
-              },
-              {
-                "mcpv:name": "Fault",
-                "mcpv:type": "mcpv:BOOL",
-                "mcpv:wordOffset": 1,
-                "mcpv:bitOffset": 1
-              },
-              {
-                "mcpv:name": "Counts",
-                "mcpv:type": "mcpv:UDINT",
-                "mcpv:wordOffset": 2,
-                "mcpv:elementCount": 2,
-                "description": "Good and rejected parts"
-              }
-            ]
-          },
+          "mcpv:type": "mcpv:UDINT",
+          "mcpv:pollingTime": 1000
+        }
+      ]
+    },
+    "OutputsY40": {
+      "type": "integer",
+      "readOnly": true,
+      "observable": true,
+      "forms": [
+        {
+          "href": "./Y40:UINT",
+          "op": [ "readproperty", "observeproperty" ],
+          "contentType": "application/octet-stream",
+          "mcpv:type": "mcpv:UINT",
+          "mcpv:pollingTime": 1000
+        }
+      ]
+    },
+    "InputsX50": {
+      "type": "integer",
+      "readOnly": true,
+      "observable": true,
+      "forms": [
+        {
+          "href": "./X50:UINT",
+          "op": [ "readproperty", "observeproperty" ],
+          "contentType": "application/octet-stream",
+          "mcpv:type": "mcpv:UINT",
+          "mcpv:pollingTime": 1000
+        }
+      ]
+    },
+    "OutputsY60": {
+      "type": "integer",
+      "readOnly": true,
+      "observable": true,
+      "forms": [
+        {
+          "href": "./Y60:UINT",
+          "op": [ "readproperty", "observeproperty" ],
+          "contentType": "application/octet-stream",
+          "mcpv:type": "mcpv:UINT",
+          "mcpv:pollingTime": 1000
+        }
+      ]
+    },
+    "CpuStatus": {
+      "type": "integer",
+      "readOnly": true,
+      "observable": true,
+      "forms": [
+        {
+          "href": "./SD203:UINT",
+          "op": [ "readproperty", "observeproperty" ],
+          "contentType": "application/octet-stream",
+          "mcpv:type": "mcpv:UINT",
           "mcpv:pollingTime": 1000
         }
       ]
