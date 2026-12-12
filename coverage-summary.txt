@@ -1,17 +1,17 @@
 Summary
-  Generated on: 12/12/2026 - 08:37:19
-  Coverage date: 12/12/2026 - 08:37:17
+  Generated on: 12/12/2026 - 12:46:22
+  Coverage date: 12/12/2026 - 12:46:20
   Parser: Cobertura
   Assemblies: 1
   Classes: 87
   Files: 73
   Line coverage: 82%
-  Covered lines: 7092
-  Uncovered lines: 1547
+  Covered lines: 7091
+  Uncovered lines: 1548
   Coverable lines: 8639
   Total lines: 22106
-  Branch coverage: 72% (3714 of 5155)
-  Covered branches: 3714
+  Branch coverage: 71.9% (3709 of 5155)
+  Covered branches: 3709
   Total branches: 5155
   Method coverage: 92.2% (745 of 808)
   Full method coverage: 60.7% (491 of 808)
@@ -99,7 +99,7 @@ UAEdgeTranslator                                                         82%
   Opc.Ua.Edge.Translator.WotCon.DriverWotBindingChannel                87.3%
   Opc.Ua.Edge.Translator.WotCon.DriverWotBindingExecutor               89.3%
   Opc.Ua.Edge.Translator.WotCon.LeasingWotBlobResourceStore            92.7%
-  Opc.Ua.Edge.Translator.WotCon.ObjectTypeMappingRuntimeFactory        90.4%
+  Opc.Ua.Edge.Translator.WotCon.ObjectTypeMappingRuntimeFactory        89.8%
   Opc.Ua.Edge.Translator.WotCon.ProvisioningGate                        100%
   Opc.Ua.Edge.Translator.WotCon.ThingDescriptionCache                    96%
   Opc.Ua.Edge.Translator.WotCon.WotAssetReconnector                      79%
