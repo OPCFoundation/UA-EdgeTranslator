@@ -2443,6 +2443,16 @@ namespace Opc.Ua.Edge.Translator
                 await AddVariableOnceAsync(variableId, () => _nodeFactory.CreateVariable(assetFolder, variableName, DataTypes.Float, assetNamespaceIndex, !property.Value.ReadOnly)).ConfigureAwait(false);
             }
 
+            // The property's description, such as the PLC comment a driver's browse found, documents its
+            // variable. A field-path mapping shares its variable with other properties, so it does not.
+            if (string.IsNullOrEmpty(property.Value.OpcUaFieldPath)
+                && !string.IsNullOrWhiteSpace(property.Value.Description)
+                && _uaVariables.TryGetValue(variableId, out BaseDataVariableState described)
+                && described.Description is not { Text.Length: > 0 })
+            {
+                described.Description = new Ua.LocalizedText(property.Value.Description);
+            }
+
             // check if we need to create a new asset first
             if (!_tags.ContainsKey(assetId))
             {

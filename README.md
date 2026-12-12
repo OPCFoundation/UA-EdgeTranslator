@@ -458,6 +458,10 @@ An asset is always named after the `name` field of its Thing Description, whatev
 
 Names that don't satisfy these rules are rejected with `BadInvalidArgument` and logged; they are never rewritten into a valid name. A file in `settings/` with an invalid Thing Description `name` is skipped at startup and by **Onboard All**. The restriction prevents a client from writing outside `settings/` or hijacking another asset's polling state through a path-traversal name.
 
+### Property descriptions
+
+The `description` of a Thing Description property becomes the Description attribute of its OPC UA variable, so OPC UA clients show it, for example the PLC comment a protocol driver's browse found. Properties mapped onto a field of a shared variable (`uav:mapByFieldPath`) don't set it.
+
 ## Diagnostics Dashboard (Web UI)
 
 Alongside the OPC UA control/data plane, UA Edge Translator hosts a lightweight, **web dashboard** for observing a running instance at a glance and for performing basic management tasks. It is a Blazor Server application bundled with the server and started automatically, served over HTTP on the **fixed port `8081`**, separately from the OPC UA endpoint (`opc.tcp://<host>:4840`). Pages refresh automatically and always reflect live state.
