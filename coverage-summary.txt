@@ -1,17 +1,17 @@
 Summary
-  Generated on: 12/12/2026 - 12:46:22
-  Coverage date: 12/12/2026 - 12:46:20
+  Generated on: 12/12/2026 - 13:14:54
+  Coverage date: 12/12/2026 - 13:14:53
   Parser: Cobertura
   Assemblies: 1
   Classes: 87
   Files: 73
-  Line coverage: 82%
-  Covered lines: 7091
-  Uncovered lines: 1548
+  Line coverage: 82.3%
+  Covered lines: 7117
+  Uncovered lines: 1522
   Coverable lines: 8639
   Total lines: 22106
-  Branch coverage: 71.9% (3709 of 5155)
-  Covered branches: 3709
+  Branch coverage: 72.3% (3732 of 5155)
+  Covered branches: 3732
   Total branches: 5155
   Method coverage: 92.2% (745 of 808)
   Full method coverage: 60.7% (491 of 808)
@@ -19,7 +19,7 @@ Summary
   Fully covered methods: 491
   Total methods: 808
 
-UAEdgeTranslator                                                         82%
+UAEdgeTranslator                                                       82.3%
   Opc.Ua.Cloud.ConsoleTelemetry                                        98.7%
   Opc.Ua.Cloud.Library.Models.Category                                  100%
   Opc.Ua.Cloud.Library.Models.Nodeset                                   100%
@@ -85,7 +85,7 @@ UAEdgeTranslator                                                         82%
   Opc.Ua.Edge.Translator.TlsServerCertificates                         65.3%
   Opc.Ua.Edge.Translator.TranslatorSettings                            87.1%
   Opc.Ua.Edge.Translator.UACloudLibraryClient                          88.4%
-  Opc.Ua.Edge.Translator.UANodeManager                                 76.3%
+  Opc.Ua.Edge.Translator.UANodeManager                                 77.6%
   Opc.Ua.Edge.Translator.UANodeManagerFactory                           100%
   Opc.Ua.Edge.Translator.UAServer                                      97.4%
   Opc.Ua.Edge.Translator.VariantConversion                             93.7%
@@ -99,7 +99,7 @@ UAEdgeTranslator                                                         82%
   Opc.Ua.Edge.Translator.WotCon.DriverWotBindingChannel                87.3%
   Opc.Ua.Edge.Translator.WotCon.DriverWotBindingExecutor               89.3%
   Opc.Ua.Edge.Translator.WotCon.LeasingWotBlobResourceStore            92.7%
-  Opc.Ua.Edge.Translator.WotCon.ObjectTypeMappingRuntimeFactory        89.8%
+  Opc.Ua.Edge.Translator.WotCon.ObjectTypeMappingRuntimeFactory        90.4%
   Opc.Ua.Edge.Translator.WotCon.ProvisioningGate                        100%
   Opc.Ua.Edge.Translator.WotCon.ThingDescriptionCache                    96%
   Opc.Ua.Edge.Translator.WotCon.WotAssetReconnector                      79%
