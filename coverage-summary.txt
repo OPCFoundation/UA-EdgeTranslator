@@ -1,6 +1,6 @@
 Summary
-  Generated on: 12/12/2026 - 08:37:15
-  Coverage date: 12/12/2026 - 08:37:13
+  Generated on: 12/12/2026 - 08:37:19
+  Coverage date: 12/12/2026 - 08:37:17
   Parser: Cobertura
   Assemblies: 1
   Classes: 87
