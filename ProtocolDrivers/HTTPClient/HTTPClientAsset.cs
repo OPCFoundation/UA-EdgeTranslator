@@ -5,6 +5,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
     using Serilog;
     using System;
     using System.Collections.Generic;
+    using System.Globalization;
     using System.Net.Http;
     using System.Text;
     using System.Threading;
@@ -76,7 +77,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
 
                 if (tag.Type == "Float")
                 {
-                    return float.Parse(content);
+                    return float.Parse(content, CultureInfo.InvariantCulture);
                 }
                 else if (tag.Type == "Boolean")
                 {
@@ -84,7 +85,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                 }
                 else if (tag.Type == "Integer")
                 {
-                    return int.Parse(content);
+                    return int.Parse(content, CultureInfo.InvariantCulture);
                 }
                 else
                 {
@@ -104,7 +105,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             {
                 string url = _baseUrl.TrimEnd('/') + "/" + tag.Address.TrimStart('/');
 
-                using StringContent content = new StringContent(value.ToString(), Encoding.UTF8, "application/json");
+                using StringContent content = new StringContent(Convert.ToString(value, CultureInfo.InvariantCulture), Encoding.UTF8, "application/json");
                 using HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Put, url) { Content = content };
                 using HttpResponseMessage response = await _client.SendAsync(request, cancellationToken).ConfigureAwait(false);
                 response.EnsureSuccessStatusCode();

@@ -114,7 +114,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         {
             if (inputArgs.Count > 0)
             {
-                if (WebsocketJsonMiddlewareOCPP.ExecuteCommand(inputArgs[0].ToString(), method.BrowseName.Name, inputArgs.Select(arg => arg?.ToString()).ToArray(), outputArgs.Select(arg => arg?.ToString()).ToArray()))
+                if (WebsocketJsonMiddlewareOCPP.ExecuteCommand(inputArgs[0].ToString(), method.BrowseName.Name, inputArgs.Select(arg => arg?.ToString()).ToArray(), outputArgs?.Select(arg => arg?.ToString()).ToArray() ?? Array.Empty<string>()))
                 {
                     return "Action executed successfully.";
                 }

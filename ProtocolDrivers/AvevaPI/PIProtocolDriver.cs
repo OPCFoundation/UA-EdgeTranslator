@@ -133,7 +133,8 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         {
             var uri = new Uri(endpoint);
             var baseUrl = uri.GetLeftPart(UriPartial.Path);
-            var afPath = uri.Fragment?.TrimStart('#');
+            // Uri escapes the fragment (\ becomes %5C); unescape it so the AF path is not escaped twice in the query.
+            var afPath = Uri.UnescapeDataString(uri.Fragment.TrimStart('#'));
             return (baseUrl, afPath);
         }
 

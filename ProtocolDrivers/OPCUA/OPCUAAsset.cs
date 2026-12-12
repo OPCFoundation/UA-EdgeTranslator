@@ -39,6 +39,14 @@ using Opc.Ua;
 
     public class OPCUAAsset : IAsset
     {
+        /// <summary>
+        /// When set, a server that offers no secured endpoint is connected to through
+        /// SecurityPolicy#None instead of being rejected. Secured endpoints are always preferred.
+        /// </summary>
+        public const string AllowUnsecureVariable = "OPCUA_CLIENT_ALLOW_UNSECURE";
+
+        private static bool AllowUnsecureConnections => !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(AllowUnsecureVariable));
+
         private ISession _session = null;
         private string _endpoint = string.Empty;
 
@@ -48,7 +56,9 @@ using Opc.Ua;
         private Dictionary<string, uint> _missedKeepAlives = new Dictionary<string, uint>();
         private object _missedKeepAlivesLock = new object();
 
-        private readonly Dictionary<ISession, ComplexTypeSystem> _complexTypeList = new Dictionary<ISession, ComplexTypeSystem>();
+        // Keyed by reference: a session's hash code changes once it is closed, so an equality
+        // lookup would no longer find the type system of a closed session to dispose it.
+        private readonly Dictionary<ISession, ComplexTypeSystem> _complexTypeList = new Dictionary<ISession, ComplexTypeSystem>(System.Collections.Generic.ReferenceEqualityComparer.Instance);
 
         public bool IsConnected => _session != null && _session.Connected;
 
@@ -325,6 +335,7 @@ using Opc.Ua;
             WriteValue nodeToWrite = new()
             {
                 NodeId = nodeId,
+                AttributeId = Attributes.Value,
                 Value = new DataValue(variant)
             };
 
@@ -360,6 +371,17 @@ using Opc.Ua;
             }
 
             var selectedEndpoint = await CoreClientUtils.SelectEndpointAsync(Program.App.ApplicationConfiguration, endpointUrl, true, Program.Telemetry).ConfigureAwait(false);
+            if (selectedEndpoint == null && AllowUnsecureConnections)
+            {
+                Log.Logger.Warning("The OPC UA server {EndpointUrl} offers no secured endpoint, connecting without security because {Variable} is set.", endpointUrl, AllowUnsecureVariable);
+                selectedEndpoint = await CoreClientUtils.SelectEndpointAsync(Program.App.ApplicationConfiguration, endpointUrl, false, Program.Telemetry).ConfigureAwait(false);
+            }
+
+            if (selectedEndpoint == null)
+            {
+                throw new ServiceResultException(StatusCodes.BadSecurityPolicyRejected, $"The OPC UA server {endpointUrl} offers no secured endpoint. Set {AllowUnsecureVariable} to connect without security.");
+            }
+
             var configuredEndpoint = new ConfiguredEndpoint(null, selectedEndpoint, EndpointConfiguration.Create(Program.App.ApplicationConfiguration));
 
             var timeout = (uint)Program.App.ApplicationConfiguration.ClientConfiguration.DefaultSessionTimeout;
@@ -389,8 +411,8 @@ using Opc.Ua;
             }
             catch (Exception ex)
             {
-                Log.Logger.Error(ex.Message, ex);
-                return;
+                Log.Logger.Error(ex, "Failed to open a session to the OPC UA server {EndpointUrl}.", endpointUrl);
+                throw;
             }
 
             // enable diagnostics
@@ -453,7 +475,7 @@ using Opc.Ua;
                             }
 
                             // start reconnect if there are 3 missed keep alives
-                            if (_missedKeepAlives[endpoint] >= 3)
+                            if (_missedKeepAlives.TryGetValue(endpoint, out var missedKeepAlives) && missedKeepAlives >= 3)
                             {
                                 // check if a reconnection is already in progress
                                 var reconnectInProgress = false;

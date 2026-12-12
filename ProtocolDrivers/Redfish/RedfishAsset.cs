@@ -109,7 +109,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                     JObject json = JObject.Parse(content);
                     token = string.IsNullOrEmpty(jsonPointer)
                         ? json
-                        : json.SelectToken(JsonPointerToJsonPath(jsonPointer));
+                        : ResolveJsonPointer(json, jsonPointer);
                 }
                 catch (Exception)
                 {
@@ -242,21 +242,31 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         }
 
         /// <summary>
-        /// Convert an RFC 6901 JSON Pointer (e.g. "/Status/Health") to a
-        /// Newtonsoft JSON Path (e.g. "Status.Health") so we can use
-        /// SelectToken which does not natively support JSON Pointer.
+        /// Resolve an RFC 6901 JSON Pointer (e.g. "/Status/Health" or
+        /// "/Members/0/@odata.id") segment by segment. Unlike a JSON Path, this
+        /// keeps Redfish property names containing '.' or '@' intact.
         /// </summary>
-        private static string JsonPointerToJsonPath(string pointer)
+        private static JToken ResolveJsonPointer(JToken root, string pointer)
         {
-            if (string.IsNullOrEmpty(pointer))
+            JToken current = root;
+            foreach (string rawSegment in pointer.TrimStart('/').Split('/'))
             {
-                return "$";
+                // unescape JSON Pointer: ~1 -> '/', then ~0 -> '~'
+                string segment = rawSegment.Replace("~1", "/").Replace("~0", "~");
+                current = current switch
+                {
+                    JObject obj => obj[segment],
+                    JArray array when int.TryParse(segment, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int index) && (index < array.Count) => array[index],
+                    _ => null
+                };
+
+                if (current == null)
+                {
+                    return null;
+                }
             }
 
-            string trimmed = pointer.TrimStart('/');
-            // unescape JSON Pointer: ~1 -> '/', ~0 -> '~'
-            trimmed = trimmed.Replace("~1", "/").Replace("~0", "~");
-            return trimmed.Replace("/", ".");
+            return current;
         }
 
         private static JObject BuildPatchDocument(string jsonPointer, object value, string type)

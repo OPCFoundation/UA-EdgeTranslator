@@ -219,7 +219,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                 }
             }
 
-            if (position + length > _end)
+            if (length > _end - position)
             {
                 throw new FormatException("A BACnet value is longer than the data that holds it.");
             }
@@ -1228,9 +1228,9 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
 
                     return array;
                 case ulong unsigned:
-                    return unsigned <= uint.MaxValue ? (uint)unsigned : unsigned;
+                    return unsigned <= uint.MaxValue ? (uint)unsigned : (object)unsigned;
                 case long signed:
-                    return signed is >= int.MinValue and <= int.MaxValue ? (int)signed : signed;
+                    return signed is >= int.MinValue and <= int.MaxValue ? (int)signed : (object)signed;
                 default:
                     return logical;
             }

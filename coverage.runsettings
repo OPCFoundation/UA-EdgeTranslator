@@ -1,27 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Code-coverage settings for UA Edge Translator.
+	Code-coverage settings for UA Edge Translator.
 
-  Coverage is deliberately scoped to the UA Edge Translator SERVER assembly.
+	Coverage measures the UA Edge Translator SERVER assembly and the PROTOCOL
+	DRIVER assemblies the test project references. The Windows-only OPC DA, AE
+	and HDA drivers are not referenced by the tests and so are not measured.
 
-  The protocol driver projects are referenced by the test project so that the
-  shared ProtocolDriverContractTests exercise the IProtocolDriver contract of
-  every driver, but they are excluded from the coverage *metric* because the
-  bulk of their code is vendored third-party libraries that this repository
-  does not own and should not be judged on:
+	The source folders of vendored third-party libraries that are compiled into
+	some driver assemblies are excluded, because this repository does not own
+	that code and should not be judged on it:
 
-	  ProtocolDrivers/LoRaWAN/LoRaWanNetworkServer   (LoRaWAN network server)
-	  ProtocolDrivers/Matter/MatterController        (Matter controller)
-	  ProtocolDrivers/IEC61850/IEC61850forCSharp     (libiec61850 C# bindings)
-	  ProtocolDrivers/OCPP/OCPPCentralSystem         (OCPP central system)
+		ProtocolDrivers/LoRaWAN/LoRaWanNetworkServer   (LoRaWAN network server)
+		ProtocolDrivers/Matter/MatterController        (Matter controller)
+		ProtocolDrivers/IEC61850/IEC61850forCSharp     (libiec61850 C# bindings)
+		ProtocolDrivers/OCPP/OCPPCentralSystem         (OCPP central system)
 
-  That is ~23k lines of vendored code against ~9k lines of first-party driver
-  code. Including it makes the headline number a measure of how much
-  third-party source happens to be vendored, not of how well this project is
-  tested.
-
-  The drivers remain fully built and contract-tested; only the percentage is
-  scoped.
+	When adding a driver, add its assembly to Include below.
 -->
 <RunSettings>
   <DataCollectionRunSettings>
@@ -30,11 +24,12 @@
 		<Configuration>
 		  <Format>cobertura</Format>
 
-		  <!-- Measure the server assembly only. -->
-		  <Include>[UAEdgeTranslator]*</Include>
+			<!-- Measure the server and the protocol drivers. -->
+			<Include>[UAEdgeTranslator]*,[BACNetDriver]*,[Beckhoff]*,[HTTPClient]*,[IEC61850]*,[KNX]*,[LoRaWAN]*,[Matter]*,[Mitsubishi]*,[ModbusRTU]*,[ModbusTCP]*,[OCPP]*,[OPCUA]*,[PIClient]*,[Redfish]*,[Rockwell]*,[Siemens]*</Include>
 
-		  <!-- Test doubles and generated/vendored code never count. -->
-		  <Exclude>[UAEdgeTranslator.Tests]*,[Mock]*</Exclude>
+			<!-- Test doubles and generated/vendored code never count. -->
+			<Exclude>[UAEdgeTranslator.Tests]*,[Mock]*</Exclude>
+			<ExcludeByFile>**/ProtocolDrivers/LoRaWAN/LoRaWanNetworkServer/**,**/ProtocolDrivers/Matter/MatterController/**,**/ProtocolDrivers/IEC61850/IEC61850forCSharp/**,**/ProtocolDrivers/OCPP/OCPPCentralSystem/**</ExcludeByFile>
 		  <ExcludeByAttribute>Obsolete,GeneratedCodeAttribute,CompilerGeneratedAttribute</ExcludeByAttribute>
 		  <SingleHit>false</SingleHit>
 		  <UseSourceLink>false</UseSourceLink>

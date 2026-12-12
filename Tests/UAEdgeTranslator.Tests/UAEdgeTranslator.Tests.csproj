@@ -106,6 +106,8 @@
     <None Include="..\..\Samples\pac4200.td.jsonld" Link="TestData\pac4200.td.jsonld">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
+    <None Include="bin\agents\bacnet\gaps.ps1" />
+    <None Include="bin\agents\siemens_gaps.py" />
   </ItemGroup>
 
 </Project>
