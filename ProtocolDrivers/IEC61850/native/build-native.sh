@@ -10,9 +10,14 @@ tag="$2"
 out="$3"
 
 src=/tmp/libiec61850
+scripts=$(dirname "$0")
 
 fetch() {
     git -c advice.detachedHead=false clone --quiet --depth 1 --branch "$tag" https://github.com/mz-automation/libiec61850.git "$src"
+    # MmsConnection_connectAsync sets CONNECTING after the connection thread may already have
+    # completed the association, so a successful connect can leave a connection that rejects every
+    # request with "connection lost" (still present upstream in v1.6.2).
+    git -C "$src" apply --verbose "$scripts/libiec61850-connect-state-race.patch"
 }
 
 # TLS, R-GOOSE and R-SMV need mbedtls, which is intentionally not fetched, so they are compiled out.
