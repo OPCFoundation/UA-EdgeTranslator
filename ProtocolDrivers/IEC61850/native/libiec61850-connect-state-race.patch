@@ -1,0 +1,23 @@
+diff --git a/src/mms/iso_mms/client/mms_client_connection.c b/src/mms/iso_mms/client/mms_client_connection.c
+index 3522fda..12de39f 100644
+--- a/src/mms/iso_mms/client/mms_client_connection.c
++++ b/src/mms/iso_mms/client/mms_client_connection.c
+@@ -1960,12 +1960,17 @@ MmsConnection_connectAsync(MmsConnection self, MmsError* mmsError, const char* s
+     }
+ #endif /* (CONFIG_MMS_RAW_MESSAGE_LOGGING == 1) */
+ 
++    /* Before the association starts: the connection handling thread can complete it, and set
++     * MMS_CONNECTION_STATE_CONNECTED, before IsoClientConnection_associateAsync returns. Setting
++     * CONNECTING afterwards would then leave a connected MmsConnection that rejects every request. */
++    setConnectionState(self, MMS_CONNECTION_STATE_CONNECTING);
++
+     if (IsoClientConnection_associateAsync(self->isoClient, self->connectTimeout, self->requestTimeout))
+     {
+-        setConnectionState(self, MMS_CONNECTION_STATE_CONNECTING);
+         *mmsError = MMS_ERROR_NONE;
+     }
+     else {
++        setConnectionState(self, MMS_CONNECTION_STATE_CLOSED);
+         *mmsError = MMS_ERROR_OTHER;
+     }
+ }

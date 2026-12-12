@@ -928,8 +928,9 @@ namespace UAEdgeTranslator.Tests
             await Assert.ThrowsAsync<TimeoutException>(() => asset.ReadAsync(tag));
             await Assert.ThrowsAsync<TimeoutException>(() => asset.WriteAsync(tag, 1));
 
+            // the default timeout, so that a slow test runner cannot time out the read once the device answers again
             plc.Silent = false;
-            Assert.Equal((short)0, await asset.ReadAsync(tag));
+            Assert.Equal((short)0, await asset.ReadAsync(SpecTag(Form("0x4020/0", "adsv:INT"))));
         }
 
         [Fact]

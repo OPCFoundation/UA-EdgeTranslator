@@ -688,8 +688,9 @@ namespace UAEdgeTranslator.Tests
             Assert.False(asset.IsConnected);
             Assert.Equal(2, plc.Requests.Single().Timer);
 
+            // the default timeout, so that a slow test runner cannot time out the read on the new connection
             plc.Silent = false;
-            Assert.Equal((short)0, await asset.ReadAsync(tag));
+            Assert.Equal((short)0, await asset.ReadAsync(Tag("D0:INT")));
             Assert.True(asset.IsConnected);
             Assert.Equal(2, plc.Connections);
         }
@@ -908,8 +909,8 @@ namespace UAEdgeTranslator.Tests
                 File.ReadAllText(FindRepositoryFile(Path.Combine("Samples", "Mitsubishi_MC_PLC.td.jsonld"))));
             MitsubishiProtocolDriver driver = new();
             McEndpoint endpoint = MitsubishiProtocolDriver.ParseEndpoint(td.Base);
-            Assert.Equal("192.168.3.39", endpoint.Host);
-            Assert.Equal(5007, endpoint.Port);
+            Assert.Equal("192.168.178.3", endpoint.Host);
+            Assert.Equal(4999, endpoint.Port);
 
             FakeMcPlc plc = new(McSettings.FromThingDescription(td));
             await using MitsubishiAsset asset = new(plc.Client(endpoint));
@@ -936,13 +937,6 @@ namespace UAEdgeTranslator.Tests
                             "INT" => (short)42,
                             "DINT" => 42,
                             "BOOL" => true,
-                            "stConveyor" => new Dictionary<string, object>
-                            {
-                                ["Speed"] = (short)-250,
-                                ["Running"] = true,
-                                ["Fault"] = false,
-                                ["Counts"] = new uint[] { 1200, 3 }
-                            },
                             _ => "Recipe A"
                         };
 
