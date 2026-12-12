@@ -1,25 +1,169 @@
 Summary
-  Generated on: 12/12/2026 - 15:28:48
-  Coverage date: 12/12/2026 - 15:28:45
+  Generated on: 12/12/2026 - 18:52:50
+  Coverage date: 12/12/2026 - 18:52:47
   Parser: Cobertura
-  Assemblies: 1
-  Classes: 87
-  Files: 73
-  Line coverage: 82.3%
-  Covered lines: 7122
-  Uncovered lines: 1522
-  Coverable lines: 8644
-  Total lines: 22116
-  Branch coverage: 72.4% (3740 of 5165)
-  Covered branches: 3740
-  Total branches: 5165
-  Method coverage: 92.2% (745 of 808)
-  Full method coverage: 60.7% (491 of 808)
-  Covered methods: 745
-  Fully covered methods: 491
-  Total methods: 808
+  Assemblies: 17
+  Classes: 199
+  Files: 142
+  Line coverage: 85.6%
+  Covered lines: 19868
+  Uncovered lines: 3324
+  Coverable lines: 23192
+  Total lines: 56995
+  Branch coverage: 76.4% (12525 of 16379)
+  Covered branches: 12525
+  Total branches: 16379
+  Method coverage: 93.1% (2124 of 2279)
+  Full method coverage: 66.9% (1525 of 2279)
+  Covered methods: 2124
+  Fully covered methods: 1525
+  Total methods: 2279
 
-UAEdgeTranslator                                                       82.3%
+BACNetDriver                                                           87.7%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.BACNetAsset                   75.4%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.BACnetCodec                     99%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.BACNetConditionAsset           100%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.BACnetConnection              74.6%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.BACnetDataType                 100%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.BACnetEventCache                72%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.BACnetEventNotification       97.1%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.BACnetEventRecord             96.4%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.BACnetEvents                    86%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.BACnetForm                    85.2%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.BACnetOps                      100%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.BACNetProtocolDriver          82.8%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.BACnetReader                   100%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.BACnetRequestConfig            100%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.BACnetRequestException        33.3%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.BACnetTagConfig                100%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.BACnetTimeStamp               79.6%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.BACnetUri                     93.7%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.BACnetWriter                   100%
+
+Beckhoff                                                               89.1%
+  Opc.Ua.Edge.Translator.Models.AdsAddress                               80%
+  Opc.Ua.Edge.Translator.Models.AdsArrayDimension                      66.6%
+  Opc.Ua.Edge.Translator.Models.AdsDataTypeInfo                        85.7%
+  Opc.Ua.Edge.Translator.Models.AdsDataTypes                           78.4%
+  Opc.Ua.Edge.Translator.Models.AdsEndpoint                            91.2%
+  Opc.Ua.Edge.Translator.Models.AdsFieldDefinition                     88.8%
+  Opc.Ua.Edge.Translator.Models.AdsForm                                91.4%
+  Opc.Ua.Edge.Translator.Models.AdsStructureDefinition                 94.1%
+  Opc.Ua.Edge.Translator.Models.StringOrArrayConverter                 86.6%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.AdsStructureTypes             91.1%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.AdsSumCommands                  97%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.AdsTypeMapping                95.8%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.BeckhoffAsset                 88.1%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.BeckhoffProtocolDriver        84.2%
+
+HTTPClient                                                              100%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.HTTPClientAsset                100%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.HTTPClientProtocolDriver       100%
+
+IEC61850                                                               91.1%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.IEC61850Address               98.3%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.IEC61850Asset                 94.2%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.IEC61850Endpoint               100%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.IEC61850NativeLibrary         87.5%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.IEC61850ProtocolDriver        88.7%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.IEC61850ValueConverter        73.5%
+
+KNX                                                                    84.2%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.KnxAsset                      94.3%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.KnxDatapointType              89.7%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.KnxEndpoint                   92.5%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.KnxForm                       96.7%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.KnxFrames                     95.5%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.KnxGroupAddress                100%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.KnxGroupData                    50%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.KnxIndividualAddress           100%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.KnxNetIpClient                86.5%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.KnxOpConverter                86.6%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.KnxProtocolDriver             62.2%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.KnxSettings                    100%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.UdpKnxTransport                  0%
+
+LoRaWAN                                                                60.8%
+  Opc.Ua.Edge.Translator.Models.DerivedDescriptor                       100%
+  Opc.Ua.Edge.Translator.Models.LoRaWANForm                             100%
+  Opc.Ua.Edge.Translator.Models.LoRaWANUri                             97.6%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.LoRaWANFieldRule               100%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.LoRaWANFieldRules             89.5%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.LoRaWANNetworkServerAsset      2.1%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.LoRaWANProtocolDriver         73.4%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.RouterConfigStore             92.4%
+
+Matter                                                                 92.9%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.MatterControllerAsset           92%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.MatterProtocolDriver           100%
+
+Mitsubishi                                                             81.2%
+  Opc.Ua.Edge.Translator.Models.McAddress                                92%
+  Opc.Ua.Edge.Translator.Models.McDataTypes                              76%
+  Opc.Ua.Edge.Translator.Models.McDevice                                 97%
+  Opc.Ua.Edge.Translator.Models.McEndpoint                             85.1%
+  Opc.Ua.Edge.Translator.Models.McFieldDefinition                      82.1%
+  Opc.Ua.Edge.Translator.Models.McForm                                 93.8%
+  Opc.Ua.Edge.Translator.Models.McOpConverter                          86.6%
+  Opc.Ua.Edge.Translator.Models.McSettings                             93.8%
+  Opc.Ua.Edge.Translator.Models.McStructureDefinition                  89.2%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.McClient                      93.7%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.McFrames                      95.5%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.McProtocolException            100%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.McStructureTypes                 0%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.MitsubishiAsset               88.6%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.MitsubishiProtocolDriver        75%
+
+ModbusRTU                                                              93.6%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.ModbusRTUAsset                95.7%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.ModbusRTUProtocolDriver       82.8%
+
+ModbusTCP                                                              83.2%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.ModbusTCPAsset                89.3%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.ModbusTCPProtocolDriver       52.9%
+
+OCPP                                                                     97%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.OCPPCentralSystemAsset        91.4%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.OCPPProtocolDriver            98.4%
+
+OPCUA                                                                  98.7%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.BrowsedNode                    100%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.OPCUAAsset                    98.5%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.OPCUAProtocolDriver            100%
+
+PIClient                                                               99.8%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.PIAsset                        100%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.PIHistoryMapping               100%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.PIProtocolDriver              99.2%
+
+Redfish                                                                99.3%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.RedfishAsset                   100%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.RedfishProtocolDriver         98.6%
+
+Rockwell                                                               89.4%
+  Opc.Ua.Edge.Translator.Models.EIPControllers                         94.1%
+  Opc.Ua.Edge.Translator.Models.EIPFieldDefinition                     78.7%
+  Opc.Ua.Edge.Translator.Models.EIPForm                                84.4%
+  Opc.Ua.Edge.Translator.Models.EIPServices                             100%
+  Opc.Ua.Edge.Translator.Models.EIPStructureDefinition                   75%
+  Opc.Ua.Edge.Translator.Models.EIPTypes                               93.7%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.EipEndpoint                    100%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.EipTagReference               96.4%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.RockwellAsset                   96%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.RockwellProtocolDriver        84.5%
+
+Siemens                                                                91.2%
+  Opc.Ua.Edge.Translator.Models.S7Address                                87%
+  Opc.Ua.Edge.Translator.Models.S7ConnectionTerms                      96.5%
+  Opc.Ua.Edge.Translator.Models.S7Controllers                          93.1%
+  Opc.Ua.Edge.Translator.Models.S7DataTypes                              60%
+  Opc.Ua.Edge.Translator.Models.S7Endpoint                             96.4%
+  Opc.Ua.Edge.Translator.Models.S7Form                                 91.6%
+  Opc.Ua.Edge.Translator.Models.S7MemoryAreas                          68.7%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.SiemensAsset                  94.8%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.SiemensProtocolDriver         95.8%
+
+UAEdgeTranslator                                                       82.1%
   Opc.Ua.Cloud.ConsoleTelemetry                                        98.7%
   Opc.Ua.Cloud.Library.Models.Category                                  100%
   Opc.Ua.Cloud.Library.Models.Nodeset                                   100%
@@ -73,7 +217,7 @@ UAEdgeTranslator                                                       82.3%
   Opc.Ua.Edge.Translator.Models.AssetHistoryReadResult<T>               100%
   Opc.Ua.Edge.Translator.Models.AssetModifiedValue                        0%
   Opc.Ua.Edge.Translator.Models.AssetValue                               75%
-  Opc.Ua.Edge.Translator.Models.ThingDescriptionId                     66.6%
+  Opc.Ua.Edge.Translator.Models.ThingDescriptionId                     88.8%
   Opc.Ua.Edge.Translator.NodeFactory                                    100%
   Opc.Ua.Edge.Translator.NodesetUpload                                   98%
   Opc.Ua.Edge.Translator.OpcUaHosting                                  62.5%
@@ -85,7 +229,7 @@ UAEdgeTranslator                                                       82.3%
   Opc.Ua.Edge.Translator.TlsServerCertificates                         65.3%
   Opc.Ua.Edge.Translator.TranslatorSettings                            87.1%
   Opc.Ua.Edge.Translator.UACloudLibraryClient                          88.4%
-  Opc.Ua.Edge.Translator.UANodeManager                                 77.6%
+  Opc.Ua.Edge.Translator.UANodeManager                                 76.3%
   Opc.Ua.Edge.Translator.UANodeManagerFactory                           100%
   Opc.Ua.Edge.Translator.UAServer                                      97.4%
   Opc.Ua.Edge.Translator.VariantConversion                             93.7%
