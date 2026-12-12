@@ -450,6 +450,42 @@ namespace Opc.Ua.Edge.Translator.Tests.Integration
             Assert.Single(references, r => !r.IsInverse && r.TargetId == variable.NodeId && r.ReferenceTypeId != ReferenceTypeIds.Organizes && r.ReferenceTypeId != ReferenceTypeIds.HasComponent);
         }
 
+        [Fact]
+        public async Task A_property_description_becomes_the_variable_description()
+        {
+            // A driver's browse puts the PLC's declaration comment into the property's description.
+            const string td = """
+                {
+                  "@context": [ "https://www.w3.org/2022/wot/td/v1.1" ],
+                  "id": "urn:described",
+                  "securityDefinitions": { "nosec_sc": { "scheme": "nosec" } },
+                  "security": [ "nosec_sc" ],
+                  "@type": [ "Thing" ],
+                  "name": "described",
+                  "title": "Described Asset",
+                  "base": "mock://127.0.0.1:1234/1",
+                  "properties": {
+                    "level": {
+                      "type": "number",
+                      "description": "Tank level in mm",
+                      "forms": [ { "href": "127.0.0.1/1?quantity=2", "op": [ "readproperty" ], "type": "xsd:short", "pollingTime": 1000 } ]
+                    },
+                    "plain": {
+                      "type": "number",
+                      "forms": [ { "href": "127.0.0.1/2?quantity=2", "op": [ "readproperty" ], "type": "xsd:short", "pollingTime": 1000 } ]
+                    }
+                  }
+                }
+                """;
+
+            await UANodeManager.Instance.ImportWoTFileAsync("described.jsonld", td).ConfigureAwait(false);
+
+            FieldInfo field = typeof(UANodeManager).GetField("_uaVariables", _privateInstance);
+            var variables = (ConcurrentDictionary<string, BaseDataVariableState>)field.GetValue(UANodeManager.Instance);
+            Assert.Equal("Tank level in mm", variables["described:level"].Description.Text);
+            Assert.True(variables["described:plain"].Description is not { Text.Length: > 0 });
+        }
+
         private static void Update(AssetTag tag, object value, bool connected)
         {
             MethodInfo method = typeof(UANodeManager).GetMethod("UpdateUAServerVariable", _privateInstance);
