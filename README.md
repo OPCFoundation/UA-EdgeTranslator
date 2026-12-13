@@ -610,6 +610,8 @@ The OPC UA application certificate(s) and trust lists: per-certificate details (
 
 Every environment variable of UA Edge Translator itself, grouped by area, with its description, its effective value and where that value comes from (**Environment**, **Saved** or **Not set**). Variables read by protocol drivers are not listed, as the drivers are independent of the translator. Secrets such as passwords and keys are never shown. **Edit** saves a new value to `settings/translator-settings.json`; a saved value **takes precedence over the environment variable**, also across restarts, because it is applied to the process environment at startup before anything reads it. Saving an empty value stores the setting as unset, overriding an environment value (not allowed for `OPCUA_USERNAME`, `OPCUA_PASSWORD` and `APP_NAME`). **Reset** removes the saved value and returns to the environment value. Settings that are read on use (for example `IGNORE_PROVISIONING_MODE` or `LICENSE_KEY`) take effect immediately; settings marked **Restart** are only read at startup, and a banner lists those changed since startup. Because the file can hold secrets, it is created readable by the owner only on Linux; protect the `settings` volume accordingly.
 
+![UA Edge Translator — Settings page](docs/screenshots/diagnostics-settings.png)
+
 ## How to build your own Protocol Driver
 
 UA Edge Translator loads protocol drivers as DLLs from the `/app/drivers` folder at runtime.
