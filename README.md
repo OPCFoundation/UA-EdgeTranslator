@@ -475,7 +475,7 @@ The UI provides the following sections:
 
 > **Version:** UA Edge Translator and its protocol drivers are versioned `major.minor.patch.build`, e.g. `1.3.0.42`. The version is set by `VersionPrefix` in [Directory.Build.props](Directory.Build.props); the build number is the GitHub Actions run number of the workflow that built the image or driver pack (`/p:BuildNumber=<n>`) and `0` for local builds. The full version is shown below the product name in the sidebar, on the Overview page (together with the build number and commit) and for each driver on the Protocol Drivers page; it is also reported as the OPC UA server's `SoftwareVersion` and `BuildNumber`.
 
-### Overview (`/`)
+### Overview
 
 A live summary of the host: headline counters for connected vs. configured devices, loaded WoT files, available protocol drivers and current memory usage (working set), together with the application identity (name, Application/Product URIs, version, .NET runtime, host name and uptime) and the configured OPC UA server endpoints. A banner appears while the server is in [provisioning mode](#provisioning).
 
@@ -493,7 +493,7 @@ An OPC UA address-space browser for the running server. The left pane is a tree 
 
 ![UA Edge Translator — Address Space page](docs/screenshots/diagnostics-addressspace.png)
 
-### Connected Devices (`/devices`)
+### Assets
 
 The southbound asset connection status — one row per onboarded asset, showing its name, detected protocol, remote endpoint, mapped tag count and a connected/disconnected status pill. A **Delete** button on each row offboards the asset through the same code path as the OPC UA `DeleteAsset` method. Its Thing Description file is kept in `settings/` unless [`DELETE_WOT_FILE_ON_ASSET_DELETE`](#optional-environment-variables) is set. An **Add** button in the page header asks for an asset endpoint and name, and a **Discover** button asks every protocol driver for assets on the network (`DiscoverAssets`) and lists each new endpoint as an extra row with an editable asset name and a **Create** button. Both browse the asset and onboard it (`CreateAssetForEndpoint`).
 
@@ -506,19 +506,19 @@ Generating needs the [GitHub Copilot settings](#configuring-github-copilot-for-s
 
 ![UA Edge Translator — Connected Devices page](docs/screenshots/diagnostics-devices.png)
 
-### Protocol Drivers (`/drivers`)
+### Protocol Drivers
 
 The loaded southbound protocol drivers — one row per registered driver, showing its URI scheme, WoT binding URI, owning assembly and version (including the build number). Drivers are discovered as DLLs from the `drivers/` folder at startup.
 
 ![UA Edge Translator — Protocol Drivers page](docs/screenshots/diagnostics-protocol-drivers.png)
 
-### WoT Files (`/wot`)
+### WoT Files
 
 The loaded Thing Descriptions. The left pane lists every `*.jsonld` file in `settings/`; selecting one shows its parsed summary (name, description, base URI, property and action counts, size and last-modified time) and the document itself in either a collapsible **Tree** view — the `properties`, `actions` and `events` maps are expanded one level by default so each affordance is visible, while everything else starts collapsed — or a **Raw** JSON-LD view. An **Import WoT File** button in the page header opens a file picker and onboards the chosen Thing Description into the running server: it is parsed, its asset and address-space nodes are created, and the file is saved to `settings/` so it persists across restarts and appears in the list. The file picker also accepts **Thing Models** (`tm:ThingModel`, for example the `*.tm.jsonld` files produced by [UA-WoTGenerator](#generating-wot-thing-descriptions-from-plc-engineering-tools) or an [LLM](#option-b-generate-the-thing-description-from-the-user-manual-using-an-llm)), and Thing Descriptions that still contain `{{placeholders}}`. These cannot be onboarded as they are, so a **Create Thing Description** dialog opens instead. It lists every placeholder found in the document with an input for its value, and asks for the Thing Description **Name**, which names the asset, its `settings/<name>.jsonld` file and its OPC UA namespace (letters, digits, `.`, `_` and `-`). The name is prefilled when the document already has one without placeholders. **Create & Import** substitutes the values, removes the `tm:ThingModel` marker, sets the name, and imports the resulting Thing Description like any other file. **Cancel** imports nothing. An **Onboard All** button onboards every file in `settings/` whose asset is not loaded yet; files whose asset (identified by the Thing Description `name`) is already onboarded are skipped, and a summary reports how many were onboarded, skipped and failed. The selected file also has a **Delete** button that offboards its asset, if loaded — removing the OPC UA nodes, disconnecting the southbound driver and pruning its mapped tags — and deletes the `*.jsonld` file from `settings/`. This is the only place the dashboard deletes Thing Description files. Both actions reuse the same onboarding/teardown code paths as the OPC UA control interface, and the list refreshes automatically.
 
 ![UA Edge Translator — WoT Files page](docs/screenshots/diagnostics-wot-files.png)
 
-### Projections (`/projections`)
+### Projections
 
 The [UA WoT Mapper](#ua-wot-mapper) built into the dashboard: it maps the properties of a Thing Model or Thing Description onto OPC UA types by drag and drop, writing the `uav:mapToNodeId`, `uav:mapToType` and `uav:mapByFieldPath` projection terms, and applies the result to the running server. Unlike the standalone tool, it starts no OPC UA server of its own; it maps onto the types of the running translator.
 
@@ -600,13 +600,13 @@ When the agent runs, the Thing's title, description, property names and units, a
 
 The Dockerfile downloads the CLI from the public npm registry and verifies it against a pinned SHA-512 checksum. To build behind a firewall, point it at an npm mirror with `--build-arg NPM_REGISTRY=<mirror URL>`. For the Visual Studio **Docker** launch profile, add `<DockerfileBuildArguments>--build-arg NPM_REGISTRY=<mirror URL></DockerfileBuildArguments>` to a `PropertyGroup` in the git-ignored `UAServer/UAEdgeTranslator.csproj.user`. To update the CLI, change `COPILOT_CLI_VERSION` and both `COPILOT_CLI_SHA512_*` build arguments in [UAServer/Dockerfile](UAServer/Dockerfile) and [UA-WoTMapper/Dockerfile](UA-WoTMapper/Dockerfile), which installs the same CLI for the mapper's **Suggest projection**.
 
-### Certificates (`/certificates`)
+### Certificates
 
 The OPC UA application certificate(s) and trust lists: per-certificate details (subject, issuer, validity period, signature algorithm, key size, serial number and thumbprint) plus the trusted-peer, issuer and rejected stores with their counts and on-disk paths. A banner appears while in provisioning mode. Each rejected certificate has a **Trust** button that moves it from `pki/rejected/certs` to `pki/trusted/certs`, so an untrusted client can be trusted from the dashboard without touching the filesystem; the running server honours the change on the next connection attempt. Conversely, each trusted-peer certificate has a **Delete** button that removes it from `pki/trusted/certs`, revoking that client's trust directly from the dashboard — the change is likewise picked up on the next connection attempt.
 
 ![UA Edge Translator — Certificates page](docs/screenshots/diagnostics-certificates.png)
 
-### Settings (`/settings`)
+### Settings
 
 Every environment variable of UA Edge Translator itself, grouped by area, with its description, its effective value and where that value comes from (**Environment**, **Saved** or **Not set**). Variables read by protocol drivers are not listed, as the drivers are independent of the translator. Secrets such as passwords and keys are never shown. **Edit** saves a new value to `settings/translator-settings.json`; a saved value **takes precedence over the environment variable**, also across restarts, because it is applied to the process environment at startup before anything reads it. Saving an empty value stores the setting as unset, overriding an environment value (not allowed for `OPCUA_USERNAME`, `OPCUA_PASSWORD` and `APP_NAME`). **Reset** removes the saved value and returns to the environment value. Settings that are read on use (for example `IGNORE_PROVISIONING_MODE` or `LICENSE_KEY`) take effect immediately; settings marked **Restart** are only read at startup, and a banner lists those changed since startup. Because the file can hold secrets, it is created readable by the owner only on Linux; protect the `settings` volume accordingly.
 
