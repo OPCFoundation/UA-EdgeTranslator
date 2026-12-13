@@ -481,13 +481,13 @@ A live summary of the host: headline counters for connected vs. configured devic
 
 ![UA Edge Translator — Overview page](docs/screenshots/diagnostics-overview.png)
 
-### OPC UA Settings (`/opcua`)
+### OPC UA Settings
 
 The effective server configuration as resolved by the OPC UA stack: endpoints, enabled security policies and user-token policies, session limits, transport quotas, and security settings (auto-accept untrusted certificates, SHA-1 policy, minimum certificate key size, application certificate subject).
 
 ![UA Edge Translator — OPC UA Settings page](docs/screenshots/diagnostics-opcua-settings.png)
 
-### Address Space (`/explorer`)
+### Address Space
 
 An OPC UA address-space browser for the running server. The left pane is a tree rooted at the server's `Root` folder, so both the instance hierarchy (`Objects`) and the type hierarchy (`Types` — ObjectTypes, VariableTypes, DataTypes and ReferenceTypes) are browsable, alongside `Views`. Each node carries a badge indicating its NodeClass, explained by the legend above the tree, and variable nodes show their **current value inline, refreshed every second**. Complex values (structures/UDTs) are decoded into their named fields rather than shown as raw bytes. A **namespace** dropdown highlights every node belonging to the selected namespace in bold, which makes it easy to see exactly what a given asset or companion specification contributes to the address space. Selecting a node shows its details on the right: attributes, the value block (value, status, timestamps, data type, value rank and access levels), decoded structure fields, and the node's forward and inverse references. The tree is re-browsed periodically so assets onboarded while the page is open appear automatically.
 
@@ -527,6 +527,8 @@ The [UA WoT Mapper](#ua-wot-mapper) built into the dashboard: it maps the proper
 * **Mapping.** Drag a DataType, an ObjectType or a Variable (which maps onto its DataType) onto a property, or select it in the tree and press **Map selected type** on the property. Structures are mapped through one of their fields and ObjectTypes through one of their variables, picked in a dialog that preselects the one named like the property. Each companion namespace a mapping uses is declared in the document's `@context`.
 * **Suggest projection.** Proposes mappings for every unmapped property. It classifies the asset from the document's title, description, `@type`, protocol and property names (for example an energy meter, a pump or a drive), then matches each property against the fields and variables of the loaded companion-model types by name (with synonyms, abbreviations and phase names such as `L1`/`L2`/`L3` -> `A`/`B`/`C` or `L1-L2` -> `A_b`), unit and data-type compatibility. Properties that land on fields of the same structure, for example `CurrentL1`..`CurrentL3` on the three fields of a phase structure, share one target `NodeId` (`s=Current`). If too few properties fit the loaded types, it ranks the companion models available in `nodesets/` and the UA Cloud Library for the asset, previews the best candidates, and loads the one that maps the most properties (up to two models) with its required models before mapping again. Suggested properties show a **Suggested NN%** badge whose tooltip gives the reason. Review the suggestions, change or remove any of them, and press **Save & Apply**; nothing is saved until then. When the [GitHub Copilot settings](#configuring-github-copilot-for-suggest-projection) are configured, a [GitHub Copilot SDK](https://github.com/github/copilot-sdk) agent does the work with tools that describe the Thing, search the loaded types and the companion models, preview and load a model, and propose a mapping (proposals with incompatible data types are rejected). The heuristic then maps any properties the agent left, and it runs on its own when the agent is not configured or fails.
 * **Save & Apply.** Saves the Thing Description to `settings/<name>.jsonld` and onboards its asset with the projections, replacing the asset and file it was opened from, through the same code paths as the [WoT Files](#wot-files-wot) page. When the registry is enabled, the file is also imported into it. **Download** saves the mapped document locally instead.
+
+![UA Edge Translator — Projections page](docs/screenshots/wotmapper.png)
 
 #### How Suggest projection works
 
