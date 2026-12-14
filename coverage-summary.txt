@@ -1,26 +1,26 @@
 Summary
-  Generated on: 12/13/2026 - 09:35:58
-  Coverage date: 12/13/2026 - 09:35:55
+  Generated on: 12/14/2026 - 22:04:33
+  Coverage date: 12/14/2026 - 22:04:30
   Parser: Cobertura
   Assemblies: 17
   Classes: 199
   Files: 142
   Line coverage: 85.7%
-  Covered lines: 19892
-  Uncovered lines: 3300
-  Coverable lines: 23192
-  Total lines: 56995
-  Branch coverage: 76.5% (12544 of 16379)
-  Covered branches: 12544
-  Total branches: 16379
-  Method coverage: 93.1% (2124 of 2279)
-  Full method coverage: 66.9% (1525 of 2279)
-  Covered methods: 2124
-  Fully covered methods: 1525
-  Total methods: 2279
+  Covered lines: 19922
+  Uncovered lines: 3298
+  Coverable lines: 23220
+  Total lines: 57062
+  Branch coverage: 76.6% (12587 of 16428)
+  Covered branches: 12587
+  Total branches: 16428
+  Method coverage: 93.2% (2127 of 2282)
+  Full method coverage: 67% (1529 of 2282)
+  Covered methods: 2127
+  Fully covered methods: 1529
+  Total methods: 2282
 
 BACNetDriver                                                           87.7%
-  Opc.Ua.Edge.Translator.ProtocolDrivers.BACNetAsset                   75.2%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.BACNetAsset                   75.4%
   Opc.Ua.Edge.Translator.ProtocolDrivers.BACnetCodec                     99%
   Opc.Ua.Edge.Translator.ProtocolDrivers.BACNetConditionAsset           100%
   Opc.Ua.Edge.Translator.ProtocolDrivers.BACnetConnection              74.6%
@@ -68,7 +68,7 @@ IEC61850                                                               91.1%
   Opc.Ua.Edge.Translator.ProtocolDrivers.IEC61850ProtocolDriver        88.7%
   Opc.Ua.Edge.Translator.ProtocolDrivers.IEC61850ValueConverter        73.5%
 
-KNX                                                                    84.2%
+KNX                                                                    84.3%
   Opc.Ua.Edge.Translator.ProtocolDrivers.KnxAsset                      94.3%
   Opc.Ua.Edge.Translator.ProtocolDrivers.KnxDatapointType              89.7%
   Opc.Ua.Edge.Translator.ProtocolDrivers.KnxEndpoint                   92.5%
@@ -77,7 +77,7 @@ KNX                                                                    84.2%
   Opc.Ua.Edge.Translator.ProtocolDrivers.KnxGroupAddress                100%
   Opc.Ua.Edge.Translator.ProtocolDrivers.KnxGroupData                    50%
   Opc.Ua.Edge.Translator.ProtocolDrivers.KnxIndividualAddress           100%
-  Opc.Ua.Edge.Translator.ProtocolDrivers.KnxNetIpClient                86.5%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.KnxNetIpClient                86.9%
   Opc.Ua.Edge.Translator.ProtocolDrivers.KnxOpConverter                86.6%
   Opc.Ua.Edge.Translator.ProtocolDrivers.KnxProtocolDriver             62.2%
   Opc.Ua.Edge.Translator.ProtocolDrivers.KnxSettings                    100%
@@ -114,13 +114,13 @@ Mitsubishi                                                             81.2%
   Opc.Ua.Edge.Translator.ProtocolDrivers.MitsubishiAsset               88.6%
   Opc.Ua.Edge.Translator.ProtocolDrivers.MitsubishiProtocolDriver        75%
 
-ModbusRTU                                                              93.6%
+ModbusRTU                                                              93.7%
   Opc.Ua.Edge.Translator.ProtocolDrivers.ModbusRTUAsset                95.7%
-  Opc.Ua.Edge.Translator.ProtocolDrivers.ModbusRTUProtocolDriver       82.8%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.ModbusRTUProtocolDriver       83.7%
 
-ModbusTCP                                                              83.2%
+ModbusTCP                                                              83.4%
   Opc.Ua.Edge.Translator.ProtocolDrivers.ModbusTCPAsset                89.3%
-  Opc.Ua.Edge.Translator.ProtocolDrivers.ModbusTCPProtocolDriver       52.9%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.ModbusTCPProtocolDriver       55.5%
 
 OCPP                                                                     97%
   Opc.Ua.Edge.Translator.ProtocolDrivers.OCPPCentralSystemAsset        91.4%
@@ -209,7 +209,7 @@ UAEdgeTranslator                                                       82.4%
   Opc.Ua.Edge.Translator.Interfaces.IProtocolDriver                     100%
   Opc.Ua.Edge.Translator.ModbusBatch                                   93.1%
   Opc.Ua.Edge.Translator.ModbusReadBlock                                100%
-  Opc.Ua.Edge.Translator.ModbusValueCodec                              98.8%
+  Opc.Ua.Edge.Translator.ModbusValueCodec                                99%
   Opc.Ua.Edge.Translator.ModbusWriteBlock                               100%
   Opc.Ua.Edge.Translator.Models.AssetActionResult                       100%
   Opc.Ua.Edge.Translator.Models.AssetConnection                         100%
