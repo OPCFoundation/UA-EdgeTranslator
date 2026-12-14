@@ -84,6 +84,27 @@ namespace Opc.Ua.Edge.Translator.Tests
             Assert.Equal((ushort)50000, Assert.IsType<ushort>(ModbusValueCodec.Decode(noMsw, [0xC3, 0x50])));
         }
 
+        [Theory]
+        [InlineData("modbus+tcp")]
+        [InlineData("modbus+rtu")]
+        public void A_32_bit_unsigned_register_pair_is_read_as_unsignedInt_and_rejected_as_unsignedLong(string scheme)
+        {
+            ThingDescription td = new() { Name = "pac", Base = scheme + "://127.0.0.1:502/1" };
+            string form = "{ \"href\": \"209?quantity=2\", \"modv:type\": \"{0}\", \"modv:entity\": \"HoldingRegister\", \"modv:mostSignificantByte\": true, \"modv:mostSignificantWord\": true }";
+            Func<string, AssetTag> create = type => scheme == "modbus+tcp"
+                ? new ModbusTCPProtocolDriver().CreateTag(td, form.Replace("{0}", type, StringComparison.Ordinal), "pac", 1, "Status_of_the_digital_outputs", null, null)
+                : new ModbusRTUProtocolDriver().CreateTag(td, form.Replace("{0}", type, StringComparison.Ordinal), "pac", 1, "Status_of_the_digital_outputs", null, null);
+
+            ArgumentException error = Assert.Throws<ArgumentException>(() => create("xsd:unsignedLong"));
+            Assert.Contains("Status_of_the_digital_outputs", error.Message, StringComparison.Ordinal);
+            Assert.Contains("use xsd:unsignedInt", error.Message, StringComparison.Ordinal);
+
+            AssetTag tag = create("xsd:unsignedInt");
+            tag.Multiplier = 0.0f;
+            Assert.Equal("UnsignedInt", tag.Type);
+            Assert.Equal(0x80000003u, Assert.IsType<uint>(ModbusValueCodec.Decode(tag, [0x80, 0x00, 0x00, 0x03])));
+        }
+
         [Fact]
         public void ReverseWords_keeps_the_bytes_of_each_word()
         {

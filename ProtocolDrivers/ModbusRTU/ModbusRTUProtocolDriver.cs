@@ -83,7 +83,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         {
             ModbusForm modbusForm = JsonConvert.DeserializeObject<ModbusForm>(form.ToString());
 
-            return new AssetTag()
+            AssetTag tag = new()
             {
                 Name = variableId,
                 Address = modbusForm.Href,
@@ -98,6 +98,9 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                 MappedUAFieldPath = mappedUAFieldPath
             };
 
+            ModbusValueCodec.ValidateQuantity(tag);
+
+            return tag;
         }
     }
 }

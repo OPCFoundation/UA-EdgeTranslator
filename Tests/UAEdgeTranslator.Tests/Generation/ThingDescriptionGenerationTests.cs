@@ -163,6 +163,7 @@ namespace Opc.Ua.Edge.Translator.Tests.Generation
         [InlineData("""{"properties":{"p":{"type":"number"}}}""", "neither a form nor a const")]
         [InlineData("""{"properties":{"p":{"type":"number","forms":[{"op":["readproperty"],"modv:type":"xsd:float","modv:entity":"HoldingRegister"}]}}}""", "has no href")]
         [InlineData("""{"properties":{"p":{"type":"number","forms":[{"href":"1?quantity=2","modv:type":"xsd:float","modv:entity":"Register"}]}}}""", "modbus+tcp driver rejects its form")]
+        [InlineData("""{"properties":{"p":{"type":"integer","forms":[{"href":"209?quantity=2","modv:type":"xsd:unsignedLong","modv:entity":"HoldingRegister"}]}}}""", "use xsd:unsignedInt")]
         [InlineData("""{"properties":{"p":{"type":"number","forms":[{"href":"1?quantity=2","modv:type":"xsd:float","modv:entity":"HoldingRegister"}]}},"actions":{"reset":{"forms":[]}}}""", "Action 'reset' has no form")]
         public async Task An_agent_submission_with_problems_is_rejected_with_the_reasons(string submission, string reason)
         {

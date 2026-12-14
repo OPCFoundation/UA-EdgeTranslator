@@ -111,6 +111,7 @@ namespace Opc.Ua.Edge.Translator.Tests
         [InlineData(TypeString.TimedCommand, "\"xsd:timedCommand\"")]
         [InlineData(TypeString.Long, "\"xsd:long\"")]
         [InlineData(TypeString.UnsignedLong, "\"xsd:unsignedLong\"")]
+        [InlineData(TypeString.UnsignedInt, "\"xsd:unsignedInt\"")]
         [InlineData(TypeString.DateTime, "\"xsd:dateTime\"")]
         [InlineData(TypeString.Duration, "\"xsd:duration\"")]
         public void TypeString_serializes_to_xsd_label(TypeString value, string expectedJson)

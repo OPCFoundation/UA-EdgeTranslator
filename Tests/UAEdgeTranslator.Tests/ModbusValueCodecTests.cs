@@ -101,6 +101,67 @@ namespace Opc.Ua.Edge.Translator.Tests
         }
 
         [Fact]
+        public void UnsignedInt_decodes_values_above_int_max_from_two_registers()
+        {
+            byte[] wire = { 0xF0, 0x00, 0x00, 0x01 }; // 0xF0000001 in Modbus wire order
+
+            object value = ModbusValueCodec.Decode(Tag("UnsignedInt", bigEndian: true), wire);
+
+            Assert.Equal(0xF0000001u, Assert.IsType<uint>(value));
+        }
+
+        [Fact]
+        public void UnsignedLong_rejects_two_registers()
+        {
+            ArgumentException error = Assert.Throws<ArgumentException>(() => ModbusValueCodec.Decode(Tag("UnsignedLong"), new byte[4]));
+
+            Assert.Contains("requires 8 wire byte(s) but 4 were read", error.Message, StringComparison.Ordinal);
+        }
+
+        [Theory]
+        [InlineData("Byte", 1)]
+        [InlineData("Short", 1)]
+        [InlineData("UnsignedShort", 1)]
+        [InlineData("Integer", 2)]
+        [InlineData("UnsignedInt", 2)]
+        [InlineData("Float", 2)]
+        [InlineData("Long", 4)]
+        [InlineData("UnsignedLong", 4)]
+        [InlineData("Double", 4)]
+        [InlineData("Boolean", null)]
+        [InlineData("String", null)]
+        public void RegisterCount_is_the_type_width_in_registers(string type, int? registers)
+        {
+            Assert.Equal(registers, ModbusValueCodec.RegisterCount(type));
+        }
+
+        [Theory]
+        [InlineData("UnsignedLong", "HoldingRegister", "209?quantity=2", "use xsd:unsignedInt")]
+        [InlineData("Long", "InputRegister", "209?quantity=2", "use xsd:integer")]
+        [InlineData("Float", "HoldingRegister", "1?quantity=1", "Set '?quantity=2'")]
+        [InlineData("Short", "InputRegister", "1?quantity=2", "Set '?quantity=1'")]
+        public void ValidateQuantity_rejects_a_register_read_that_does_not_fit_the_type(string type, string entity, string href, string hint)
+        {
+            AssetTag tag = new() { Name = "t", Type = type, Entity = entity, Address = href };
+
+            ArgumentException error = Assert.Throws<ArgumentException>(() => ModbusValueCodec.ValidateQuantity(tag));
+
+            Assert.Contains(hint, error.Message, StringComparison.Ordinal);
+        }
+
+        [Theory]
+        [InlineData("UnsignedInt", "HoldingRegister", "209?quantity=2")]
+        [InlineData("UnsignedLong", "HoldingRegister", "209?quantity=4")]
+        [InlineData("String", "HoldingRegister", "100?quantity=8")]
+        [InlineData("Boolean", "HoldingRegister", "100?quantity=2")]
+        [InlineData("UnsignedShort", "Coil", "0?quantity=16")]
+        [InlineData("Float", "HoldingRegister", "1")]
+        public void ValidateQuantity_accepts_matching_widths_bit_entities_and_untyped_reads(string type, string entity, string href)
+        {
+            ModbusValueCodec.ValidateQuantity(new AssetTag { Name = "t", Type = type, Entity = entity, Address = href });
+        }
+
+        [Fact]
         public void Float_decodes_from_two_registers()
         {
             byte[] wire = BitConverter.GetBytes(123.5f);
@@ -207,6 +268,8 @@ namespace Opc.Ua.Edge.Translator.Tests
         [InlineData("Double", false, 1234.5678d)]
         [InlineData("Long", false, 1234567890123L)]
         [InlineData("UnsignedLong", false, 9876543210UL)]
+        [InlineData("UnsignedInt", false, 4000000000u)]
+        [InlineData("UnsignedInt", true, 4000000000u)]
         public void Encode_then_decode_round_trips(string type, bool bigEndian, object expected)
         {
             AssetTag tag = Tag(type, bigEndian: bigEndian);

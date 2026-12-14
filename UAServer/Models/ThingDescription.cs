@@ -329,6 +329,9 @@ namespace Opc.Ua.Edge.Translator.Models
         DateTime,
 
         [EnumMember(Value = "xsd:duration")]
-        Duration
+        Duration,
+
+        [EnumMember(Value = "xsd:unsignedInt")]
+        UnsignedInt
     };
 }

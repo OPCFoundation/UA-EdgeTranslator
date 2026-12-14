@@ -54,6 +54,10 @@ namespace Opc.Ua.Edge.Translator
                     RequireWireLength(tag, wireBytes, 4);
                     return Scale(tag, BitConverter.ToInt32(Ordered(tag, wireBytes), 0));
 
+                case "UnsignedInt":
+                    RequireWireLength(tag, wireBytes, 4);
+                    return Scale(tag, BitConverter.ToUInt32(Ordered(tag, wireBytes), 0));
+
                 case "Long":
                     RequireWireLength(tag, wireBytes, 8);
                     return Scale(tag, BitConverter.ToInt64(Ordered(tag, wireBytes), 0));
@@ -112,6 +116,10 @@ namespace Opc.Ua.Edge.Translator
                     raw = BitConverter.GetBytes(Convert.ToInt32(value, CultureInfo.InvariantCulture));
                     break;
 
+                case "UnsignedInt":
+                    raw = BitConverter.GetBytes(Convert.ToUInt32(value, CultureInfo.InvariantCulture));
+                    break;
+
                 case "Long":
                     raw = BitConverter.GetBytes(Convert.ToInt64(value, CultureInfo.InvariantCulture));
                     break;
@@ -133,6 +141,52 @@ namespace Opc.Ua.Edge.Translator
             }
 
             return Ordered(tag, raw);
+        }
+
+        /// <summary>
+        /// The number of 16-bit registers a value of the Modbus <paramref name="type"/>
+        /// (<see cref="AssetTag.Type"/>) occupies, or null when it has no fixed width
+        /// (Boolean, String).
+        /// </summary>
+        public static int? RegisterCount(string type)
+        {
+            return type switch
+            {
+                "Byte" or "Short" or "UnsignedShort" => 1,
+                "Integer" or "UnsignedInt" or "Float" => 2,
+                "Long" or "UnsignedLong" or "Double" => 4,
+                _ => null
+            };
+        }
+
+        /// <summary>
+        /// Rejects a register tag whose <c>?quantity=</c> does not match the width of its
+        /// declared type, so the mismatch is reported when the Thing Description is loaded
+        /// instead of failing every read. Coils and discrete inputs count bits, not registers,
+        /// and are not checked.
+        /// </summary>
+        public static void ValidateQuantity(AssetTag tag)
+        {
+            if ((tag.Entity != "HoldingRegister") && (tag.Entity != "InputRegister"))
+            {
+                return;
+            }
+
+            int? registers = RegisterCount(tag.Type);
+            string[] addressParts = tag.Address?.Split(['?', '&', '=']) ?? [];
+
+            if ((registers == null) || (addressParts.Length != 3) || (addressParts[1] != "quantity")
+                || !int.TryParse(addressParts[2], NumberStyles.None, CultureInfo.InvariantCulture, out int quantity)
+                || (quantity == registers))
+            {
+                return;
+            }
+
+            string hint = (tag.Type == "UnsignedLong" || tag.Type == "Long") && quantity == 2
+                ? $" For a 32-bit value, use {(tag.Type == "Long" ? "xsd:integer" : "xsd:unsignedInt")}."
+                : string.Empty;
+
+            throw new ArgumentException($"Modbus type '{tag.Type}' for tag '{tag.Name}' occupies {registers} register(s), but its href '{tag.Address}' reads {quantity}. Set '?quantity={registers}' or declare a type of {quantity} register(s).{hint}");
         }
 
         /// <summary>
@@ -271,6 +325,11 @@ namespace Opc.Ua.Edge.Translator
             return tag.Multiplier != 0.0f ? (object)((float)raw * tag.Multiplier) : raw;
         }
 
+        private static object Scale(AssetTag tag, uint raw)
+        {
+            return tag.Multiplier != 0.0f ? (object)((float)raw * tag.Multiplier) : raw;
+        }
+
         private static object Scale(AssetTag tag, long raw)
         {
             return tag.Multiplier != 0.0f ? (object)((float)raw * tag.Multiplier) : raw;
@@ -303,7 +362,7 @@ namespace Opc.Ua.Edge.Translator
 
         private static Exception UnsupportedType(AssetTag tag)
         {
-            string message = $"Modbus type '{tag.Type ?? "(null)"}' for tag '{tag.Name}' is not supported. Expected one of: Boolean, Byte, Short, UnsignedShort, Integer, Long, UnsignedLong, Float, Double, String.";
+            string message = $"Modbus type '{tag.Type ?? "(null)"}' for tag '{tag.Name}' is not supported. Expected one of: Boolean, Byte, Short, UnsignedShort, Integer, UnsignedInt, Long, UnsignedLong, Float, Double, String.";
             Log.Logger.Error(message);
             return new ArgumentException(message);
         }

@@ -59,7 +59,8 @@ namespace Opc.Ua.Edge.Translator.Generation
             "- If you do not know this asset well enough to list its data points, call report_unknown_device instead of guessing.\n" +
             "Binding notes:\n" +
             "- modbus+tcp and modbus+rtu: href \"<address>?quantity=<number of 16-bit registers>\", where address is the 0-based register address sent on the wire (register 40001 or 30001 is address 0, 40101 is 100); " +
-            "modv:entity HoldingRegister, InputRegister, Coil or DiscreteInput; modv:type xsd:float (2 registers), xsd:integer (32-bit, 2 registers), xsd:short, xsd:unsignedShort, xsd:long, xsd:unsignedLong, xsd:boolean or xsd:string; " +
+            "modv:entity HoldingRegister, InputRegister, Coil or DiscreteInput; modv:type xsd:short or xsd:unsignedShort (16-bit, quantity=1), xsd:integer, xsd:unsignedInt or xsd:float (32-bit, quantity=2), xsd:long, xsd:unsignedLong or xsd:double (64-bit, quantity=4), xsd:boolean or xsd:string; " +
+            "the quantity must match the type width. Manuals often call 32-bit values long or unsigned long: use xsd:integer or xsd:unsignedInt for those, and xsd:long or xsd:unsignedLong only for 64-bit values of 4 registers; " +
             "modv:mostSignificantByte and modv:mostSignificantWord for the byte and word order (big endian ABCD: both true; word swapped CDAB: modv:mostSignificantByte true, modv:mostSignificantWord false); modv:pollingTime in ms; modv:multiplier when the manual gives a scaling factor.\n" +
             "- http: href is the path relative to base, type an xsd: data type, pollingTime in ms.\n" +
             "- knx: href is a group address main/middle/sub, knxv:dpt the datapoint type (e.g. 1.001, 5.001, 9.001), knxv:statusAddress for the status group address, knxv:pollingTime. Group addresses are assigned in the ETS project, not by the device: " +
