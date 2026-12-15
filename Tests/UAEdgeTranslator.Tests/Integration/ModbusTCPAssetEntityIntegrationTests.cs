@@ -365,6 +365,62 @@ namespace Opc.Ua.Edge.Translator.Tests.Integration
             Assert.Contains("No Modbus form", result, StringComparison.OrdinalIgnoreCase);
         }
 
+        [Theory]
+        [InlineData("modbus+tcp://192.168.1.2", "192.168.1.2", 502, 1)]
+        [InlineData("modbus+tcp://192.168.1.2/", "192.168.1.2", 502, 1)]
+        [InlineData("modbus+tcp://192.168.1.2:1502", "192.168.1.2", 1502, 1)]
+        [InlineData("modbus+tcp://192.168.1.2/7", "192.168.1.2", 502, 7)]
+        [InlineData("modbus+tcp://192.168.1.2:502/1", "192.168.1.2", 502, 1)]
+        [InlineData("modbus+tcp://192.168.1.2:5020/255/", "192.168.1.2", 5020, 255)]
+        [InlineData(" MODBUS+TCP://plc.local:503/0 ", "plc.local", 503, 0)]
+        [InlineData("modbus+tcp://[fe80::1]:502/3", "fe80::1", 502, 3)]
+        [InlineData("modbus+tcp://[fe80::1]", "fe80::1", 502, 1)]
+        public void The_base_defaults_to_port_502_and_unit_id_1(string baseUri, string host, int port, byte unitId)
+        {
+            Assert.Equal((host, port, unitId), ModbusTCPProtocolDriver.ParseBase(baseUri));
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("")]
+        [InlineData("192.168.1.2:502/1")]
+        [InlineData("modbus+rtu://COM1/1")]
+        [InlineData("modbus+tcp://")]
+        [InlineData("modbus+tcp://192.168.1.2:0/1")]
+        [InlineData("modbus+tcp://192.168.1.2:502/256")]
+        [InlineData("modbus+tcp://192.168.1.2:502/x")]
+        [InlineData("modbus+tcp://192.168.1.2:502/1/2")]
+        [InlineData("modbus+tcp://192.168.1.2:502/-1")]
+        [InlineData("modbus+tcp://192.168.1.2:502/1?unit=2")]
+        [InlineData("modbus+tcp://{{address}}:{{port}}/1")]
+        public void An_invalid_base_is_rejected(string baseUri)
+        {
+            ArgumentException error = Assert.Throws<ArgumentException>(() => ModbusTCPProtocolDriver.ParseBase(baseUri));
+
+            Assert.Contains("modbus+tcp://host[:port][/unitID]", error.Message, StringComparison.Ordinal);
+        }
+
+        [Theory]
+        [InlineData("", 1)]
+        [InlineData("/9", 9)]
+        public async Task An_asset_connects_with_the_default_unit_id_when_the_base_has_none(string unitPath, byte expectedUnitId)
+        {
+            using MockModbusTcpServer server = new();
+            ThingDescription td = new() { Name = "meter", Base = $"modbus+tcp://127.0.0.1:{server.Port}{unitPath}" };
+
+            AssetConnection connection = await new ModbusTCPProtocolDriver().CreateAndConnectAssetAsync(td);
+
+            try
+            {
+                Assert.Equal(expectedUnitId, connection.UnitId);
+                Assert.Equal($"127.0.0.1:{server.Port}", connection.Asset.GetRemoteEndpoint());
+            }
+            finally
+            {
+                await connection.Asset.DisconnectAsync();
+            }
+        }
+
         private static MethodState ActionMethod(string name)
         {
             return new MethodState(null) { BrowseName = new QualifiedName(name) };

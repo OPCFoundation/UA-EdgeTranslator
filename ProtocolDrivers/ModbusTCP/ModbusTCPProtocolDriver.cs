@@ -28,23 +28,54 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
 
         public async Task<AssetConnection> CreateAndConnectAssetAsync(ThingDescription td, CancellationToken cancellationToken = default)
         {
-            string[] address = td.Base.Split([':', '/']);
-            if ((address.Length != 6) || (address[0] != "modbus+tcp"))
-            {
-                throw new Exception("Expected Modbus server address in the format modbus+tcp://ipaddress:port/unitID!");
-            }
-
-            byte unitId = byte.Parse(address[5]);
+            (string host, int port, byte unitId) = ParseBase(td.Base);
 
             ModbusTCPAsset asset = new();
 
             // check if we can reach the Modbus asset
-            await asset.ConnectAsync(address[3], int.Parse(address[4]), cancellationToken).ConfigureAwait(false);
+            await asset.ConnectAsync(host, port, cancellationToken).ConfigureAwait(false);
 
             // Register any WoT actions so that invoking them issues a Modbus write.
             asset.SetActionTags(BuildActionTags(td, unitId));
 
             return new AssetConnection(asset, unitId);
+        }
+
+        /// <summary>The Modbus TCP port used when the base URI has none.</summary>
+        public const int DefaultPort = 502;
+
+        /// <summary>The unit ID used when the base URI has none.</summary>
+        public const byte DefaultUnitId = 1;
+
+        /// <summary>
+        /// Parses a base URI of the format <c>modbus+tcp://host[:port][/unitID]</c>, where
+        /// the port defaults to <see cref="DefaultPort"/> and the unit ID to <see cref="DefaultUnitId"/>.
+        /// </summary>
+        public static (string Host, int Port, byte UnitId) ParseBase(string baseUri)
+        {
+            const string expected = "Expected Modbus server address in the format modbus+tcp://host[:port][/unitID] (port defaults to 502, unit ID to 1)!";
+
+            if (!Uri.TryCreate(baseUri?.Trim(), UriKind.Absolute, out Uri uri)
+                || !string.Equals(uri.Scheme, "modbus+tcp", StringComparison.OrdinalIgnoreCase)
+                || string.IsNullOrEmpty(uri.DnsSafeHost)
+                || (uri.Port == 0)
+                || !string.IsNullOrEmpty(uri.UserInfo)
+                || !string.IsNullOrEmpty(uri.Query)
+                || !string.IsNullOrEmpty(uri.Fragment))
+            {
+                throw new ArgumentException(expected);
+            }
+
+            int port = uri.Port > 0 ? uri.Port : DefaultPort;
+
+            string path = uri.AbsolutePath.Trim('/');
+            byte unitId = DefaultUnitId;
+            if ((path.Length > 0) && !byte.TryParse(path, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out unitId))
+            {
+                throw new ArgumentException(expected);
+            }
+
+            return (uri.DnsSafeHost, port, unitId);
         }
 
         private Dictionary<string, AssetTag> BuildActionTags(ThingDescription td, byte unitId)
