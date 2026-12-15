@@ -1,23 +1,23 @@
 Summary
-  Generated on: 12/14/2026 - 22:04:33
-  Coverage date: 12/14/2026 - 22:04:30
+  Generated on: 12/15/2026 - 15:29:20
+  Coverage date: 12/15/2026 - 15:29:18
   Parser: Cobertura
   Assemblies: 17
   Classes: 199
   Files: 142
   Line coverage: 85.7%
   Covered lines: 19922
-  Uncovered lines: 3298
-  Coverable lines: 23220
-  Total lines: 57062
-  Branch coverage: 76.6% (12587 of 16428)
-  Covered branches: 12587
-  Total branches: 16428
-  Method coverage: 93.2% (2127 of 2282)
-  Full method coverage: 67% (1529 of 2282)
-  Covered methods: 2127
-  Fully covered methods: 1529
-  Total methods: 2282
+  Uncovered lines: 3309
+  Coverable lines: 23231
+  Total lines: 57093
+  Branch coverage: 76.5% (12592 of 16446)
+  Covered branches: 12592
+  Total branches: 16446
+  Method coverage: 93.3% (2132 of 2283)
+  Full method coverage: 67.1% (1532 of 2283)
+  Covered methods: 2132
+  Fully covered methods: 1532
+  Total methods: 2283
 
 BACNetDriver                                                           87.7%
   Opc.Ua.Edge.Translator.ProtocolDrivers.BACNetAsset                   75.4%
@@ -40,7 +40,7 @@ BACNetDriver                                                           87.7%
   Opc.Ua.Edge.Translator.ProtocolDrivers.BACnetUri                     93.7%
   Opc.Ua.Edge.Translator.ProtocolDrivers.BACnetWriter                   100%
 
-Beckhoff                                                               89.1%
+Beckhoff                                                               89.2%
   Opc.Ua.Edge.Translator.Models.AdsAddress                               80%
   Opc.Ua.Edge.Translator.Models.AdsArrayDimension                      66.6%
   Opc.Ua.Edge.Translator.Models.AdsDataTypeInfo                        85.7%
@@ -53,7 +53,7 @@ Beckhoff                                                               89.1%
   Opc.Ua.Edge.Translator.ProtocolDrivers.AdsStructureTypes             91.1%
   Opc.Ua.Edge.Translator.ProtocolDrivers.AdsSumCommands                  97%
   Opc.Ua.Edge.Translator.ProtocolDrivers.AdsTypeMapping                95.8%
-  Opc.Ua.Edge.Translator.ProtocolDrivers.BeckhoffAsset                 88.1%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.BeckhoffAsset                 88.2%
   Opc.Ua.Edge.Translator.ProtocolDrivers.BeckhoffProtocolDriver        84.2%
 
 HTTPClient                                                              100%
@@ -118,9 +118,9 @@ ModbusRTU                                                              93.7%
   Opc.Ua.Edge.Translator.ProtocolDrivers.ModbusRTUAsset                95.7%
   Opc.Ua.Edge.Translator.ProtocolDrivers.ModbusRTUProtocolDriver       83.7%
 
-ModbusTCP                                                              83.4%
-  Opc.Ua.Edge.Translator.ProtocolDrivers.ModbusTCPAsset                89.3%
-  Opc.Ua.Edge.Translator.ProtocolDrivers.ModbusTCPProtocolDriver       55.5%
+ModbusTCP                                                              90.2%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.ModbusTCPAsset                89.9%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.ModbusTCPProtocolDriver       91.4%
 
 OCPP                                                                     97%
   Opc.Ua.Edge.Translator.ProtocolDrivers.OCPPCentralSystemAsset        91.4%
@@ -163,7 +163,7 @@ Siemens                                                                91.2%
   Opc.Ua.Edge.Translator.ProtocolDrivers.SiemensAsset                  94.8%
   Opc.Ua.Edge.Translator.ProtocolDrivers.SiemensProtocolDriver         95.8%
 
-UAEdgeTranslator                                                       82.4%
+UAEdgeTranslator                                                       82.1%
   Opc.Ua.Cloud.ConsoleTelemetry                                        98.7%
   Opc.Ua.Cloud.Library.Models.Category                                  100%
   Opc.Ua.Cloud.Library.Models.Nodeset                                   100%
@@ -229,7 +229,7 @@ UAEdgeTranslator                                                       82.4%
   Opc.Ua.Edge.Translator.TlsServerCertificates                         65.3%
   Opc.Ua.Edge.Translator.TranslatorSettings                            87.1%
   Opc.Ua.Edge.Translator.UACloudLibraryClient                          88.4%
-  Opc.Ua.Edge.Translator.UANodeManager                                 77.6%
+  Opc.Ua.Edge.Translator.UANodeManager                                 76.3%
   Opc.Ua.Edge.Translator.UANodeManagerFactory                           100%
   Opc.Ua.Edge.Translator.UAServer                                      97.4%
   Opc.Ua.Edge.Translator.VariantConversion                             93.7%
@@ -243,7 +243,7 @@ UAEdgeTranslator                                                       82.4%
   Opc.Ua.Edge.Translator.WotCon.DriverWotBindingChannel                87.3%
   Opc.Ua.Edge.Translator.WotCon.DriverWotBindingExecutor               89.3%
   Opc.Ua.Edge.Translator.WotCon.LeasingWotBlobResourceStore            92.7%
-  Opc.Ua.Edge.Translator.WotCon.ObjectTypeMappingRuntimeFactory        90.4%
+  Opc.Ua.Edge.Translator.WotCon.ObjectTypeMappingRuntimeFactory        89.8%
   Opc.Ua.Edge.Translator.WotCon.ProvisioningGate                        100%
   Opc.Ua.Edge.Translator.WotCon.ThingDescriptionCache                    96%
   Opc.Ua.Edge.Translator.WotCon.WotAssetReconnector                      79%
