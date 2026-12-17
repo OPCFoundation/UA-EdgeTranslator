@@ -43,10 +43,16 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
 
         private static byte ParseUnitId(string baseAddress)
         {
-            string[] address = baseAddress.Split([':', '/']);
+            // The WoT Modbus binding ends the base with "/" so that relative hrefs resolve to an address after the unit ID.
+            if ((baseAddress != null) && baseAddress.EndsWith('/'))
+            {
+                baseAddress = baseAddress[..^1];
+            }
+
+            string[] address = baseAddress?.Split([':', '/']) ?? [];
             if ((address.Length != 9) || (address[0] != "modbus+rtu"))
             {
-                throw new Exception("Expected Modbus RTU server address in the format modbus+rtu://comPort/baudRate/dataBits/parity/stopBits/unitId, e.g. modbus+rtu://ttyUSB1/9600/8/E/1/1");
+                throw new Exception("Expected Modbus RTU server address in the format modbus+rtu://comPort/baudRate/dataBits/parity/stopBits/unitId/, e.g. modbus+rtu://ttyUSB1/9600/8/E/1/1/");
             }
 
             // modbus+rtu://comPort/baudRate/dataBits/parity/stopBits/unitId splits into

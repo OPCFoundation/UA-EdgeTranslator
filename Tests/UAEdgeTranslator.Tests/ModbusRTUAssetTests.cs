@@ -278,6 +278,8 @@ namespace Opc.Ua.Edge.Translator.Tests
         [Theory]
         [InlineData("modbus+rtu://ttyUSB0/9600/8/E/1/1", 1)]
         [InlineData("modbus+rtu://COM3/19200/7/N/2/247", 247)]
+        [InlineData("modbus+rtu://ttyUSB1/9600/8/E/1/1/", 1)]
+        [InlineData("modbus+rtu://COM3/19200/8/E/1/17/", 17)]
         public void The_unit_id_is_the_last_path_segment(string baseAddress, int unitId)
         {
             Assert.Equal((byte)unitId, ParseUnitId(baseAddress));
@@ -287,6 +289,8 @@ namespace Opc.Ua.Edge.Translator.Tests
         [InlineData("modbus://ttyUSB0/9600/8/E/1/1")]
         [InlineData("modbus+rtu://ttyUSB0/9600/8/E/1")]
         [InlineData("modbus+rtu://ttyUSB0/9600/8/E/1/1/2")]
+        [InlineData("modbus+rtu://ttyUSB0/9600/8/E/1/1//")]
+        [InlineData("modbus+rtu://ttyUSB0/9600/8/E/1/")]
         public async Task Other_addresses_are_rejected(string baseAddress)
         {
             Assert.IsType<Exception>(Assert.Throws<TargetInvocationException>(() => ParseUnitId(baseAddress)).InnerException);
