@@ -14,19 +14,19 @@ namespace Opc.Ua.Edge.Translator.Tools
     /// <summary>
     /// Builds a Thing Model from a Mitsubishi GX Works3 global label export (Global Label,
     /// Export to File, as Unicode text or CSV), following the W3C WoT MC protocol binding
-    /// (https://w3c.github.io/wot-binding-templates/bindings/protocols/mcp/).
+    /// (https://w3c.github.io/wot-binding-templates/bindings/protocols/mc/).
     /// <para>
     /// The MC protocol device commands address devices, not labels, so only labels assigned
     /// to a device (Assign (Device/Label)) become properties. GX Works3 assigns the members
     /// of a structured label one by one in the Structure Device Setting, which the export
     /// does not contain, so structured labels are reported and left for an author to describe
-    /// with <c>mcpv:structureDefinition</c>.
+    /// with <c>mcv:structureDefinition</c>.
     /// </para>
     /// </summary>
     public static class GxWorks3LabelImporter
     {
         /// <summary>The base of the Thing Model; the placeholders are filled in on onboarding.</summary>
-        public const string BaseTemplate = "mcp://{{address}}:{{port}}/";
+        public const string BaseTemplate = "mc://{{address}}:{{port}}/";
 
         /// <summary>The default length of a GX Works3 string, in characters.</summary>
         public const int DefaultStringLength = 32;
@@ -39,7 +39,7 @@ namespace Opc.Ua.Edge.Translator.Tools
 
         private const string StructuredReason =
             "structured data type or function block; GX Works3 assigns the devices of its members in the Structure Device Setting, "
-            + "which the label export does not contain. Describe it with mcpv:structureDefinition when its members lie in consecutive words of one device";
+            + "which the label export does not contain. Describe it with mcv:structureDefinition when its members lie in consecutive words of one device";
 
         // GX Works3 and IEC 61131-3 type names, without whitespace and in lower case.
         private static readonly Dictionary<string, McDataType> s_types = new Dictionary<string, McDataType>(StringComparer.Ordinal)
@@ -76,7 +76,7 @@ namespace Opc.Ua.Edge.Translator.Tools
             /// <summary>The label comments, written as the descriptions of the properties.</summary>
             public Dictionary<string, string> Descriptions { get; } = new Dictionary<string, string>(StringComparer.Ordinal);
 
-            /// <summary>The controller series the device numbers were read for, written as <c>mcpv:series</c>.</summary>
+            /// <summary>The controller series the device numbers were read for, written as <c>mcv:series</c>.</summary>
             public McSeries Series { get; set; }
 
             public List<string> Skipped { get; } = new List<string>();
@@ -410,7 +410,7 @@ namespace Opc.Ua.Edge.Translator.Tools
 
             if (deviceText.IndexOf('.') >= 0)
             {
-                return deviceText + ": a bit of a word device is addressed only as a field of a mcpv:structureDefinition";
+                return deviceText + ": a bit of a word device is addressed only as a field of a mcv:structureDefinition";
             }
 
             return McAddress.TryParseDevice(deviceText, series, out device, out _);
@@ -514,7 +514,7 @@ namespace Opc.Ua.Edge.Translator.Tools
 
         /// <summary>
         /// Serializes a Thing Model without the null terms the shared model would write, adding the
-        /// binding's Thing-level <c>mcpv:series</c> after <c>base</c> and the label comments as descriptions.
+        /// binding's Thing-level <c>mcv:series</c> after <c>base</c> and the label comments as descriptions.
         /// </summary>
         public static string Serialize(Result result)
         {

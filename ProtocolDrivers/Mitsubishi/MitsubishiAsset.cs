@@ -21,7 +21,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
     /// <summary>
     /// A MELSEC controller reached with the MC protocol, read and written as the W3C WoT MC protocol binding
     /// describes: each tag holds a binding form, whose value is transferred with Batch Read and Batch Write
-    /// in bit units for a <c>mcpv:BOOL</c> or an array of them, and in word units for every other type, for
+    /// in bit units for a <c>mcv:BOOL</c> or an array of them, and in word units for every other type, for
     /// arrays and for structures. Batches of tags are transferred with Multiple Block Batch Read and Write and
     /// with Random Write in bit units (<see cref="IBatchAsset"/>).
     /// </summary>
@@ -416,7 +416,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         /// <summary>
         /// Encodes a value into the words of its device address; a value the type cannot hold is rejected with an
         /// <see cref="OverflowException"/>, <see cref="FormatException"/> or <see cref="ArgumentException"/>. An array
-        /// needs exactly <c>mcpv:elementCount</c> values. A structure is encoded over <paramref name="current"/>, the
+        /// needs exactly <c>mcv:elementCount</c> values. A structure is encoded over <paramref name="current"/>, the
         /// words the device holds, so that the words and bits the value does not cover keep their content; without
         /// them they are zero.
         /// </summary>

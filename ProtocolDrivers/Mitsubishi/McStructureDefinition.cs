@@ -7,8 +7,8 @@ namespace Opc.Ua.Edge.Translator.Models
     using System.Text.RegularExpressions;
 
     /// <summary>
-    /// The value of <c>mcpv:structureDefinition</c>: the layout of a GX Works3 structure in the device memory, in words
-    /// of 16 bits. A form with a structure definition transfers the whole structure, <c>mcpv:wordSize</c> words, with
+    /// The value of <c>mcv:structureDefinition</c>: the layout of a GX Works3 structure in the device memory, in words
+    /// of 16 bits. A form with a structure definition transfers the whole structure, <c>mcv:wordSize</c> words, with
     /// one Batch Read or Batch Write request in word units; its value is a JSON object with one member per field.
     /// </summary>
     public sealed class McStructureDefinition
@@ -17,15 +17,15 @@ namespace Opc.Ua.Edge.Translator.Models
         public const int MaxDepth = 32;
 
         /// <summary>The name of the structure type, such as <c>stMotor</c>.</summary>
-        [JsonProperty("mcpv:typeName", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonProperty("mcv:typeName", NullValueHandling = NullValueHandling.Ignore)]
         public string TypeName { get; set; }
 
         /// <summary>The size of one value of the structure in words, including unused words; the stride of an array of it.</summary>
-        [JsonProperty("mcpv:wordSize", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonProperty("mcv:wordSize", NullValueHandling = NullValueHandling.Ignore)]
         public long? WordSize { get; set; }
 
         /// <summary>The fields of the structure, in declaration order.</summary>
-        [JsonProperty("mcpv:fields", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonProperty("mcv:fields", NullValueHandling = NullValueHandling.Ignore)]
         public List<McFieldDefinition> Fields { get; set; }
 
         /// <summary>Checks the definition against the rules of the binding; returns null when it is valid, otherwise the reason.</summary>
@@ -43,22 +43,22 @@ namespace Opc.Ua.Edge.Translator.Models
 
             if (string.IsNullOrWhiteSpace(TypeName))
             {
-                return "mcpv:typeName of a structure definition is required.";
+                return "mcv:typeName of a structure definition is required.";
             }
 
             if (!WordSize.HasValue)
             {
-                return $"mcpv:wordSize of {TypeName} is required.";
+                return $"mcv:wordSize of {TypeName} is required.";
             }
 
             if ((WordSize.Value < 1) || (WordSize.Value > McForm.MaxWords))
             {
-                return $"mcpv:wordSize of {TypeName} must be a positive integer of at most {McForm.MaxWords}, the most words a single request transfers.";
+                return $"mcv:wordSize of {TypeName} must be a positive integer of at most {McForm.MaxWords}, the most words a single request transfers.";
             }
 
             if ((Fields == null) || (Fields.Count == 0))
             {
-                return $"mcpv:fields of {TypeName} must list at least one field.";
+                return $"mcv:fields of {TypeName} must list at least one field.";
             }
 
             HashSet<string> names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -85,7 +85,7 @@ namespace Opc.Ua.Edge.Translator.Models
                 {
                     return string.Format(
                         CultureInfo.InvariantCulture,
-                        "Field {0} of {1} ends at word {2}, beyond mcpv:wordSize {3}.",
+                        "Field {0} of {1} ends at word {2}, beyond mcv:wordSize {3}.",
                         field.Name,
                         TypeName,
                         (field.EndBit + 15) / 16,
@@ -166,39 +166,39 @@ namespace Opc.Ua.Edge.Translator.Models
     /// <summary>
     /// A field of an <see cref="McStructureDefinition"/>: an elementary type, a one-dimensional array of one, or a
     /// nested structure or array of structures, at a word offset relative to its enclosing structure. A
-    /// <c>mcpv:BOOL</c> field occupies one bit, at <c>mcpv:bitOffset</c> of its word; the elements of a
-    /// <c>mcpv:BOOL</c> array occupy consecutive bits, continuing with bit 0 of the next word after bit 15.
+    /// <c>mcv:BOOL</c> field occupies one bit, at <c>mcv:bitOffset</c> of its word; the elements of a
+    /// <c>mcv:BOOL</c> array occupy consecutive bits, continuing with bit 0 of the next word after bit 15.
     /// </summary>
     public sealed class McFieldDefinition
     {
         private static readonly Regex s_identifier = new Regex(@"^[\p{L}_][\p{L}\p{Nd}_]*$", RegexOptions.CultureInvariant);
 
         /// <summary>The name of the field as declared in the structure; the member name of the field in the value.</summary>
-        [JsonProperty("mcpv:name", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonProperty("mcv:name", NullValueHandling = NullValueHandling.Ignore)]
         public string Name { get; set; }
 
-        /// <summary>The data type of an elementary field, such as <c>mcpv:REAL</c>.</summary>
-        [JsonProperty("mcpv:type", NullValueHandling = NullValueHandling.Ignore)]
+        /// <summary>The data type of an elementary field, such as <c>mcv:REAL</c>.</summary>
+        [JsonProperty("mcv:type", NullValueHandling = NullValueHandling.Ignore)]
         public string Type { get; set; }
 
         /// <summary>The layout of a field that is itself a structure.</summary>
-        [JsonProperty("mcpv:structureDefinition", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonProperty("mcv:structureDefinition", NullValueHandling = NullValueHandling.Ignore)]
         public McStructureDefinition StructureDefinition { get; set; }
 
         /// <summary>The offset of the field from the start of the enclosing structure, in words.</summary>
-        [JsonProperty("mcpv:wordOffset", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonProperty("mcv:wordOffset", NullValueHandling = NullValueHandling.Ignore)]
         public long? WordOffset { get; set; }
 
-        /// <summary>The bit of the word at <see cref="WordOffset"/> that holds a <c>mcpv:BOOL</c> field, 0 to 15.</summary>
-        [JsonProperty("mcpv:bitOffset", NullValueHandling = NullValueHandling.Ignore)]
+        /// <summary>The bit of the word at <see cref="WordOffset"/> that holds a <c>mcv:BOOL</c> field, 0 to 15.</summary>
+        [JsonProperty("mcv:bitOffset", NullValueHandling = NullValueHandling.Ignore)]
         public long? BitOffset { get; set; }
 
         /// <summary>The declared length in characters of a STRING or WSTRING field.</summary>
-        [JsonProperty("mcpv:length", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonProperty("mcv:length", NullValueHandling = NullValueHandling.Ignore)]
         public long? Length { get; set; }
 
         /// <summary>The number of elements of a field that is a one-dimensional array.</summary>
-        [JsonProperty("mcpv:elementCount", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonProperty("mcv:elementCount", NullValueHandling = NullValueHandling.Ignore)]
         public long? ElementCount { get; set; }
 
         /// <summary>A human-readable description of the field, such as the comment of its declaration.</summary>
@@ -209,7 +209,7 @@ namespace Opc.Ua.Edge.Translator.Models
         [JsonIgnore]
         public McDataType? DataType => McDataTypes.TryParse(Type, out McDataType type) ? type : (McDataType?)null;
 
-        /// <summary>True for a <c>mcpv:BOOL</c> field, which occupies bits instead of words.</summary>
+        /// <summary>True for a <c>mcv:BOOL</c> field, which occupies bits instead of words.</summary>
         [JsonIgnore]
         public bool IsBit => (StructureDefinition == null) && (DataType == McDataType.BOOL);
 
@@ -217,7 +217,7 @@ namespace Opc.Ua.Edge.Translator.Models
         [JsonIgnore]
         public int StringLength => Length.HasValue && Length.Value > 0 && Length.Value <= int.MaxValue ? (int)Length.Value : 0;
 
-        /// <summary>The number of words one element of the field occupies; zero for a <c>mcpv:BOOL</c>.</summary>
+        /// <summary>The number of words one element of the field occupies; zero for a <c>mcv:BOOL</c>.</summary>
         [JsonIgnore]
         public long ElementWords => StructureDefinition != null
             ? StructureDefinition.WordSize ?? 0
@@ -239,32 +239,32 @@ namespace Opc.Ua.Edge.Translator.Models
         {
             if (string.IsNullOrWhiteSpace(Name))
             {
-                return "mcpv:name is required.";
+                return "mcv:name is required.";
             }
 
             if (!s_identifier.IsMatch(Name))
             {
-                return $"mcpv:name {Name} is not a label name: letters, digits and underscores, not starting with a digit.";
+                return $"mcv:name {Name} is not a label name: letters, digits and underscores, not starting with a digit.";
             }
 
             if ((Type == null) == (StructureDefinition == null))
             {
-                return "Exactly one of mcpv:type and mcpv:structureDefinition is required.";
+                return "Exactly one of mcv:type and mcv:structureDefinition is required.";
             }
 
             if (!WordOffset.HasValue)
             {
-                return "mcpv:wordOffset is required.";
+                return "mcv:wordOffset is required.";
             }
 
             if ((WordOffset.Value < 0) || (WordOffset.Value >= McForm.MaxWords))
             {
-                return $"mcpv:wordOffset must be a non-negative integer below {McForm.MaxWords}.";
+                return $"mcv:wordOffset must be a non-negative integer below {McForm.MaxWords}.";
             }
 
             if (ElementCount.HasValue && ((ElementCount.Value < 1) || (ElementCount.Value > McForm.MaxBits)))
             {
-                return $"mcpv:elementCount must be a positive integer of at most {McForm.MaxBits}.";
+                return $"mcv:elementCount must be a positive integer of at most {McForm.MaxBits}.";
             }
 
             if (StructureDefinition != null)
@@ -277,12 +277,12 @@ namespace Opc.Ua.Edge.Translator.Models
 
                 if (Length.HasValue)
                 {
-                    return "mcpv:length applies only to mcpv:STRING and mcpv:WSTRING.";
+                    return "mcv:length applies only to mcv:STRING and mcv:WSTRING.";
                 }
 
                 if (BitOffset.HasValue)
                 {
-                    return "mcpv:bitOffset applies only to mcpv:BOOL.";
+                    return "mcv:bitOffset applies only to mcv:BOOL.";
                 }
 
                 return null;
@@ -298,29 +298,29 @@ namespace Opc.Ua.Edge.Translator.Models
             {
                 if (!Length.HasValue)
                 {
-                    return $"mcpv:length is required for a {Type} field.";
+                    return $"mcv:length is required for a {Type} field.";
                 }
 
                 if ((Length.Value < 1) || (Length.Value > McForm.MaxWords * 2))
                 {
-                    return "mcpv:length must be a positive integer.";
+                    return "mcv:length must be a positive integer.";
                 }
             }
             else if (Length.HasValue)
             {
-                return "mcpv:length applies only to mcpv:STRING and mcpv:WSTRING.";
+                return "mcv:length applies only to mcv:STRING and mcv:WSTRING.";
             }
 
             if (BitOffset.HasValue)
             {
                 if (type != McDataType.BOOL)
                 {
-                    return "mcpv:bitOffset applies only to mcpv:BOOL.";
+                    return "mcv:bitOffset applies only to mcv:BOOL.";
                 }
 
                 if ((BitOffset.Value < 0) || (BitOffset.Value > 15))
                 {
-                    return "mcpv:bitOffset must be an integer from 0 to 15.";
+                    return "mcv:bitOffset must be an integer from 0 to 15.";
                 }
             }
 

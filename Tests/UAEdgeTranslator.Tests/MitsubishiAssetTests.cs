@@ -12,6 +12,7 @@ namespace UAEdgeTranslator.Tests
     using System.Threading.Tasks;
     using Newtonsoft.Json;
     using Newtonsoft.Json.Linq;
+    using Opc.Ua.Edge.Translator.Interfaces;
     using Opc.Ua.Edge.Translator.Models;
     using Opc.Ua.Edge.Translator.ProtocolDrivers;
     using Xunit;
@@ -23,28 +24,28 @@ namespace UAEdgeTranslator.Tests
     /// </summary>
     public partial class MitsubishiAssetTests
     {
-        private const string Base = "mcp://192.168.3.39:5007/0,255/";
+        private const string Base = "mc://192.168.3.39:5007/0,255/";
 
         /// <summary>
         /// A structure of 8 words: a REAL, two BOOL fields in bits 0 and 1 of word 2, a nested structure of an INT and a
         /// UDINT, and an array of two INT.
         /// </summary>
         private const string Motor = """
-            {"mcpv:typeName":"stMotor","mcpv:wordSize":8,"mcpv:fields":[
-            {"mcpv:name":"Speed","mcpv:type":"mcpv:REAL","mcpv:wordOffset":0},
-            {"mcpv:name":"Running","mcpv:type":"mcpv:BOOL","mcpv:wordOffset":2},
-            {"mcpv:name":"Fault","mcpv:type":"mcpv:BOOL","mcpv:wordOffset":2,"mcpv:bitOffset":1},
-            {"mcpv:name":"State","mcpv:wordOffset":3,"mcpv:structureDefinition":
-              {"mcpv:typeName":"stState","mcpv:wordSize":3,"mcpv:fields":[
-                {"mcpv:name":"Mode","mcpv:type":"mcpv:INT","mcpv:wordOffset":0},
-                {"mcpv:name":"ErrorCode","mcpv:type":"mcpv:UDINT","mcpv:wordOffset":1}]}},
-            {"mcpv:name":"Setpoints","mcpv:type":"mcpv:INT","mcpv:wordOffset":6,"mcpv:elementCount":2}]}
+            {"mcv:typeName":"stMotor","mcv:wordSize":8,"mcv:fields":[
+            {"mcv:name":"Speed","mcv:type":"mcv:REAL","mcv:wordOffset":0},
+            {"mcv:name":"Running","mcv:type":"mcv:BOOL","mcv:wordOffset":2},
+            {"mcv:name":"Fault","mcv:type":"mcv:BOOL","mcv:wordOffset":2,"mcv:bitOffset":1},
+            {"mcv:name":"State","mcv:wordOffset":3,"mcv:structureDefinition":
+              {"mcv:typeName":"stState","mcv:wordSize":3,"mcv:fields":[
+                {"mcv:name":"Mode","mcv:type":"mcv:INT","mcv:wordOffset":0},
+                {"mcv:name":"ErrorCode","mcv:type":"mcv:UDINT","mcv:wordOffset":1}]}},
+            {"mcv:name":"Setpoints","mcv:type":"mcv:INT","mcv:wordOffset":6,"mcv:elementCount":2}]}
             """;
 
         private const string State = """
-            {"mcpv:typeName":"stState","mcpv:wordSize":3,"mcpv:fields":[
-              {"mcpv:name":"Mode","mcpv:type":"mcpv:INT","mcpv:wordOffset":0},
-              {"mcpv:name":"ErrorCode","mcpv:type":"mcpv:UDINT","mcpv:wordOffset":1}]}
+            {"mcv:typeName":"stState","mcv:wordSize":3,"mcv:fields":[
+              {"mcv:name":"Mode","mcv:type":"mcv:INT","mcv:wordOffset":0},
+              {"mcv:name":"ErrorCode","mcv:type":"mcv:UDINT","mcv:wordOffset":1}]}
             """;
 
         public static TheoryData<string, string> MessageFormats => new()
@@ -179,11 +180,13 @@ namespace UAEdgeTranslator.Tests
         // endpoints
 
         [Theory]
-        [InlineData("mcp://192.168.3.39:5007", "192.168.3.39", 5007, 0, 255)]
-        [InlineData("mcp://192.168.3.39:5007/", "192.168.3.39", 5007, 0, 255)]
-        [InlineData("mcp://plc.local:1025/1,2/", "plc.local", 1025, 1, 2)]
-        [InlineData("mcp://10.0.0.1:5000/239,120", "10.0.0.1", 5000, 239, 120)]
-        [InlineData("MCP://10.0.0.1:5000/0,255/", "10.0.0.1", 5000, 0, 255)]
+        [InlineData("mc://192.168.3.39:5007", "192.168.3.39", 5007, 0, 255)]
+        [InlineData("mc://192.168.3.39:5007/", "192.168.3.39", 5007, 0, 255)]
+        [InlineData("mc://plc.local:1025/1,2/", "plc.local", 1025, 1, 2)]
+        [InlineData("mc://10.0.0.1:5000/239,120", "10.0.0.1", 5000, 239, 120)]
+        [InlineData("MC://10.0.0.1:5000/0,255/", "10.0.0.1", 5000, 0, 255)]
+        [InlineData("mcp://10.0.0.1:5000/1,2/", "10.0.0.1", 5000, 1, 2)]
+        [InlineData("MCP://10.0.0.1:5000", "10.0.0.1", 5000, 0, 255)]
         public void Endpoints_name_host_port_network_and_station(string uri, string host, int port, int network, int station)
         {
             Assert.Null(McEndpoint.TryParse(uri, out McEndpoint endpoint));
@@ -192,23 +195,25 @@ namespace UAEdgeTranslator.Tests
             Assert.Equal(port, endpoint.Port);
             Assert.Equal(network, endpoint.Network);
             Assert.Equal(station, endpoint.Station);
-            Assert.Equal($"mcp://{host}:{port}/{network},{station}/", endpoint.ToBaseUri());
+            Assert.Equal($"mc://{host}:{port}/{network},{station}/", endpoint.ToBaseUri());
         }
 
         [Theory]
-        [InlineData("mcp://192.168.3.39")]
-        [InlineData("mcp://192.168.3.39/0,255/")]
-        [InlineData("mcp://[::1]:5007")]
-        [InlineData("mcp://fe80::1:5007")]
-        [InlineData("mcp://192.168.3.39:0")]
-        [InlineData("mcp://192.168.3.39:70000")]
-        [InlineData("mcp://192.168.3.39:5007/240,1/")]
-        [InlineData("mcp://192.168.3.39:5007/0,0/")]
-        [InlineData("mcp://192.168.3.39:5007/0,121/")]
-        [InlineData("mcp://192.168.3.39:5007/0,255/D100:INT")]
-        [InlineData("mcp://192.168.3.39:5007?x")]
-        [InlineData("mcp://user@192.168.3.39:5007")]
+        [InlineData("mc://192.168.3.39")]
+        [InlineData("mc://192.168.3.39/0,255/")]
+        [InlineData("mc://[::1]:5007")]
+        [InlineData("mc://fe80::1:5007")]
+        [InlineData("mc://192.168.3.39:0")]
+        [InlineData("mc://192.168.3.39:70000")]
+        [InlineData("mc://192.168.3.39:5007/240,1/")]
+        [InlineData("mc://192.168.3.39:5007/0,0/")]
+        [InlineData("mc://192.168.3.39:5007/0,121/")]
+        [InlineData("mc://192.168.3.39:5007/0,255/D100:INT")]
+        [InlineData("mc://192.168.3.39:5007?x")]
+        [InlineData("mc://user@192.168.3.39:5007")]
         [InlineData("opc.tcp://192.168.3.39:4840")]
+        [InlineData("mcx://192.168.3.39:5007/0,255/")]
+        [InlineData("mc:192.168.3.39:5007")]
         [InlineData("")]
         [InlineData(null)]
         public void Malformed_endpoints_are_rejected(string uri)
@@ -218,12 +223,12 @@ namespace UAEdgeTranslator.Tests
         }
 
         [Theory]
-        [InlineData("mcp://h:5007/1,2/", "./D100:INT", 1, 2, "D100:INT")]
-        [InlineData("mcp://h:5007/", "./D100:INT", 0, 255, "D100:INT")]
-        [InlineData("mcp://h:5007", "./D100:INT", 0, 255, "D100:INT")]
-        [InlineData("mcp://h:5007/1,2/", "D100%3AINT", 1, 2, "D100:INT")]
-        [InlineData("mcp://h:5007/1,2/", "mcp://h:5007/3,4/D100:INT", 3, 4, "D100:INT")]
-        [InlineData("mcp://h:5007/1,2/", "TankLevel", 1, 2, "TankLevel")]
+        [InlineData("mc://h:5007/1,2/", "./D100:INT", 1, 2, "D100:INT")]
+        [InlineData("mc://h:5007/", "./D100:INT", 0, 255, "D100:INT")]
+        [InlineData("mc://h:5007", "./D100:INT", 0, 255, "D100:INT")]
+        [InlineData("mc://h:5007/1,2/", "D100%3AINT", 1, 2, "D100:INT")]
+        [InlineData("mc://h:5007/1,2/", "mc://h:5007/3,4/D100:INT", 3, 4, "D100:INT")]
+        [InlineData("mc://h:5007/1,2/", "TankLevel", 1, 2, "TankLevel")]
         public void Hrefs_resolve_against_the_base(string baseUri, string href, int network, int station, string address)
         {
             Assert.Null(McEndpoint.TryResolve(baseUri, href, out McEndpoint target, out string resolved));
@@ -312,7 +317,7 @@ namespace UAEdgeTranslator.Tests
         [Fact]
         public void Explicit_terms_address_a_form_whose_href_is_an_identifier()
         {
-            McForm form = Form("TankLevel", """{"mcpv:type":"mcpv:STRING","mcpv:device":"D","mcpv:deviceNumber":300,"mcpv:length":20}""");
+            McForm form = Form("TankLevel", """{"mcv:type":"mcv:STRING","mcv:device":"D","mcv:deviceNumber":300,"mcv:length":20}""");
 
             Assert.Null(form.Validate());
             Assert.Null(form.TryResolveAddress(McSeries.Q, out McAddress address));
@@ -322,7 +327,7 @@ namespace UAEdgeTranslator.Tests
         [Fact]
         public void Explicit_device_numbers_are_numeric_values()
         {
-            McForm form = Form("./W1A0:INT", """{"mcpv:device":"W","mcpv:deviceNumber":416}""");
+            McForm form = Form("./W1A0:INT", """{"mcv:device":"W","mcv:deviceNumber":416}""");
 
             Assert.Null(form.Validate());
         }
@@ -335,54 +340,54 @@ namespace UAEdgeTranslator.Tests
         [InlineData("./D100:INT", """{"op":"readproperty"}""", null)]
         [InlineData("./D100:INT", """{"contentType":null}""", "contentType")]
         [InlineData("./D100:INT", """{"contentType":"application/json"}""", "contentType")]
-        [InlineData("./D100:INT", """{"mcpv:type":null}""", "mcpv:type or mcpv:structureDefinition is required")]
-        [InlineData("./D100:INT", """{"mcpv:service":"BatchWrite"}""", "BatchWrite")]
-        [InlineData("./D100:INT", """{"op":["writeproperty"],"mcpv:service":"BatchWrite"}""", null)]
-        [InlineData("./D100:INT", """{"op":["readproperty","observeproperty","unobserveproperty"],"mcpv:service":"BatchRead"}""", null)]
-        [InlineData("./D100:INT", """{"mcpv:service":"RandomRead"}""", "RandomRead")]
-        [InlineData("./D100:INT", """{"mcpv:scale":0}""", "zero")]
-        [InlineData("./D100:INT", """{"mcpv:pollingTime":-1}""", "unsignedInt")]
-        [InlineData("./D100:INT", """{"mcpv:length":4}""", "STRING")]
-        [InlineData("./D300:STRING", """{"mcpv:type":"mcpv:STRING"}""", "length")]
-        [InlineData("./D300:STRING(10)", """{"mcpv:type":"mcpv:STRING","mcpv:length":12}""", "mcpv:length")]
-        [InlineData("./D300:STRING(10)", """{"mcpv:type":"mcpv:STRING","mcpv:length":10}""", null)]
-        [InlineData("./D300:STRING(10)", """{"mcpv:type":"mcpv:STRING","mcpv:scale":2}""", "do not apply")]
-        [InlineData("./D100:INT", """{"mcpv:type":"mcpv:DINT"}""", "mcpv:type")]
-        [InlineData("./D101:INT", """{"mcpv:device":"D","mcpv:deviceNumber":100}""", "different locations")]
-        [InlineData("./D100:INT", """{"mcpv:device":"W","mcpv:deviceNumber":100}""", "different locations")]
-        [InlineData("TankLevel", """{"mcpv:type":"mcpv:INT","mcpv:deviceNumber":100}""", "requires mcpv:device")]
-        [InlineData("TankLevel", """{"mcpv:type":"mcpv:INT","mcpv:device":"D"}""", "mcpv:deviceNumber is required")]
-        [InlineData("TankLevel", """{"mcpv:type":"mcpv:INT","mcpv:device":"S","mcpv:deviceNumber":1}""", "not supported")]
-        [InlineData("TankLevel", """{"mcpv:type":"mcpv:STRING","mcpv:device":"D","mcpv:deviceNumber":300}""", "mcpv:length is required")]
-        [InlineData("TankLevel", """{"mcpv:type":"mcpv:INT"}""", "names no device address")]
-        [InlineData("./D0:WSTRING(959)", """{"mcpv:type":"mcpv:WSTRING"}""", null)]
-        [InlineData("./D0:WSTRING(960)", """{"mcpv:type":"mcpv:WSTRING"}""", "960")]
-        [InlineData("./D16777214:DINT", """{"mcpv:type":"mcpv:DINT"}""", null)]
-        [InlineData("./D16777215:DINT", """{"mcpv:type":"mcpv:DINT"}""", "highest device number")]
+        [InlineData("./D100:INT", """{"mcv:type":null}""", "mcv:type or mcv:structureDefinition is required")]
+        [InlineData("./D100:INT", """{"mcv:service":"BatchWrite"}""", "BatchWrite")]
+        [InlineData("./D100:INT", """{"op":["writeproperty"],"mcv:service":"BatchWrite"}""", null)]
+        [InlineData("./D100:INT", """{"op":["readproperty","observeproperty","unobserveproperty"],"mcv:service":"BatchRead"}""", null)]
+        [InlineData("./D100:INT", """{"mcv:service":"RandomRead"}""", "RandomRead")]
+        [InlineData("./D100:INT", """{"mcv:scale":0}""", "zero")]
+        [InlineData("./D100:INT", """{"mcv:pollingTime":-1}""", "unsignedInt")]
+        [InlineData("./D100:INT", """{"mcv:length":4}""", "STRING")]
+        [InlineData("./D300:STRING", """{"mcv:type":"mcv:STRING"}""", "length")]
+        [InlineData("./D300:STRING(10)", """{"mcv:type":"mcv:STRING","mcv:length":12}""", "mcv:length")]
+        [InlineData("./D300:STRING(10)", """{"mcv:type":"mcv:STRING","mcv:length":10}""", null)]
+        [InlineData("./D300:STRING(10)", """{"mcv:type":"mcv:STRING","mcv:scale":2}""", "do not apply")]
+        [InlineData("./D100:INT", """{"mcv:type":"mcv:DINT"}""", "mcv:type")]
+        [InlineData("./D101:INT", """{"mcv:device":"D","mcv:deviceNumber":100}""", "different locations")]
+        [InlineData("./D100:INT", """{"mcv:device":"W","mcv:deviceNumber":100}""", "different locations")]
+        [InlineData("TankLevel", """{"mcv:type":"mcv:INT","mcv:deviceNumber":100}""", "requires mcv:device")]
+        [InlineData("TankLevel", """{"mcv:type":"mcv:INT","mcv:device":"D"}""", "mcv:deviceNumber is required")]
+        [InlineData("TankLevel", """{"mcv:type":"mcv:INT","mcv:device":"S","mcv:deviceNumber":1}""", "not supported")]
+        [InlineData("TankLevel", """{"mcv:type":"mcv:STRING","mcv:device":"D","mcv:deviceNumber":300}""", "mcv:length is required")]
+        [InlineData("TankLevel", """{"mcv:type":"mcv:INT"}""", "names no device address")]
+        [InlineData("./D0:WSTRING(959)", """{"mcv:type":"mcv:WSTRING"}""", null)]
+        [InlineData("./D0:WSTRING(960)", """{"mcv:type":"mcv:WSTRING"}""", "960")]
+        [InlineData("./D16777214:DINT", """{"mcv:type":"mcv:DINT"}""", null)]
+        [InlineData("./D16777215:DINT", """{"mcv:type":"mcv:DINT"}""", "highest device number")]
         [InlineData("./M16777200:INT", "{}", null)]
         [InlineData("./M16777201:INT", "{}", "highest device number")]
-        [InlineData("./D100:INT", """{"mcpv:elementCount":0}""", "positive")]
-        [InlineData("./D100:INT", """{"mcpv:elementCount":960}""", null)]
-        [InlineData("./D100:INT", """{"mcpv:elementCount":961}""", "960")]
-        [InlineData("./D100:DINT", """{"mcpv:elementCount":481}""", "960 words")]
-        [InlineData("./D100:STRING(10)", """{"mcpv:elementCount":3}""", null)]
-        [InlineData("./D100:REAL", """{"mcpv:elementCount":3,"mcpv:scale":2}""", null)]
-        [InlineData("./M0:BOOL", """{"mcpv:elementCount":7168}""", null)]
-        [InlineData("./M0:BOOL", """{"mcpv:elementCount":7169}""", "does not fit")]
-        [InlineData("./D0:BOOL", """{"mcpv:elementCount":2}""", "word device")]
-        [InlineData("./M16777200:BOOL", """{"mcpv:elementCount":16}""", null)]
-        [InlineData("./M16777200:BOOL", """{"mcpv:elementCount":17}""", "highest device number")]
-        [InlineData("./D2000", """{"mcpv:structureDefinition":""" + Motor + "}", null)]
-        [InlineData("./M2000", """{"mcpv:structureDefinition":""" + Motor + "}", null)]
-        [InlineData("./D2000", """{"mcpv:elementCount":120,"mcpv:structureDefinition":""" + Motor + "}", null)]
-        [InlineData("./D2000", """{"mcpv:elementCount":121,"mcpv:structureDefinition":""" + Motor + "}", "960 words")]
-        [InlineData("./D2000:INT", """{"mcpv:structureDefinition":""" + Motor + "}", "exactly one")]
-        [InlineData("./D2000:INT", """{"mcpv:type":null,"mcpv:structureDefinition":""" + Motor + "}", "names a data type")]
-        [InlineData("./D2000", """{"mcpv:scale":2,"mcpv:structureDefinition":""" + Motor + "}", "must not carry")]
-        [InlineData("Motor", """{"mcpv:device":"D","mcpv:deviceNumber":2000,"mcpv:structureDefinition":""" + Motor + "}", null)]
-        [InlineData("Motor", """{"mcpv:structureDefinition":""" + Motor + "}", "names no device such as")]
-        [InlineData("./D16777208", """{"mcpv:structureDefinition":""" + Motor + "}", null)]
-        [InlineData("./D16777209", """{"mcpv:structureDefinition":""" + Motor + "}", "highest device number")]
+        [InlineData("./D100:INT", """{"mcv:elementCount":0}""", "positive")]
+        [InlineData("./D100:INT", """{"mcv:elementCount":960}""", null)]
+        [InlineData("./D100:INT", """{"mcv:elementCount":961}""", "960")]
+        [InlineData("./D100:DINT", """{"mcv:elementCount":481}""", "960 words")]
+        [InlineData("./D100:STRING(10)", """{"mcv:elementCount":3}""", null)]
+        [InlineData("./D100:REAL", """{"mcv:elementCount":3,"mcv:scale":2}""", null)]
+        [InlineData("./M0:BOOL", """{"mcv:elementCount":7168}""", null)]
+        [InlineData("./M0:BOOL", """{"mcv:elementCount":7169}""", "does not fit")]
+        [InlineData("./D0:BOOL", """{"mcv:elementCount":2}""", "word device")]
+        [InlineData("./M16777200:BOOL", """{"mcv:elementCount":16}""", null)]
+        [InlineData("./M16777200:BOOL", """{"mcv:elementCount":17}""", "highest device number")]
+        [InlineData("./D2000", """{"mcv:structureDefinition":""" + Motor + "}", null)]
+        [InlineData("./M2000", """{"mcv:structureDefinition":""" + Motor + "}", null)]
+        [InlineData("./D2000", """{"mcv:elementCount":120,"mcv:structureDefinition":""" + Motor + "}", null)]
+        [InlineData("./D2000", """{"mcv:elementCount":121,"mcv:structureDefinition":""" + Motor + "}", "960 words")]
+        [InlineData("./D2000:INT", """{"mcv:structureDefinition":""" + Motor + "}", "exactly one")]
+        [InlineData("./D2000:INT", """{"mcv:type":null,"mcv:structureDefinition":""" + Motor + "}", "names a data type")]
+        [InlineData("./D2000", """{"mcv:scale":2,"mcv:structureDefinition":""" + Motor + "}", "must not carry")]
+        [InlineData("Motor", """{"mcv:device":"D","mcv:deviceNumber":2000,"mcv:structureDefinition":""" + Motor + "}", null)]
+        [InlineData("Motor", """{"mcv:structureDefinition":""" + Motor + "}", "names no device such as")]
+        [InlineData("./D16777208", """{"mcv:structureDefinition":""" + Motor + "}", null)]
+        [InlineData("./D16777209", """{"mcv:structureDefinition":""" + Motor + "}", "highest device number")]
         public void Forms_are_checked_against_the_binding(string href, string terms, string problem)
         {
             string result = Form(href, terms).Validate();
@@ -416,22 +421,22 @@ namespace UAEdgeTranslator.Tests
             Assert.Equal(5000, form.EffectiveTimeout);
             Assert.Equal(20, form.MonitoringTimer);
 
-            form = Form("./D100:INT", """{"mcpv:pollingTime":250,"mcpv:timeout":1001}""");
+            form = Form("./D100:INT", """{"mcv:pollingTime":250,"mcv:timeout":1001}""");
             Assert.Equal(250, form.EffectivePollingTime);
             Assert.Equal(5, form.MonitoringTimer);
         }
 
         [Theory]
-        [InlineData("D100?4", "xsd:float", "D", 100u, "mcpv:REAL", null)]
-        [InlineData("D100", "xsd:float", "D", 100u, "mcpv:REAL", null)]
-        [InlineData("D100?8", "xsd:float", "D", 100u, "mcpv:LREAL", null)]
-        [InlineData("D100", "xsd:double", "D", 100u, "mcpv:LREAL", null)]
-        [InlineData("D200?2", "xsd:integer", "D", 200u, "mcpv:INT", null)]
-        [InlineData("W1A0?4", "xsd:integer", "W", 0x1A0u, "mcpv:DINT", null)]
-        [InlineData("d10", "xsd:integer", "D", 10u, "mcpv:DINT", null)]
-        [InlineData("x1f", "xsd:boolean", "X", 0x1Fu, "mcpv:BOOL", null)]
-        [InlineData("/M100", "xsd:boolean", "M", 100u, "mcpv:BOOL", null)]
-        [InlineData("D300?16", "xsd:string", "D", 300u, "mcpv:STRING", 15L)]
+        [InlineData("D100?4", "xsd:float", "D", 100u, "mcv:REAL", null)]
+        [InlineData("D100", "xsd:float", "D", 100u, "mcv:REAL", null)]
+        [InlineData("D100?8", "xsd:float", "D", 100u, "mcv:LREAL", null)]
+        [InlineData("D100", "xsd:double", "D", 100u, "mcv:LREAL", null)]
+        [InlineData("D200?2", "xsd:integer", "D", 200u, "mcv:INT", null)]
+        [InlineData("W1A0?4", "xsd:integer", "W", 0x1A0u, "mcv:DINT", null)]
+        [InlineData("d10", "xsd:integer", "D", 10u, "mcv:DINT", null)]
+        [InlineData("x1f", "xsd:boolean", "X", 0x1Fu, "mcv:BOOL", null)]
+        [InlineData("/M100", "xsd:boolean", "M", 100u, "mcv:BOOL", null)]
+        [InlineData("D300?16", "xsd:string", "D", 300u, "mcv:STRING", 15L)]
         public void Legacy_forms_are_mapped_onto_the_binding(string href, string type, string device, uint number, string mcType, long? length)
         {
             McForm form = JsonConvert.DeserializeObject<McForm>($$"""{"href":"{{href}}","op":["readproperty"],"type":"{{type}}","pollingTime":500}""");
@@ -468,7 +473,7 @@ namespace UAEdgeTranslator.Tests
         [Fact]
         public void Thing_terms_select_the_message_format()
         {
-            ThingDescription td = Td(Base, """ "mcpv:series":"iQ-R","mcpv:frame":"4E","mcpv:dataCode":"ascii","mcpv:ioNumber":992,"mcpv:moduleStation":2, """);
+            ThingDescription td = Td(Base, """ "mcv:series":"iQ-R","mcv:frame":"4E","mcv:dataCode":"ascii","mcv:ioNumber":992,"mcv:moduleStation":2, """);
 
             McSettings settings = McSettings.FromThingDescription(td);
 
@@ -487,11 +492,11 @@ namespace UAEdgeTranslator.Tests
         }
 
         [Theory]
-        [InlineData(""" "mcpv:series":"FX", """)]
-        [InlineData(""" "mcpv:frame":"1E", """)]
-        [InlineData(""" "mcpv:dataCode":"hex", """)]
-        [InlineData(""" "mcpv:ioNumber":65536, """)]
-        [InlineData(""" "mcpv:moduleStation":-1, """)]
+        [InlineData(""" "mcv:series":"FX", """)]
+        [InlineData(""" "mcv:frame":"1E", """)]
+        [InlineData(""" "mcv:dataCode":"hex", """)]
+        [InlineData(""" "mcv:ioNumber":65536, """)]
+        [InlineData(""" "mcv:moduleStation":-1, """)]
         public void Invalid_thing_terms_are_rejected(string terms)
         {
             Assert.Throws<ArgumentException>(() => McSettings.FromThingDescription(Td(Base, terms)));
@@ -636,7 +641,7 @@ namespace UAEdgeTranslator.Tests
             FakeMcPlc plc = new();
             plc.SetWords("D", 0, 200);
             await using MitsubishiAsset asset = new(plc.Client());
-            AssetTag tag = Tag("D0:INT", """{"mcpv:scale":0.1,"mcpv:offset":5}""");
+            AssetTag tag = Tag("D0:INT", """{"mcv:scale":0.1,"mcv:offset":5}""");
 
             Assert.Equal(25.0, (double)await asset.ReadAsync(tag), 10);
 
@@ -682,7 +687,7 @@ namespace UAEdgeTranslator.Tests
         {
             FakeMcPlc plc = new() { Silent = true };
             await using MitsubishiAsset asset = new(plc.Client());
-            AssetTag tag = Tag("D0:INT", """{"mcpv:timeout":300}""");
+            AssetTag tag = Tag("D0:INT", """{"mcv:timeout":300}""");
 
             await Assert.ThrowsAsync<TimeoutException>(() => asset.ReadAsync(tag));
             Assert.False(asset.IsConnected);
@@ -704,7 +709,7 @@ namespace UAEdgeTranslator.Tests
             await asset.ReadAsync(Tag("D0:INT"));
 
             Assert.Equal((1, 2, 0x03E0, 3), plc.Destinations.Single());
-            Assert.Equal("mcp://plc:5007/1,2/", asset.GetRemoteEndpoint());
+            Assert.Equal("mc://plc:5007/1,2/", asset.GetRemoteEndpoint());
         }
 
         [Fact]
@@ -748,7 +753,7 @@ namespace UAEdgeTranslator.Tests
                 Assert.True(asset.IsConnected);
 
                 string remote = asset.GetRemoteEndpoint();
-                Assert.Equal($"mcp://127.0.0.1:{port}/1,2/", remote);
+                Assert.Equal($"mc://127.0.0.1:{port}/1,2/", remote);
                 Assert.True(Uri.TryCreate(remote, UriKind.Absolute, out Uri uri));
 
                 await asset.DisconnectAsync();
@@ -776,7 +781,7 @@ namespace UAEdgeTranslator.Tests
             await asset.ConnectAsync("127.0.0.1", port);
 
             Assert.False(asset.IsConnected);
-            Assert.Equal($"mcp://127.0.0.1:{port}/0,255/", asset.GetRemoteEndpoint());
+            Assert.Equal($"mc://127.0.0.1:{port}/0,255/", asset.GetRemoteEndpoint());
         }
 
         // driver
@@ -786,29 +791,97 @@ namespace UAEdgeTranslator.Tests
         {
             MitsubishiProtocolDriver driver = new();
 
-            Assert.Equal("mcp", driver.Scheme);
-            Assert.Equal("https://www.w3.org/2026/wot/mcp", driver.WoTBindingUri);
+            Assert.Equal("mc", driver.Scheme);
+            Assert.Equal("https://www.w3.org/2026/wot/mc", driver.WoTBindingUri);
+            Assert.Equal(new[] { "mcp" }, driver.SchemeAliases);
             Assert.Empty(await driver.DiscoverAsync());
+        }
+
+        [Theory]
+        [InlineData("mc://192.168.3.39:5007/0,255/")]
+        [InlineData("mcp://192.168.3.39:5007")]
+        public void The_registry_routes_the_scheme_and_the_legacy_scheme_to_the_driver(string uri)
+        {
+            MitsubishiProtocolDriver driver = new();
+            ProtocolDriverRegistry registry = new();
+            registry.Register(driver);
+
+            Assert.True(registry.TryGetByUri(uri, out IProtocolDriver found));
+            Assert.Same(driver, found);
+        }
+
+        [Fact]
+        public void CreateTag_reads_thing_descriptions_written_for_the_drafts_of_the_binding()
+        {
+            ThingDescription td = JsonConvert.DeserializeObject<ThingDescription>(
+                """{"@context":["https://www.w3.org/2022/wot/td/v1.1",{"mcpv":"https://www.w3.org/2026/wot/mcp"}],"name":"plc","mcpv:series":"iQ-F","base":"mcp://192.168.3.39:5007/0,255/","properties":{}}""");
+
+            AssetTag tag = CreateTag(td, """{"href":"./X17:BOOL","op":["readproperty","observeproperty"],"contentType":"application/octet-stream","mcpv:type":"mcpv:BOOL","mcpv:pollingTime":250}""");
+
+            JObject form = JObject.Parse(tag.Address);
+            Assert.Equal("X17:BOOL", (string)form["href"]);
+            Assert.Equal("mcv:BOOL", (string)form["mcv:type"]);
+            Assert.Null(form["mcpv:type"]);
+            Assert.Equal("BOOL", tag.Type);
+            Assert.Equal(250, tag.PollingInterval);
+            Assert.Equal(McSeries.IqF, McSettings.FromThingDescription(td).Series);
+
+            // X18 is no device number on iQ-F, whose X and Y numbers are octal, so the draft series term is honoured
+            Assert.Throws<ArgumentException>(() => CreateTag(td, """{"href":"./X18:BOOL","op":["readproperty"],"contentType":"application/octet-stream","mcpv:type":"mcpv:BOOL"}"""));
+        }
+
+        [Fact]
+        public void CreateTag_reads_structure_definitions_written_for_the_drafts_of_the_binding()
+        {
+            string form = """
+                {"href":"./D2000","op":["readproperty"],"contentType":"application/octet-stream",
+                 "mcpv:structureDefinition":{"mcpv:typeName":"stValve","mcpv:wordSize":2,"mcpv:fields":[
+                   {"mcpv:name":"Open","mcpv:type":"mcpv:BOOL","mcpv:wordOffset":0,"mcpv:bitOffset":3},
+                   {"mcpv:name":"Position","mcpv:type":"mcpv:INT","mcpv:wordOffset":1}]}}
+                """;
+
+            AssetTag tag = CreateTag(Td("mcp://192.168.3.39:5007/0,255/"), form);
+
+            JObject stored = JObject.Parse(tag.Address);
+            Assert.Equal("stValve", tag.Type);
+            Assert.Equal("mcv:BOOL", (string)stored["mcv:structureDefinition"]["mcv:fields"][0]["mcv:type"]);
+            Assert.Equal(3, (int)stored["mcv:structureDefinition"]["mcv:fields"][0]["mcv:bitOffset"]);
+        }
+
+        [Fact]
+        public void Binding_terms_win_over_their_draft_spelling()
+        {
+            JObject form = JObject.Parse("""{"href":"./D100:INT","mcv:type":"mcv:INT","mcpv:type":"mcpv:REAL","mcpv:scale":0.5,"description":"mcpvx:none"}""");
+
+            McForm.UpgradeDraftTerms(form);
+
+            Assert.Equal("mcv:INT", (string)form["mcv:type"]);
+            Assert.Null(form["mcpv:type"]);
+            Assert.Equal(0.5, (double)form["mcv:scale"]);
+            Assert.Equal("mcpvx:none", (string)form["description"]);
+            Assert.Equal(new[] { "href", "mcv:type", "mcv:scale", "description" }, form.Properties().Select(p => p.Name));
+            Assert.True(McDataTypes.TryParse("mcpv:LREAL", out McDataType type));
+            Assert.Equal(McDataType.LREAL, type);
         }
 
         [Fact]
         public async Task Browsing_is_not_supported_but_the_endpoint_is_still_checked()
         {
-            NotImplementedException notImplemented = await Assert.ThrowsAsync<NotImplementedException>(() => new MitsubishiProtocolDriver().BrowseAndGenerateTDAsync("plc", "mcp://192.168.3.39:5007"));
+            NotImplementedException notImplemented = await Assert.ThrowsAsync<NotImplementedException>(() => new MitsubishiProtocolDriver().BrowseAndGenerateTDAsync("plc", "mc://192.168.3.39:5007"));
             Assert.False(string.IsNullOrWhiteSpace(notImplemented.Message));
 
-            Exception invalid = await Assert.ThrowsAnyAsync<Exception>(() => new MitsubishiProtocolDriver().BrowseAndGenerateTDAsync("plc", "mcp://192.168.3.39"));
+            Exception invalid = await Assert.ThrowsAnyAsync<Exception>(() => new MitsubishiProtocolDriver().BrowseAndGenerateTDAsync("plc", "mc://192.168.3.39"));
             Assert.IsNotType<NotImplementedException>(invalid);
         }
 
         [Fact]
         public void CreateTag_stores_the_normalized_form()
         {
-            AssetTag tag = CreateTag(Td(Base), """{"href":"./W1a0:DINT","op":["readproperty","observeproperty"],"contentType":"application/octet-stream","mcpv:type":"mcpv:DINT","mcpv:pollingTime":250}""");
+            AssetTag tag = CreateTag(Td(Base), """{"href":"./W1a0:DINT","op":["readproperty","observeproperty"],"contentType":"application/octet-stream","mcv:type":"mcv:DINT","mcv:pollingTime":250}""");
 
             JObject form = JObject.Parse(tag.Address);
             Assert.Equal("W1A0:DINT", (string)form["href"]);
-            Assert.Equal("mcpv:DINT", (string)form["mcpv:type"]);
+            Assert.Equal("mcv:DINT", (string)form["mcv:type"]);
             Assert.Equal("DINT", tag.Type);
             Assert.Equal(250, tag.PollingInterval);
         }
@@ -820,9 +893,9 @@ namespace UAEdgeTranslator.Tests
 
             JObject form = JObject.Parse(tag.Address);
             Assert.Equal("D100:REAL", (string)form["href"]);
-            Assert.Equal("mcpv:REAL", (string)form["mcpv:type"]);
-            Assert.Equal("D", (string)form["mcpv:device"]);
-            Assert.Equal(100, (int)form["mcpv:deviceNumber"]);
+            Assert.Equal("mcv:REAL", (string)form["mcv:type"]);
+            Assert.Equal("D", (string)form["mcv:device"]);
+            Assert.Equal(100, (int)form["mcv:deviceNumber"]);
             Assert.Equal(McForm.OctetStream, (string)form["contentType"]);
             Assert.Null(form["type"]);
             Assert.Equal("REAL", tag.Type);
@@ -832,7 +905,7 @@ namespace UAEdgeTranslator.Tests
         [Fact]
         public void CreateTag_writes_device_numbers_in_the_notation_of_the_series()
         {
-            ThingDescription td = Td(Base, """ "mcpv:series":"iQ-F", """);
+            ThingDescription td = Td(Base, """ "mcv:series":"iQ-F", """);
 
             Assert.Equal("X17:BOOL", (string)JObject.Parse(CreateTag(td, BindingForm("./X17:BOOL")).Address)["href"]);
             Assert.Throws<ArgumentException>(() => CreateTag(td, BindingForm("./X18:BOOL")));
@@ -841,19 +914,19 @@ namespace UAEdgeTranslator.Tests
         [Fact]
         public void CreateTag_checks_device_numbers_against_the_data_code()
         {
-            Assert.Throws<ArgumentException>(() => CreateTag(Td(Base, """ "mcpv:dataCode":"ascii", """), BindingForm("./D1000000:INT")));
+            Assert.Throws<ArgumentException>(() => CreateTag(Td(Base, """ "mcv:dataCode":"ascii", """), BindingForm("./D1000000:INT")));
             Assert.NotNull(CreateTag(Td(Base), BindingForm("./D1000000:INT")));
         }
 
         [Theory]
-        [InlineData(Base, """{"href":"D100:INT","op":["readproperty"],"contentType":"application/octet-stream","mcpv:type":"mcpv:INT"}""")]
-        [InlineData(Base, """{"href":"./D100:INT?x","op":["readproperty"],"contentType":"application/octet-stream","mcpv:type":"mcpv:INT"}""")]
-        [InlineData(Base, """{"href":"mcp://192.168.3.40:5007/0,255/D100:INT","op":["readproperty"],"contentType":"application/octet-stream","mcpv:type":"mcpv:INT"}""")]
-        [InlineData(Base, """{"href":"mcp://192.168.3.39:5007/1,2/D100:INT","op":["readproperty"],"contentType":"application/octet-stream","mcpv:type":"mcpv:INT"}""")]
-        [InlineData("mcp://192.168.3.39:5007/0,255", """{"href":"./D100:INT","op":["readproperty"],"contentType":"application/octet-stream","mcpv:type":"mcpv:INT"}""")]
-        [InlineData("mcp://192.168.3.39", """{"href":"./D100:INT","op":["readproperty"],"contentType":"application/octet-stream","mcpv:type":"mcpv:INT"}""")]
-        [InlineData(Base, """{"href":"./D100:BOOL","op":["readproperty"],"contentType":"application/octet-stream","mcpv:type":"mcpv:BOOL"}""")]
-        [InlineData(Base, """{"href":"./D100:INT","op":["invokeaction"],"contentType":"application/octet-stream","mcpv:type":"mcpv:INT"}""")]
+        [InlineData(Base, """{"href":"D100:INT","op":["readproperty"],"contentType":"application/octet-stream","mcv:type":"mcv:INT"}""")]
+        [InlineData(Base, """{"href":"./D100:INT?x","op":["readproperty"],"contentType":"application/octet-stream","mcv:type":"mcv:INT"}""")]
+        [InlineData(Base, """{"href":"mc://192.168.3.40:5007/0,255/D100:INT","op":["readproperty"],"contentType":"application/octet-stream","mcv:type":"mcv:INT"}""")]
+        [InlineData(Base, """{"href":"mc://192.168.3.39:5007/1,2/D100:INT","op":["readproperty"],"contentType":"application/octet-stream","mcv:type":"mcv:INT"}""")]
+        [InlineData("mc://192.168.3.39:5007/0,255", """{"href":"./D100:INT","op":["readproperty"],"contentType":"application/octet-stream","mcv:type":"mcv:INT"}""")]
+        [InlineData("mc://192.168.3.39", """{"href":"./D100:INT","op":["readproperty"],"contentType":"application/octet-stream","mcv:type":"mcv:INT"}""")]
+        [InlineData(Base, """{"href":"./D100:BOOL","op":["readproperty"],"contentType":"application/octet-stream","mcv:type":"mcv:BOOL"}""")]
+        [InlineData(Base, """{"href":"./D100:INT","op":["invokeaction"],"contentType":"application/octet-stream","mcv:type":"mcv:INT"}""")]
         [InlineData(Base, """{"href":"D5","op":["readproperty"],"type":"xsd:boolean"}""")]
         [InlineData(Base, """{"href":"D300","op":["readproperty"],"type":"xsd:string"}""")]
         public void CreateTag_rejects_forms_that_break_the_binding(string baseUri, string form)
@@ -864,7 +937,7 @@ namespace UAEdgeTranslator.Tests
         [Fact]
         public void CreateTag_accepts_absolute_hrefs_to_the_device()
         {
-            AssetTag tag = CreateTag(Td(Base), BindingForm("mcp://192.168.3.39:5007/0,255/D100:INT"));
+            AssetTag tag = CreateTag(Td(Base), BindingForm("mc://192.168.3.39:5007/0,255/D100:INT"));
 
             Assert.Equal("D100:INT", (string)JObject.Parse(tag.Address)["href"]);
         }
@@ -872,13 +945,13 @@ namespace UAEdgeTranslator.Tests
         [Fact]
         public void CreateTag_rejects_invalid_thing_terms()
         {
-            Assert.Throws<ArgumentException>(() => CreateTag(Td(Base, """ "mcpv:series":"FX", """), BindingForm("./D100:INT")));
+            Assert.Throws<ArgumentException>(() => CreateTag(Td(Base, """ "mcv:series":"FX", """), BindingForm("./D100:INT")));
         }
 
         [Fact]
         public void CreateTag_checks_the_property_of_the_form()
         {
-            string form = """{"href":"./D100:INT","op":["readproperty","writeproperty"],"contentType":"application/octet-stream","mcpv:type":"mcpv:INT"}""";
+            string form = """{"href":"./D100:INT","op":["readproperty","writeproperty"],"contentType":"application/octet-stream","mcv:type":"mcv:INT"}""";
             ThingDescription readOnly = Td(Base, properties: $$$"""{"Level":{"type":"integer","readOnly":true,"forms":[{{{form}}}]}}""");
             ThingDescription array = Td(Base, properties: $$$"""{"Level":{"type":"array","forms":[{{{form}}}]}}""");
             ThingDescription writable = Td(Base, properties: $$$"""{"Level":{"type":"integer","forms":[{{{form}}}]}}""");
@@ -891,7 +964,7 @@ namespace UAEdgeTranslator.Tests
         [Fact]
         public async Task Tags_created_by_the_driver_are_served_by_the_asset()
         {
-            ThingDescription td = Td(Base, """ "mcpv:series":"iQ-F","mcpv:frame":"4E","mcpv:dataCode":"ascii", """);
+            ThingDescription td = Td(Base, """ "mcv:series":"iQ-F","mcv:frame":"4E","mcv:dataCode":"ascii", """);
             AssetTag tag = CreateTag(td, BindingForm("./Y17:BOOL"));
             FakeMcPlc plc = new(McSettings.FromThingDescription(td));
             await using MitsubishiAsset asset = new(plc.Client());
@@ -991,32 +1064,32 @@ namespace UAEdgeTranslator.Tests
         // arrays and structures
 
         [Theory]
-        [InlineData("""{"mcpv:name":"A","mcpv:type":"mcpv:INT","mcpv:wordOffset":0}""", 1, null)]
-        [InlineData("""{"mcpv:name":"A","mcpv:type":"mcpv:DINT","mcpv:wordOffset":0}""", 1, "beyond mcpv:wordSize")]
-        [InlineData("""{"mcpv:name":"A","mcpv:type":"mcpv:INT","mcpv:wordOffset":0},{"mcpv:name":"B","mcpv:type":"mcpv:INT","mcpv:wordOffset":0}""", 2, "overlap")]
-        [InlineData("""{"mcpv:name":"A","mcpv:type":"mcpv:BOOL","mcpv:wordOffset":0},{"mcpv:name":"B","mcpv:type":"mcpv:INT","mcpv:wordOffset":0}""", 1, "overlap")]
-        [InlineData("""{"mcpv:name":"A","mcpv:type":"mcpv:BOOL","mcpv:wordOffset":0,"mcpv:bitOffset":15},{"mcpv:name":"B","mcpv:type":"mcpv:BOOL","mcpv:wordOffset":0,"mcpv:bitOffset":14}""", 1, null)]
-        [InlineData("""{"mcpv:name":"A","mcpv:type":"mcpv:BOOL","mcpv:wordOffset":0,"mcpv:bitOffset":14,"mcpv:elementCount":2},{"mcpv:name":"B","mcpv:type":"mcpv:BOOL","mcpv:wordOffset":0,"mcpv:bitOffset":15}""", 1, "overlap")]
-        [InlineData("""{"mcpv:name":"A","mcpv:type":"mcpv:BOOL","mcpv:wordOffset":0,"mcpv:bitOffset":12,"mcpv:elementCount":5}""", 1, "beyond mcpv:wordSize")]
-        [InlineData("""{"mcpv:name":"A","mcpv:type":"mcpv:BOOL","mcpv:wordOffset":0,"mcpv:bitOffset":16}""", 1, "0 to 15")]
-        [InlineData("""{"mcpv:name":"A","mcpv:type":"mcpv:INT","mcpv:wordOffset":0,"mcpv:bitOffset":0}""", 1, "applies only to mcpv:BOOL")]
-        [InlineData("""{"mcpv:name":"A","mcpv:type":"mcpv:STRING","mcpv:wordOffset":0}""", 4, "mcpv:length is required")]
-        [InlineData("""{"mcpv:name":"A","mcpv:type":"mcpv:STRING","mcpv:wordOffset":0,"mcpv:length":6}""", 4, null)]
-        [InlineData("""{"mcpv:name":"A","mcpv:type":"mcpv:STRING","mcpv:wordOffset":0,"mcpv:length":6,"mcpv:elementCount":2}""", 8, null)]
-        [InlineData("""{"mcpv:name":"A","mcpv:type":"mcpv:INT","mcpv:wordOffset":0,"mcpv:length":6}""", 4, "mcpv:length applies only")]
-        [InlineData("""{"mcpv:name":"1A","mcpv:type":"mcpv:INT","mcpv:wordOffset":0}""", 1, "label name")]
-        [InlineData("""{"mcpv:name":"温度","mcpv:type":"mcpv:INT","mcpv:wordOffset":0}""", 1, null)]
-        [InlineData("""{"mcpv:name":"A","mcpv:type":"mcpv:INT","mcpv:wordOffset":0},{"mcpv:name":"a","mcpv:type":"mcpv:INT","mcpv:wordOffset":1}""", 2, "more than one field")]
-        [InlineData("""{"mcpv:name":"A","mcpv:wordOffset":0}""", 1, "Exactly one")]
-        [InlineData("""{"mcpv:name":"A","mcpv:type":"mcpv:INT"}""", 1, "mcpv:wordOffset is required")]
-        [InlineData("""{"mcpv:name":"A","mcpv:type":"mcpv:LINT","mcpv:wordOffset":0}""", 4, "not supported")]
-        [InlineData("""{"mcpv:name":"A","mcpv:type":"mcpv:INT","mcpv:wordOffset":0}""", 961, "at most 960")]
-        [InlineData("""{"mcpv:name":"S","mcpv:wordOffset":1,"mcpv:elementCount":2,"mcpv:structureDefinition":""" + State + "}", 7, null)]
-        [InlineData("""{"mcpv:name":"S","mcpv:wordOffset":2,"mcpv:elementCount":2,"mcpv:structureDefinition":""" + State + "}", 7, "beyond mcpv:wordSize")]
+        [InlineData("""{"mcv:name":"A","mcv:type":"mcv:INT","mcv:wordOffset":0}""", 1, null)]
+        [InlineData("""{"mcv:name":"A","mcv:type":"mcv:DINT","mcv:wordOffset":0}""", 1, "beyond mcv:wordSize")]
+        [InlineData("""{"mcv:name":"A","mcv:type":"mcv:INT","mcv:wordOffset":0},{"mcv:name":"B","mcv:type":"mcv:INT","mcv:wordOffset":0}""", 2, "overlap")]
+        [InlineData("""{"mcv:name":"A","mcv:type":"mcv:BOOL","mcv:wordOffset":0},{"mcv:name":"B","mcv:type":"mcv:INT","mcv:wordOffset":0}""", 1, "overlap")]
+        [InlineData("""{"mcv:name":"A","mcv:type":"mcv:BOOL","mcv:wordOffset":0,"mcv:bitOffset":15},{"mcv:name":"B","mcv:type":"mcv:BOOL","mcv:wordOffset":0,"mcv:bitOffset":14}""", 1, null)]
+        [InlineData("""{"mcv:name":"A","mcv:type":"mcv:BOOL","mcv:wordOffset":0,"mcv:bitOffset":14,"mcv:elementCount":2},{"mcv:name":"B","mcv:type":"mcv:BOOL","mcv:wordOffset":0,"mcv:bitOffset":15}""", 1, "overlap")]
+        [InlineData("""{"mcv:name":"A","mcv:type":"mcv:BOOL","mcv:wordOffset":0,"mcv:bitOffset":12,"mcv:elementCount":5}""", 1, "beyond mcv:wordSize")]
+        [InlineData("""{"mcv:name":"A","mcv:type":"mcv:BOOL","mcv:wordOffset":0,"mcv:bitOffset":16}""", 1, "0 to 15")]
+        [InlineData("""{"mcv:name":"A","mcv:type":"mcv:INT","mcv:wordOffset":0,"mcv:bitOffset":0}""", 1, "applies only to mcv:BOOL")]
+        [InlineData("""{"mcv:name":"A","mcv:type":"mcv:STRING","mcv:wordOffset":0}""", 4, "mcv:length is required")]
+        [InlineData("""{"mcv:name":"A","mcv:type":"mcv:STRING","mcv:wordOffset":0,"mcv:length":6}""", 4, null)]
+        [InlineData("""{"mcv:name":"A","mcv:type":"mcv:STRING","mcv:wordOffset":0,"mcv:length":6,"mcv:elementCount":2}""", 8, null)]
+        [InlineData("""{"mcv:name":"A","mcv:type":"mcv:INT","mcv:wordOffset":0,"mcv:length":6}""", 4, "mcv:length applies only")]
+        [InlineData("""{"mcv:name":"1A","mcv:type":"mcv:INT","mcv:wordOffset":0}""", 1, "label name")]
+        [InlineData("""{"mcv:name":"温度","mcv:type":"mcv:INT","mcv:wordOffset":0}""", 1, null)]
+        [InlineData("""{"mcv:name":"A","mcv:type":"mcv:INT","mcv:wordOffset":0},{"mcv:name":"a","mcv:type":"mcv:INT","mcv:wordOffset":1}""", 2, "more than one field")]
+        [InlineData("""{"mcv:name":"A","mcv:wordOffset":0}""", 1, "Exactly one")]
+        [InlineData("""{"mcv:name":"A","mcv:type":"mcv:INT"}""", 1, "mcv:wordOffset is required")]
+        [InlineData("""{"mcv:name":"A","mcv:type":"mcv:LINT","mcv:wordOffset":0}""", 4, "not supported")]
+        [InlineData("""{"mcv:name":"A","mcv:type":"mcv:INT","mcv:wordOffset":0}""", 961, "at most 960")]
+        [InlineData("""{"mcv:name":"S","mcv:wordOffset":1,"mcv:elementCount":2,"mcv:structureDefinition":""" + State + "}", 7, null)]
+        [InlineData("""{"mcv:name":"S","mcv:wordOffset":2,"mcv:elementCount":2,"mcv:structureDefinition":""" + State + "}", 7, "beyond mcv:wordSize")]
         public void Structure_definitions_are_checked_against_the_binding(string fields, int wordSize, string problem)
         {
-            string definition = $$"""{"mcpv:typeName":"stTest","mcpv:wordSize":{{wordSize}},"mcpv:fields":[{{fields}}]}""";
-            string result = Form("./D0", $$"""{"mcpv:structureDefinition":{{definition}}}""").Validate();
+            string definition = $$"""{"mcv:typeName":"stTest","mcv:wordSize":{{wordSize}},"mcv:fields":[{{fields}}]}""";
+            string result = Form("./D0", $$"""{"mcv:structureDefinition":{{definition}}}""").Validate();
 
             if (problem == null)
             {
@@ -1036,7 +1109,7 @@ namespace UAEdgeTranslator.Tests
             Assert.Contains("32 levels", Nested(McStructureDefinition.MaxDepth + 1).Validate(), StringComparison.Ordinal);
             Assert.Equal(McStructureDefinition.MaxDepth, Nested(McStructureDefinition.MaxDepth).SelfAndNested().Count());
 
-            McForm form = Form("./D0", """{"mcpv:structureDefinition":{"mcpv:typeName":"s","mcpv:wordSize":1,"mcpv:fields":[{"mcpv:name":"v","mcpv:type":"mcpv:INT","mcpv:wordOffset":0}]}}""");
+            McForm form = Form("./D0", """{"mcv:structureDefinition":{"mcv:typeName":"s","mcv:wordSize":1,"mcv:fields":[{"mcv:name":"v","mcv:type":"mcv:INT","mcv:wordOffset":0}]}}""");
             form.StructureDefinition = Nested(McStructureDefinition.MaxDepth + 1);
             Assert.Contains("32 levels", form.Validate(), StringComparison.Ordinal);
 
@@ -1046,7 +1119,7 @@ namespace UAEdgeTranslator.Tests
                 {
                     TypeName = "s1",
                     WordSize = 1,
-                    Fields = [new McFieldDefinition { Name = "v", Type = "mcpv:INT", WordOffset = 0 }]
+                    Fields = [new McFieldDefinition { Name = "v", Type = "mcv:INT", WordOffset = 0 }]
                 };
 
                 for (int level = 2; level <= levels; level++)
@@ -1068,7 +1141,7 @@ namespace UAEdgeTranslator.Tests
         {
             FakeMcPlc plc = new();
             await using MitsubishiAsset asset = new(plc.Client());
-            AssetTag tag = Tag("D100:INT", """{"mcpv:elementCount":3}""");
+            AssetTag tag = Tag("D100:INT", """{"mcv:elementCount":3}""");
 
             await asset.WriteAsync(tag, new object[] { 1, -2, 3L });
 
@@ -1083,7 +1156,7 @@ namespace UAEdgeTranslator.Tests
         {
             FakeMcPlc plc = new();
             await using MitsubishiAsset asset = new(plc.Client());
-            AssetTag tag = Tag("D200:REAL", """{"mcpv:elementCount":2}""");
+            AssetTag tag = Tag("D200:REAL", """{"mcv:elementCount":2}""");
 
             await asset.WriteAsync(tag, new JArray(1.5, -2.25));
 
@@ -1097,7 +1170,7 @@ namespace UAEdgeTranslator.Tests
         {
             FakeMcPlc plc = new();
             await using MitsubishiAsset asset = new(plc.Client());
-            AssetTag tag = Tag("M10:BOOL", """{"mcpv:elementCount":3}""");
+            AssetTag tag = Tag("M10:BOOL", """{"mcv:elementCount":3}""");
 
             await asset.WriteAsync(tag, new[] { true, false, true });
 
@@ -1114,7 +1187,7 @@ namespace UAEdgeTranslator.Tests
         {
             FakeMcPlc plc = new();
             await using MitsubishiAsset asset = new(plc.Client());
-            AssetTag tag = Tag("D300:STRING(3)", """{"mcpv:elementCount":2}""");
+            AssetTag tag = Tag("D300:STRING(3)", """{"mcv:elementCount":2}""");
 
             await asset.WriteAsync(tag, new[] { "ab", "cde" });
 
@@ -1128,7 +1201,7 @@ namespace UAEdgeTranslator.Tests
             FakeMcPlc plc = new();
             plc.SetWords("D", 0, 100, 200);
             await using MitsubishiAsset asset = new(plc.Client());
-            AssetTag tag = Tag("D0:INT", """{"mcpv:elementCount":2,"mcpv:scale":0.1}""");
+            AssetTag tag = Tag("D0:INT", """{"mcv:elementCount":2,"mcv:scale":0.1}""");
 
             Assert.Equal(new[] { 10.0, 20.0 }, Assert.IsType<double[]>(await asset.ReadAsync(tag)));
 
@@ -1142,11 +1215,11 @@ namespace UAEdgeTranslator.Tests
             FakeMcPlc plc = new();
             await using MitsubishiAsset asset = new(plc.Client());
 
-            await Assert.ThrowsAsync<ArgumentException>(() => asset.WriteAsync(Tag("D0:INT", """{"mcpv:elementCount":3}"""), new[] { 1, 2 }));
-            await Assert.ThrowsAsync<ArgumentException>(() => asset.WriteAsync(Tag("D0:INT", """{"mcpv:elementCount":3}"""), 1));
-            await Assert.ThrowsAsync<ArgumentException>(() => asset.WriteAsync(Tag("M0:BOOL", """{"mcpv:elementCount":2}"""), new[] { true }));
+            await Assert.ThrowsAsync<ArgumentException>(() => asset.WriteAsync(Tag("D0:INT", """{"mcv:elementCount":3}"""), new[] { 1, 2 }));
+            await Assert.ThrowsAsync<ArgumentException>(() => asset.WriteAsync(Tag("D0:INT", """{"mcv:elementCount":3}"""), 1));
+            await Assert.ThrowsAsync<ArgumentException>(() => asset.WriteAsync(Tag("M0:BOOL", """{"mcv:elementCount":2}"""), new[] { true }));
             await Assert.ThrowsAsync<ArgumentException>(() => asset.WriteAsync(Tag("D0:INT"), new[] { 1, 2 }));
-            await Assert.ThrowsAsync<OverflowException>(() => asset.WriteAsync(Tag("D0:INT", """{"mcpv:elementCount":2}"""), new[] { 1, 40000 }));
+            await Assert.ThrowsAsync<OverflowException>(() => asset.WriteAsync(Tag("D0:INT", """{"mcv:elementCount":2}"""), new[] { 1, 40000 }));
 
             Assert.Empty(plc.Requests);
         }
@@ -1218,7 +1291,7 @@ namespace UAEdgeTranslator.Tests
         {
             FakeMcPlc plc = new();
             await using MitsubishiAsset asset = new(plc.Client());
-            AssetTag tag = StructureTag("./D600", State, """{"mcpv:elementCount":2}""");
+            AssetTag tag = StructureTag("./D600", State, """{"mcv:elementCount":2}""");
 
             await asset.WriteAsync(tag, JArray.Parse("""[{"Mode":1,"ErrorCode":2},{"Mode":3}]"""));
 
@@ -1248,30 +1321,30 @@ namespace UAEdgeTranslator.Tests
         [Fact]
         public void CreateTag_checks_array_and_structure_properties()
         {
-            string array = FormJson("./D100:INT", """{"mcpv:elementCount":3}""").ToString(Formatting.None);
-            string structure = FormJson("./D2000", """{"mcpv:structureDefinition":""" + Motor + "}").ToString(Formatting.None);
+            string array = FormJson("./D100:INT", """{"mcv:elementCount":3}""").ToString(Formatting.None);
+            string structure = FormJson("./D2000", """{"mcv:structureDefinition":""" + Motor + "}").ToString(Formatting.None);
 
             AssetTag levels = CreateTag(Td(Base, properties: $$$"""{"value":{"type":"array","items":{"type":"integer"},"minItems":3,"maxItems":3,"forms":[{{{array}}}]}}"""), array);
             Assert.Equal("INT", levels.Type);
-            Assert.Equal(3, (int)JObject.Parse(levels.Address)["mcpv:elementCount"]);
+            Assert.Equal(3, (int)JObject.Parse(levels.Address)["mcv:elementCount"]);
 
             AssetTag motor = CreateTag(Td(Base, properties: $$$"""{"value":{"type":"object","forms":[{{{structure}}}]}}"""), structure);
             Assert.Equal("stMotor", motor.Type);
             Assert.Equal("D2000", (string)JObject.Parse(motor.Address)["href"]);
-            Assert.Equal("stState", (string)JObject.Parse(motor.Address).SelectToken("['mcpv:structureDefinition']['mcpv:fields'][3]['mcpv:structureDefinition']['mcpv:typeName']"));
+            Assert.Equal("stState", (string)JObject.Parse(motor.Address).SelectToken("['mcv:structureDefinition']['mcv:fields'][3]['mcv:structureDefinition']['mcv:typeName']"));
 
             Assert.Contains("minItems", Assert.Throws<ArgumentException>(() => CreateTag(Td(Base, properties: $$$"""{"value":{"type":"array","minItems":2,"forms":[{{{array}}}]}}"""), array)).Message, StringComparison.Ordinal);
             Assert.Contains("type array", Assert.Throws<ArgumentException>(() => CreateTag(Td(Base, properties: $$$"""{"value":{"type":"integer","forms":[{{{array}}}]}}"""), array)).Message, StringComparison.Ordinal);
-            Assert.Contains("needs mcpv:elementCount", Assert.Throws<ArgumentException>(() => CreateTag(Td(Base, properties: $$$"""{"value":{"type":"array","forms":[{{{BindingForm("./D100:INT")}}}]}}"""), BindingForm("./D100:INT"))).Message, StringComparison.Ordinal);
+            Assert.Contains("needs mcv:elementCount", Assert.Throws<ArgumentException>(() => CreateTag(Td(Base, properties: $$$"""{"value":{"type":"array","forms":[{{{BindingForm("./D100:INT")}}}]}}"""), BindingForm("./D100:INT"))).Message, StringComparison.Ordinal);
             Assert.Contains("type object", Assert.Throws<ArgumentException>(() => CreateTag(Td(Base, properties: $$$"""{"value":{"type":"number","forms":[{{{structure}}}]}}"""), structure)).Message, StringComparison.Ordinal);
         }
 
         [Fact]
         public void CreateTag_requires_one_layout_per_structure_type()
         {
-            string motor = FormJson("./D2000", """{"mcpv:structureDefinition":""" + Motor + "}").ToString(Formatting.None);
-            string other = FormJson("./D3000", """{"mcpv:structureDefinition":""" + State.Replace("\"mcpv:wordSize\":3", "\"mcpv:wordSize\":4", StringComparison.Ordinal) + "}").ToString(Formatting.None);
-            string same = FormJson("./D4000", """{"mcpv:structureDefinition":""" + State + "}").ToString(Formatting.None);
+            string motor = FormJson("./D2000", """{"mcv:structureDefinition":""" + Motor + "}").ToString(Formatting.None);
+            string other = FormJson("./D3000", """{"mcv:structureDefinition":""" + State.Replace("\"mcv:wordSize\":3", "\"mcv:wordSize\":4", StringComparison.Ordinal) + "}").ToString(Formatting.None);
+            string same = FormJson("./D4000", """{"mcv:structureDefinition":""" + State + "}").ToString(Formatting.None);
 
             ThingDescription consistent = Td(Base, properties: $$$"""{"Motor":{"type":"object","forms":[{{{motor}}}]},"State":{"type":"object","forms":[{{{same}}}]}}""");
             ThingDescription conflicting = Td(Base, properties: $$$"""{"Motor":{"type":"object","forms":[{{{motor}}}]},"State":{"type":"object","forms":[{{{other}}}]}}""");
@@ -1328,7 +1401,7 @@ namespace UAEdgeTranslator.Tests
 
             if (href.Contains(':', StringComparison.Ordinal))
             {
-                form["mcpv:type"] = "mcpv:" + type;
+                form["mcv:type"] = "mcv:" + type;
             }
 
             if (terms != null)
@@ -1363,7 +1436,7 @@ namespace UAEdgeTranslator.Tests
         private static AssetTag StructureTag(string href, string definition = Motor, string terms = null)
         {
             JObject form = FormJson(href, terms);
-            form["mcpv:structureDefinition"] = JObject.Parse(definition);
+            form["mcv:structureDefinition"] = JObject.Parse(definition);
             return new AssetTag() { Name = "tag", Address = form.ToString(Formatting.None), Type = "tag" };
         }
 
@@ -1377,7 +1450,7 @@ namespace UAEdgeTranslator.Tests
         private static ThingDescription Td(string baseUri, string thingTerms = "", string properties = "{}")
         {
             return JsonConvert.DeserializeObject<ThingDescription>(
-                $$"""{"@context":["https://www.w3.org/2022/wot/td/v1.1",{"mcpv":"https://www.w3.org/2026/wot/mcp"}],"name":"plc",{{thingTerms}}"base":"{{baseUri}}","properties":{{properties}}}""");
+                $$"""{"@context":["https://www.w3.org/2022/wot/td/v1.1",{"mcv":"https://www.w3.org/2026/wot/mc"}],"name":"plc",{{thingTerms}}"base":"{{baseUri}}","properties":{{properties}}}""");
         }
 
         private static AssetTag CreateTag(ThingDescription td, string form) => new MitsubishiProtocolDriver().CreateTag(td, form, "plc", 1, "value", null, null);

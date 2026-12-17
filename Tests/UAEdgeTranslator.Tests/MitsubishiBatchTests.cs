@@ -89,8 +89,8 @@ namespace UAEdgeTranslator.Tests
                 Tag("M3:BOOL"),
                 Tag("D200:DINT"),
                 Tag("M5:BOOL"),
-                Tag("M20:BOOL", """{"mcpv:elementCount":3}"""),
-                Tag("D300:INT", """{"mcpv:elementCount":3}"""),
+                Tag("M20:BOOL", """{"mcv:elementCount":3}"""),
+                Tag("D300:INT", """{"mcv:elementCount":3}"""),
                 Tag(series == "Q" ? "W1A:WORD" : "D400:WORD"),
                 Tag("M32:WORD"),
                 Tag(series == "iQ-F" ? "Y21:BOOL" : "Y11:BOOL")
@@ -140,10 +140,10 @@ namespace UAEdgeTranslator.Tests
                 Tag("D100:INT"),
                 Tag("M5:BOOL"),
                 Tag("D200:DINT"),
-                Tag("M10:BOOL", """{"mcpv:elementCount":3}"""),
+                Tag("M10:BOOL", """{"mcv:elementCount":3}"""),
                 Tag("M32:WORD"),
                 Tag("Y1F:BOOL"),
-                Tag("D300:INT", """{"mcpv:elementCount":3}""")
+                Tag("D300:INT", """{"mcv:elementCount":3}""")
             ];
             object[] values = [(short)-7, true, 0x12345678, new[] { true, false, true }, (ushort)0xA5A5, true, new short[] { 1, 2, 3 }];
 
@@ -202,7 +202,7 @@ namespace UAEdgeTranslator.Tests
             Assert.Equal(new[] { 120, 10 }, plc.Requests.Select(r => r.Points).ToArray());
 
             plc.Requests.Clear();
-            AssetTag[] arrays = Enumerable.Range(0, 10).Select(i => Tag($"D{1000 + (i * 100)}:INT", """{"mcpv:elementCount":100}""")).ToArray();
+            AssetTag[] arrays = Enumerable.Range(0, 10).Select(i => Tag($"D{1000 + (i * 100)}:INT", """{"mcv:elementCount":100}""")).ToArray();
             object[] values = arrays.Select((_, i) => (object)Enumerable.Repeat((short)i, 100).ToArray()).ToArray();
             IReadOnlyList<AssetTagResult> written = await asset.WriteManyAsync(arrays, values);
             Assert.All(written, r => Assert.True(r.IsSuccess, r.Error?.Message));
@@ -310,7 +310,7 @@ namespace UAEdgeTranslator.Tests
         {
             FakeMcPlc plc = new() { Silent = true };
             await using MitsubishiAsset asset = new(plc.Client());
-            AssetTag[] tags = [Tag("D100:INT", """{"mcpv:timeout":300}"""), Tag("M0:BOOL", """{"mcpv:timeout":300}""")];
+            AssetTag[] tags = [Tag("D100:INT", """{"mcv:timeout":300}"""), Tag("M0:BOOL", """{"mcv:timeout":300}""")];
 
             await Assert.ThrowsAsync<TimeoutException>(() => asset.ReadManyAsync(tags));
             await Assert.ThrowsAsync<TimeoutException>(() => asset.WriteManyAsync(tags, [(short)1, true]));

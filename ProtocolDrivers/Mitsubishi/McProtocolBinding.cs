@@ -11,12 +11,12 @@ namespace Opc.Ua.Edge.Translator.Models
 
     /// <summary>
     /// Form vocabulary of the W3C WoT MC protocol binding
-    /// (https://w3c.github.io/wot-binding-templates/bindings/protocols/mcp/),
-    /// prefix <c>mcpv</c>, namespace <see cref="BindingNamespace"/>.
+    /// (https://w3c.github.io/wot-binding-templates/bindings/protocols/mc/),
+    /// prefix <c>mcv</c>, namespace <see cref="BindingNamespace"/>.
     /// <para>
     /// A form addresses one value by the device address in its <c>href</c>, such as
-    /// <c>./D100:INT</c>, or by the explicit terms <c>mcpv:device</c> and
-    /// <c>mcpv:deviceNumber</c>. Forms written before the binding (<c>D100?4</c> hrefs
+    /// <c>./D100:INT</c>, or by the explicit terms <c>mcv:device</c> and
+    /// <c>mcv:deviceNumber</c>. Forms written before the binding (<c>D100?4</c> hrefs
     /// with an XSD <c>type</c> and <c>pollingTime</c>) are still read: the legacy terms
     /// are mapped onto the binding terms when the form is deserialized.
     /// </para>
@@ -24,18 +24,21 @@ namespace Opc.Ua.Edge.Translator.Models
     public class McForm
     {
         /// <summary>The provisional namespace of the binding vocabulary.</summary>
-        public const string BindingNamespace = "https://www.w3.org/2026/wot/mcp";
+        public const string BindingNamespace = "https://www.w3.org/2026/wot/mc";
 
         /// <summary>The conventional prefix of the binding vocabulary.</summary>
-        public const string Prefix = "mcpv";
+        public const string Prefix = "mcv";
+
+        /// <summary>The prefix of the vocabulary in drafts of the binding, whose terms are read as the binding terms.</summary>
+        public const string DraftPrefix = "mcpv";
 
         /// <summary>The only content type the binding allows.</summary>
         public const string OctetStream = "application/octet-stream";
 
-        /// <summary>The polling interval when <c>mcpv:pollingTime</c> is absent, in milliseconds.</summary>
+        /// <summary>The polling interval when <c>mcv:pollingTime</c> is absent, in milliseconds.</summary>
         public const long DefaultPollingTime = 1000;
 
-        /// <summary>The response timeout when <c>mcpv:timeout</c> is absent, in milliseconds.</summary>
+        /// <summary>The response timeout when <c>mcv:timeout</c> is absent, in milliseconds.</summary>
         public const long DefaultTimeout = 5000;
 
         /// <summary>The most words a single Batch Read or Batch Write request transfers.</summary>
@@ -67,48 +70,48 @@ namespace Opc.Ua.Edge.Translator.Models
         [JsonProperty("contentType", NullValueHandling = NullValueHandling.Ignore)]
         public string ContentType { get; set; }
 
-        /// <summary>MC protocol data type, such as <c>mcpv:INT</c>.</summary>
-        [JsonProperty("mcpv:type", NullValueHandling = NullValueHandling.Ignore)]
+        /// <summary>MC protocol data type, such as <c>mcv:INT</c>.</summary>
+        [JsonProperty("mcv:type", NullValueHandling = NullValueHandling.Ignore)]
         public string Type { get; set; }
 
         /// <summary>MC protocol command of the form; the default commands of the operations apply when absent.</summary>
-        [JsonProperty("mcpv:service", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonProperty("mcv:service", NullValueHandling = NullValueHandling.Ignore)]
         public string Service { get; set; }
 
         /// <summary>Requested polling interval for observeproperty, in milliseconds.</summary>
-        [JsonProperty("mcpv:pollingTime", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonProperty("mcv:pollingTime", NullValueHandling = NullValueHandling.Ignore)]
         public long? PollingTime { get; set; }
 
         /// <summary>Maximum time to wait for the controller response, in milliseconds.</summary>
-        [JsonProperty("mcpv:timeout", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonProperty("mcv:timeout", NullValueHandling = NullValueHandling.Ignore)]
         public long? Timeout { get; set; }
 
         /// <summary>Device of the explicit address, such as <c>D</c>.</summary>
-        [JsonProperty("mcpv:device", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonProperty("mcv:device", NullValueHandling = NullValueHandling.Ignore)]
         public string Device { get; set; }
 
         /// <summary>Numeric value of the first device number of the explicit address.</summary>
-        [JsonProperty("mcpv:deviceNumber", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonProperty("mcv:deviceNumber", NullValueHandling = NullValueHandling.Ignore)]
         public long? DeviceNumber { get; set; }
 
         /// <summary>Declared length of a STRING or WSTRING value, in characters.</summary>
-        [JsonProperty("mcpv:length", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonProperty("mcv:length", NullValueHandling = NullValueHandling.Ignore)]
         public long? Length { get; set; }
 
         /// <summary>Factor applied to the controller value: value = raw * scale + offset.</summary>
-        [JsonProperty("mcpv:scale", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonProperty("mcv:scale", NullValueHandling = NullValueHandling.Ignore)]
         public double? Scale { get; set; }
 
         /// <summary>Summand applied after <see cref="Scale"/>.</summary>
-        [JsonProperty("mcpv:offset", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonProperty("mcv:offset", NullValueHandling = NullValueHandling.Ignore)]
         public double? Offset { get; set; }
 
         /// <summary>The number of elements of a one-dimensional array transferred as a whole.</summary>
-        [JsonProperty("mcpv:elementCount", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonProperty("mcv:elementCount", NullValueHandling = NullValueHandling.Ignore)]
         public long? ElementCount { get; set; }
 
         /// <summary>The layout of a structure transferred as a whole, used instead of <see cref="Type"/>.</summary>
-        [JsonProperty("mcpv:structureDefinition", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonProperty("mcv:structureDefinition", NullValueHandling = NullValueHandling.Ignore)]
         public McStructureDefinition StructureDefinition { get; set; }
 
         /// <summary>True when the form transfers a structure or an array of structures.</summary>
@@ -182,7 +185,7 @@ namespace Opc.Ua.Edge.Translator.Models
                 case "double":
                     if (byteCount.HasValue && byteCount.Value != 4 && byteCount.Value != 8)
                     {
-                        LegacyProblem = $"{byteCount} bytes hold no {_legacyType} value; use 4 for mcpv:REAL or 8 for mcpv:LREAL.";
+                        LegacyProblem = $"{byteCount} bytes hold no {_legacyType} value; use 4 for mcv:REAL or 8 for mcv:LREAL.";
                         return;
                     }
 
@@ -191,7 +194,7 @@ namespace Opc.Ua.Edge.Translator.Models
                 case "boolean":
                     if (!device.IsBit)
                     {
-                        LegacyProblem = $"The word device {device.Name} holds no xsd:boolean; address a bit device, or read the word with mcpv:type mcpv:WORD.";
+                        LegacyProblem = $"The word device {device.Name} holds no xsd:boolean; address a bit device, or read the word with mcv:type mcv:WORD.";
                         return;
                     }
 
@@ -206,7 +209,7 @@ namespace Opc.Ua.Edge.Translator.Models
                         case 2: type = McDataType.INT; break;
                         case 4: type = McDataType.DINT; break;
                         default:
-                            LegacyProblem = $"{byteCount} bytes hold no {_legacyType} value; use 2 for mcpv:INT or 4 for mcpv:DINT.";
+                            LegacyProblem = $"{byteCount} bytes hold no {_legacyType} value; use 2 for mcv:INT or 4 for mcv:DINT.";
                             return;
                     }
 
@@ -249,7 +252,7 @@ namespace Opc.Ua.Edge.Translator.Models
         [JsonIgnore]
         public ushort MonitoringTimer => (ushort)Math.Min(ushort.MaxValue, (EffectiveTimeout + MonitoringTimerUnit - 1) / MonitoringTimerUnit);
 
-        /// <summary>True when <c>mcpv:scale</c> or <c>mcpv:offset</c> changes the value.</summary>
+        /// <summary>True when <c>mcv:scale</c> or <c>mcv:offset</c> changes the value.</summary>
         [JsonIgnore]
         public bool HasValueConversion => (Scale.HasValue && Scale.Value != 1.0) || (Offset.HasValue && Offset.Value != 0.0);
 
@@ -257,6 +260,55 @@ namespace Opc.Ua.Edge.Translator.Models
         public bool HasOp(string op)
         {
             return Op != null && Array.IndexOf(Op, op) >= 0;
+        }
+
+        /// <summary>
+        /// Renames the terms of drafts of the binding, prefixed <c>mcpv</c>, to the binding terms prefixed <c>mcv</c>,
+        /// in the member names and string values of <paramref name="token"/> and its descendants, in place.
+        /// A binding term wins over its draft spelling.
+        /// </summary>
+        public static void UpgradeDraftTerms(JToken token)
+        {
+            switch (token)
+            {
+                case JObject json:
+                    foreach (JProperty property in json.Properties().ToList())
+                    {
+                        UpgradeDraftTerms(property.Value);
+                        string name = UpgradeDraftTerm(property.Name);
+                        if (name == property.Name)
+                        {
+                            continue;
+                        }
+
+                        if (json.ContainsKey(name))
+                        {
+                            property.Remove();
+                        }
+                        else
+                        {
+                            property.Replace(new JProperty(name, property.Value));
+                        }
+                    }
+
+                    break;
+                case JArray array:
+                    foreach (JToken item in array)
+                    {
+                        UpgradeDraftTerms(item);
+                    }
+
+                    break;
+                case JValue value when value.Type == JTokenType.String:
+                    value.Value = UpgradeDraftTerm((string)value.Value);
+                    break;
+            }
+        }
+
+        /// <summary>The binding term of a draft term such as <c>mcpv:INT</c>; any other text is returned unchanged.</summary>
+        public static string UpgradeDraftTerm(string term)
+        {
+            return (term != null) && term.StartsWith(DraftPrefix + ":", StringComparison.Ordinal) ? Prefix + term.Substring(DraftPrefix.Length) : term;
         }
 
         /// <summary>
@@ -272,7 +324,7 @@ namespace Opc.Ua.Edge.Translator.Models
             string text = McAddress.FromHref(Href);
             if (text == null)
             {
-                return $"The href {Href} is not an mcp URI.";
+                return $"The href {Href} is not an mc URI.";
             }
 
             int? count = ElementCount.HasValue ? (int)Math.Min(Math.Max(ElementCount.Value, 1), int.MaxValue) : (int?)null;
@@ -297,7 +349,7 @@ namespace Opc.Ua.Edge.Translator.Models
                 string problem = McAddress.TryParseDevice(text, series, out McDevice hrefDevice, out uint hrefNumber);
                 if (problem != null)
                 {
-                    return $"The href {Href} names no device such as ./D2000, and the form has no mcpv:device and mcpv:deviceNumber ({problem})";
+                    return $"The href {Href} names no device such as ./D2000, and the form has no mcv:device and mcv:deviceNumber ({problem})";
                 }
 
                 fromHref = new McAddress(hrefDevice, hrefNumber, StructureDefinition, count);
@@ -306,7 +358,7 @@ namespace Opc.Ua.Edge.Translator.Models
             McDataType? type = DataType;
             if (DeviceNumber.HasValue && Device == null)
             {
-                return "mcpv:deviceNumber requires mcpv:device.";
+                return "mcv:deviceNumber requires mcv:device.";
             }
 
             if (Device == null)
@@ -314,8 +366,8 @@ namespace Opc.Ua.Edge.Translator.Models
                 if (fromHref == null)
                 {
                     return IsStructure
-                        ? $"The href {Href} names no device such as ./D2000, and the form has no mcpv:device and mcpv:deviceNumber."
-                        : $"The href {Href} names no device address such as ./D100:INT, and the form has no mcpv:device and mcpv:deviceNumber.";
+                        ? $"The href {Href} names no device such as ./D2000, and the form has no mcv:device and mcv:deviceNumber."
+                        : $"The href {Href} names no device address such as ./D100:INT, and the form has no mcv:device and mcv:deviceNumber.";
                 }
 
                 if (IsStructure)
@@ -341,12 +393,12 @@ namespace Opc.Ua.Edge.Translator.Models
 
             if (!DeviceNumber.HasValue)
             {
-                return "mcpv:deviceNumber is required when mcpv:device is present.";
+                return "mcv:deviceNumber is required when mcv:device is present.";
             }
 
             if (DeviceNumber.Value < 0 || DeviceNumber.Value > uint.MaxValue)
             {
-                return "mcpv:deviceNumber must be an unsignedInt value.";
+                return "mcv:deviceNumber must be an unsignedInt value.";
             }
 
             if (DeviceNumber.Value > McDevice.MaxNumber)
@@ -362,19 +414,19 @@ namespace Opc.Ua.Edge.Translator.Models
 
             if (!type.HasValue)
             {
-                return "mcpv:type is required.";
+                return "mcv:type is required.";
             }
 
             if (McDataTypes.IsString(type.Value) && !Length.HasValue)
             {
-                return "mcpv:length is required for a string addressed with mcpv:device and mcpv:deviceNumber.";
+                return "mcv:length is required for a string addressed with mcv:device and mcv:deviceNumber.";
             }
 
             if (fromHref != null)
             {
                 if (fromHref.Device != device || fromHref.Number != DeviceNumber.Value)
                 {
-                    return $"The explicit terms mcpv:device and mcpv:deviceNumber and the href address {fromHref.ToString(series)} describe different locations.";
+                    return $"The explicit terms mcv:device and mcv:deviceNumber and the href address {fromHref.ToString(series)} describe different locations.";
                 }
 
                 string mismatch = Mismatch(fromHref, type);
@@ -392,12 +444,12 @@ namespace Opc.Ua.Edge.Translator.Models
         {
             if (type.HasValue && fromHref.Type != type.Value)
             {
-                return $"The href names the type {fromHref.Type}, but mcpv:type is {Type}.";
+                return $"The href names the type {fromHref.Type}, but mcv:type is {Type}.";
             }
 
             if (Length.HasValue && fromHref.Length.HasValue && Length.Value != fromHref.Length.Value)
             {
-                return $"The href declares the length {fromHref.Length}, but mcpv:length is {Length}.";
+                return $"The href declares the length {fromHref.Length}, but mcv:length is {Length}.";
             }
 
             return null;
@@ -450,7 +502,7 @@ namespace Opc.Ua.Edge.Translator.Models
             {
                 if (Type != null)
                 {
-                    return "A form carries exactly one of mcpv:type and mcpv:structureDefinition.";
+                    return "A form carries exactly one of mcv:type and mcv:structureDefinition.";
                 }
 
                 string structureProblem = StructureDefinition.Validate();
@@ -461,14 +513,14 @@ namespace Opc.Ua.Edge.Translator.Models
 
                 if (Length.HasValue || Scale.HasValue || Offset.HasValue)
                 {
-                    return "A form with mcpv:structureDefinition must not carry mcpv:length, mcpv:scale or mcpv:offset.";
+                    return "A form with mcv:structureDefinition must not carry mcv:length, mcv:scale or mcv:offset.";
                 }
             }
             else
             {
                 if (string.IsNullOrWhiteSpace(Type))
                 {
-                    return "mcpv:type or mcpv:structureDefinition is required.";
+                    return "mcv:type or mcv:structureDefinition is required.";
                 }
 
                 if (!DataType.HasValue)
@@ -481,7 +533,7 @@ namespace Opc.Ua.Edge.Translator.Models
 
             if (ElementCount.HasValue && ElementCount.Value < 1)
             {
-                return "mcpv:elementCount must be a positive integer.";
+                return "mcv:elementCount must be a positive integer.";
             }
 
             if (ElementCount.HasValue && ElementCount.Value > MaxBits)
@@ -491,30 +543,30 @@ namespace Opc.Ua.Edge.Translator.Models
 
             if (Scale.HasValue && Scale.Value == 0.0)
             {
-                return "mcpv:scale must not be zero.";
+                return "mcv:scale must not be zero.";
             }
 
             if ((Scale.HasValue && (double.IsNaN(Scale.Value) || double.IsInfinity(Scale.Value)))
                 || (Offset.HasValue && (double.IsNaN(Offset.Value) || double.IsInfinity(Offset.Value))))
             {
-                return "mcpv:scale and mcpv:offset must be finite numbers.";
+                return "mcv:scale and mcv:offset must be finite numbers.";
             }
 
             if (!IsUnsignedInt(PollingTime) || !IsUnsignedInt(Timeout))
             {
-                return "mcpv:pollingTime and mcpv:timeout must be unsignedInt values.";
+                return "mcv:pollingTime and mcv:timeout must be unsignedInt values.";
             }
 
             if (Length.HasValue && type.HasValue)
             {
                 if (Length.Value < 1)
                 {
-                    return "mcpv:length must be a positive integer.";
+                    return "mcv:length must be a positive integer.";
                 }
 
                 if (!McDataTypes.IsString(type.Value))
                 {
-                    return "mcpv:length applies only to mcpv:STRING and mcpv:WSTRING.";
+                    return "mcv:length applies only to mcv:STRING and mcv:WSTRING.";
                 }
             }
 
@@ -532,7 +584,7 @@ namespace Opc.Ua.Edge.Translator.Models
 
             if (type.HasValue && McDataTypes.IsString(type.Value) && !address.Length.HasValue)
             {
-                return $"A {Type} needs its length in characters, in the href as in D300:{type}(20) or with mcpv:length.";
+                return $"A {Type} needs its length in characters, in the href as in D300:{type}(20) or with mcv:length.";
             }
 
             string what = ElementCount.HasValue ? $"An array of {ElementCount} {TypeLabel}" : $"A {TypeLabel}";
@@ -540,7 +592,7 @@ namespace Opc.Ua.Edge.Translator.Models
             {
                 if (!address.Device.IsBit)
                 {
-                    return $"The word device {address.Device.Name} holds no mcpv:BOOL; a mcpv:BOOL must be addressed in a bit device.";
+                    return $"The word device {address.Device.Name} holds no mcv:BOOL; a mcv:BOOL must be addressed in a bit device.";
                 }
 
                 if (address.Count > MaxBits)
@@ -563,7 +615,7 @@ namespace Opc.Ua.Edge.Translator.Models
 
             if (HasValueConversion && (!type.HasValue || !McDataTypes.IsNumeric(type.Value)))
             {
-                return $"mcpv:scale and mcpv:offset do not apply to {Type}.";
+                return $"mcv:scale and mcv:offset do not apply to {Type}.";
             }
 
             return null;
@@ -586,14 +638,14 @@ namespace Opc.Ua.Edge.Translator.Models
                     allowed = new[] { WriteProperty };
                     break;
                 default:
-                    return $"Unknown mcpv:service {Service}; the binding defines BatchRead and BatchWrite.";
+                    return $"Unknown mcv:service {Service}; the binding defines BatchRead and BatchWrite.";
             }
 
             foreach (string op in Op)
             {
                 if (Array.IndexOf(allowed, op) < 0)
                 {
-                    return $"mcpv:service {Service} does not perform the operation {op}.";
+                    return $"mcv:service {Service} does not perform the operation {op}.";
                 }
             }
 
@@ -605,7 +657,7 @@ namespace Opc.Ua.Edge.Translator.Models
             return !value.HasValue || (value.Value >= 0 && value.Value <= uint.MaxValue);
         }
 
-        /// <summary>Applies <c>mcpv:scale</c> and <c>mcpv:offset</c> to a value read from the controller.</summary>
+        /// <summary>Applies <c>mcv:scale</c> and <c>mcv:offset</c> to a value read from the controller.</summary>
         public object ToApplicationValue(object raw)
         {
             if (raw == null || !HasValueConversion)
@@ -663,7 +715,7 @@ namespace Opc.Ua.Edge.Translator.Models
         /// <summary>Every data type of the binding.</summary>
         public static IEnumerable<McDataType> All => (McDataType[])Enum.GetValues(typeof(McDataType));
 
-        /// <summary>Parses a vocabulary term such as <c>mcpv:INT</c>; the bare name <c>INT</c> is accepted too.</summary>
+        /// <summary>Parses a vocabulary term such as <c>mcv:INT</c>; the bare name <c>INT</c> is accepted too.</summary>
         public static bool TryParse(string term, out McDataType type)
         {
             type = default;
@@ -672,7 +724,7 @@ namespace Opc.Ua.Edge.Translator.Models
                 return false;
             }
 
-            string name = term.Trim();
+            string name = McForm.UpgradeDraftTerm(term.Trim());
             if (name.StartsWith(McForm.Prefix + ":", StringComparison.Ordinal))
             {
                 name = name.Substring(McForm.Prefix.Length + 1);
@@ -681,13 +733,13 @@ namespace Opc.Ua.Edge.Translator.Models
             return name.Length > 0 && char.IsLetter(name[0]) && Enum.TryParse(name, false, out type) && Enum.IsDefined(typeof(McDataType), type);
         }
 
-        /// <summary>The vocabulary term of a type, such as <c>mcpv:INT</c>.</summary>
+        /// <summary>The vocabulary term of a type, such as <c>mcv:INT</c>.</summary>
         public static string ToTerm(McDataType type)
         {
             return McForm.Prefix + ":" + type;
         }
 
-        /// <summary>True for <c>mcpv:STRING</c> and <c>mcpv:WSTRING</c>.</summary>
+        /// <summary>True for <c>mcv:STRING</c> and <c>mcv:WSTRING</c>.</summary>
         public static bool IsString(McDataType type)
         {
             return type == McDataType.STRING || type == McDataType.WSTRING;
@@ -699,7 +751,7 @@ namespace Opc.Ua.Edge.Translator.Models
             return type >= McDataType.WORD && type <= McDataType.LREAL;
         }
 
-        /// <summary>The number of words a value occupies; zero for a <c>mcpv:BOOL</c>, which occupies one bit.</summary>
+        /// <summary>The number of words a value occupies; zero for a <c>mcv:BOOL</c>, which occupies one bit.</summary>
         public static long WordCount(McDataType type, long length)
         {
             switch (type)
@@ -931,16 +983,16 @@ namespace Opc.Ua.Edge.Translator.Models
         /// <summary>True for a structure or an array of structures.</summary>
         public bool IsStructure => Structure != null;
 
-        /// <summary>True for a <c>mcpv:BOOL</c> or an array of them, which are transferred in bit units.</summary>
+        /// <summary>True for a <c>mcv:BOOL</c> or an array of them, which are transferred in bit units.</summary>
         public bool IsBit => !IsStructure && Type == McDataType.BOOL;
 
         /// <summary>The number of elements, one for a single value.</summary>
         public int Count => ElementCount ?? 1;
 
-        /// <summary>The number of words one element occupies; zero for a <c>mcpv:BOOL</c>.</summary>
+        /// <summary>The number of words one element occupies; zero for a <c>mcv:BOOL</c>.</summary>
         public long ElementWords => IsStructure ? Structure.WordSize ?? 0 : McDataTypes.WordCount(Type, Length ?? 0);
 
-        /// <summary>The number of words the value occupies; zero for a <c>mcpv:BOOL</c>.</summary>
+        /// <summary>The number of words the value occupies; zero for a <c>mcv:BOOL</c>.</summary>
         public long WordCount => ElementWords * Count;
 
         /// <summary>
@@ -974,8 +1026,8 @@ namespace Opc.Ua.Edge.Translator.Models
 
         /// <summary>
         /// The percent-decoded address of an href relative to the device: the path after the
-        /// network and station number of an absolute mcp URI, or a relative reference without
-        /// its leading <c>./</c>. Returns null when the href is not an mcp URI.
+        /// network and station number of an absolute mc URI, or a relative reference without
+        /// its leading <c>./</c>. Returns null when the href is not an mc URI.
         /// </summary>
         public static string FromHref(string href)
         {
@@ -991,7 +1043,7 @@ namespace Opc.Ua.Edge.Translator.Models
                 text = text.Substring(0, query);
             }
 
-            if (text.StartsWith(McEndpoint.Scheme + ":", StringComparison.OrdinalIgnoreCase))
+            if (McEndpoint.SchemeLength(text) > 0)
             {
                 if (McEndpoint.TryParseAbsolute(text, out _, out string path) != null)
                 {
@@ -1123,7 +1175,7 @@ namespace Opc.Ua.Edge.Translator.Models
         }
     }
 
-    /// <summary>The controller series of <c>mcpv:series</c>.</summary>
+    /// <summary>The controller series of <c>mcv:series</c>.</summary>
     public enum McSeries
     {
         IqR,
@@ -1134,14 +1186,14 @@ namespace Opc.Ua.Edge.Translator.Models
         QnA
     }
 
-    /// <summary>The message frame of <c>mcpv:frame</c>.</summary>
+    /// <summary>The message frame of <c>mcv:frame</c>.</summary>
     public enum McFrameFormat
     {
         Frame3E,
         Frame4E
     }
 
-    /// <summary>The communication data code of <c>mcpv:dataCode</c>.</summary>
+    /// <summary>The communication data code of <c>mcv:dataCode</c>.</summary>
     public enum McDataCode
     {
         Binary,
@@ -1154,11 +1206,11 @@ namespace Opc.Ua.Edge.Translator.Models
     /// </summary>
     public sealed class McSettings
     {
-        public const string SeriesTerm = "mcpv:series";
-        public const string FrameTerm = "mcpv:frame";
-        public const string DataCodeTerm = "mcpv:dataCode";
-        public const string IoNumberTerm = "mcpv:ioNumber";
-        public const string ModuleStationTerm = "mcpv:moduleStation";
+        public const string SeriesTerm = "mcv:series";
+        public const string FrameTerm = "mcv:frame";
+        public const string DataCodeTerm = "mcv:dataCode";
+        public const string IoNumberTerm = "mcv:ioNumber";
+        public const string ModuleStationTerm = "mcv:moduleStation";
 
         /// <summary>The request destination module I/O number of the connected CPU.</summary>
         public const ushort DefaultIoNumber = 0x03FF;
@@ -1281,7 +1333,13 @@ namespace Opc.Ua.Edge.Translator.Models
 
         private static string Text(IDictionary<string, object> data, string term)
         {
-            if (!data.TryGetValue(term, out object value) || value == null)
+            if ((!data.TryGetValue(term, out object value) || value == null)
+                && !data.TryGetValue(McForm.DraftPrefix + term.Substring(McForm.Prefix.Length), out value))
+            {
+                return null;
+            }
+
+            if (value == null)
             {
                 return null;
             }
@@ -1300,12 +1358,37 @@ namespace Opc.Ua.Edge.Translator.Models
     }
 
     /// <summary>
-    /// An MC protocol endpoint, <c>mcp://host:port[/network,station][/]</c>: the controller or Ethernet
+    /// An MC protocol endpoint, <c>mc://host:port[/network,station][/]</c>: the controller or Ethernet
     /// module the driver connects to, and the network and station number of the request destination.
     /// </summary>
     public sealed class McEndpoint
     {
-        public const string Scheme = "mcp";
+        public const string Scheme = "mc";
+
+        /// <summary>The URI scheme of Thing Descriptions written before the binding and of its drafts, still accepted.</summary>
+        public const string LegacyScheme = "mcp";
+
+        /// <summary>
+        /// The length of the scheme and colon that <paramref name="uri"/> starts with, <c>mc:</c> or the legacy
+        /// <c>mcp:</c>, compared without regard to case; 0 when it starts with neither.
+        /// </summary>
+        public static int SchemeLength(string uri)
+        {
+            if (uri == null)
+            {
+                return 0;
+            }
+
+            foreach (string scheme in new[] { Scheme, LegacyScheme })
+            {
+                if (uri.StartsWith(scheme + ":", StringComparison.OrdinalIgnoreCase))
+                {
+                    return scheme.Length + 1;
+                }
+            }
+
+            return 0;
+        }
 
         /// <summary>The network number of the connected station.</summary>
         public const byte DefaultNetwork = 0;
@@ -1313,7 +1396,7 @@ namespace Opc.Ua.Edge.Translator.Models
         /// <summary>The station number of the connected station.</summary>
         public const byte DefaultStation = 255;
 
-        private const string Format = "mcp://host:port[/network,station][/]";
+        private const string Format = "mc://host:port[/network,station][/]";
 
         private static readonly Regex s_route = new Regex(@"^([0-9]{1,3}),([0-9]{1,3})$", RegexOptions.CultureInvariant);
 
@@ -1369,7 +1452,7 @@ namespace Opc.Ua.Edge.Translator.Models
         }
 
         /// <summary>
-        /// Parses an absolute mcp URI into its endpoint and the path after the optional
+        /// Parses an absolute mc URI into its endpoint and the path after the optional
         /// <c>network,station</c> segment, which is the still percent-encoded address.
         /// Returns null on success, otherwise the reason.
         /// </summary>
@@ -1378,16 +1461,16 @@ namespace Opc.Ua.Edge.Translator.Models
             endpoint = null;
             path = null;
             string text = uri == null ? string.Empty : uri.Trim();
-            string prefix = Scheme + "://";
-            if (!text.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            int schemeLength = SchemeLength(text);
+            if ((schemeLength == 0) || (string.CompareOrdinal(text, schemeLength, "//", 0, 2) != 0))
             {
                 return $"An MC protocol endpoint has the format {Format}.";
             }
 
-            string rest = text.Substring(prefix.Length);
+            string rest = text.Substring(schemeLength + 2);
             if (rest.IndexOfAny(new[] { '?', '#' }) >= 0)
             {
-                return "An mcp URI has no query or fragment.";
+                return "An mc URI has no query or fragment.";
             }
 
             int slash = rest.IndexOf('/');
@@ -1396,12 +1479,12 @@ namespace Opc.Ua.Edge.Translator.Models
 
             if (authority.IndexOf('@') >= 0)
             {
-                return "An mcp URI has no user information.";
+                return "An mc URI has no user information.";
             }
 
             if (authority.StartsWith("[", StringComparison.Ordinal))
             {
-                return "IPv6 is not supported by MELSEC controllers and must not be used in an mcp URI.";
+                return "IPv6 is not supported by MELSEC controllers and must not be used in an mc URI.";
             }
 
             int colon = authority.IndexOf(':');
@@ -1412,7 +1495,7 @@ namespace Opc.Ua.Edge.Translator.Models
 
             if (authority.IndexOf(':', colon + 1) >= 0)
             {
-                return "IPv6 is not supported by MELSEC controllers and must not be used in an mcp URI.";
+                return "IPv6 is not supported by MELSEC controllers and must not be used in an mc URI.";
             }
 
             string host = authority.Substring(0, colon);
@@ -1424,7 +1507,7 @@ namespace Opc.Ua.Edge.Translator.Models
             UriHostNameType hostType = host.Length == 0 ? UriHostNameType.Unknown : Uri.CheckHostName(host);
             if (hostType == UriHostNameType.IPv6)
             {
-                return "IPv6 is not supported by MELSEC controllers and must not be used in an mcp URI.";
+                return "IPv6 is not supported by MELSEC controllers and must not be used in an mc URI.";
             }
 
             if (hostType != UriHostNameType.IPv4 && hostType != UriHostNameType.Dns)
@@ -1486,13 +1569,13 @@ namespace Opc.Ua.Edge.Translator.Models
             }
 
             string absolute;
-            if (reference.StartsWith(Scheme + ":", StringComparison.OrdinalIgnoreCase))
+            if (SchemeLength(reference) > 0)
             {
                 absolute = reference;
             }
             else if (s_scheme.IsMatch(reference))
             {
-                return $"The href {href} is not an mcp URI; a relative href with a device address must start with ./, as in ./D100:INT.";
+                return $"The href {href} is not an mc URI; a relative href with a device address must start with ./, as in ./D100:INT.";
             }
             else
             {
@@ -1505,15 +1588,15 @@ namespace Opc.Ua.Edge.Translator.Models
 
                 if (TryParseAbsolute(text, out _, out _) != null)
                 {
-                    return "The base of the Thing Description is not an mcp URI, so the relative href cannot be resolved.";
+                    return "The base of the Thing Description is not an mc URI, so the relative href cannot be resolved.";
                 }
 
                 if (reference.StartsWith("//", StringComparison.Ordinal))
                 {
-                    return "A form href must be relative to the base or an absolute mcp URI.";
+                    return "A form href must be relative to the base or an absolute mc URI.";
                 }
 
-                int authorityEnd = text.IndexOf('/', Scheme.Length + 3);
+                int authorityEnd = text.IndexOf('/', SchemeLength(text) + 2);
                 string authority = authorityEnd < 0 ? text : text.Substring(0, authorityEnd);
                 string basePath = authorityEnd < 0 ? string.Empty : text.Substring(authorityEnd);
 

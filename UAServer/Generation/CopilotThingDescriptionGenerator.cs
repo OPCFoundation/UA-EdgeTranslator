@@ -65,7 +65,7 @@ namespace Opc.Ua.Edge.Translator.Generation
             "- http: href is the path relative to base, type an xsd: data type, pollingTime in ms.\n" +
             "- knx: href is a group address main/middle/sub, knxv:dpt the datapoint type (e.g. 1.001, 5.001, 9.001), knxv:statusAddress for the status group address, knxv:pollingTime. Group addresses are assigned in the ETS project, not by the device: " +
             "use the device's communication objects with the group addresses of the manual's application example, and say in your summary that they must be replaced with those of the ETS project.\n" +
-            "- mcp (Mitsubishi MELSEC MC protocol): href \"./<device><number>:<type>\" (e.g. ./D100:REAL, ./M0:BOOL), mcpv:type, contentType application/octet-stream, mcpv:pollingTime. " +
+            "- mc (Mitsubishi MELSEC MC protocol): href \"./<device><number>:<type>\" (e.g. ./D100:REAL, ./M0:BOOL), mcv:type, contentType application/octet-stream, mcv:pollingTime. " +
             "The data of a programmable controller depends on its program: describe only the documented system data (special relays and registers for operating state, errors and clock) and say in your summary that program data must be added.\n" +
             "- lorawan: describe the uplink readings as \"events\" whose data schema has the value type, each with an uplink form decoding the payload: lorav:byteOffset, lorav:byteLength, lorav:wireType, lorav:endian, lorav:divisor or lorav:multiplier, lorav:bitmask; follow the vendor's payload decoder.\n" +
             "- matter: href is the attribute id of the cluster, type an xsd: data type, pollingTime in ms.\n" +

@@ -95,11 +95,11 @@ namespace Opc.Ua.Edge.Translator.Tests
             JObject form = (JObject)Assert.Single((JArray)property["forms"]);
 
             Assert.Equal(href, (string)form["href"]);
-            Assert.Equal("mcpv:" + href.Substring(href.IndexOf(':') + 1).Split('(')[0], (string)form["mcpv:type"]);
+            Assert.Equal("mcv:" + href.Substring(href.IndexOf(':') + 1).Split('(')[0], (string)form["mcv:type"]);
             Assert.Equal("application/octet-stream", (string)form["contentType"]);
             Assert.Equal(readOnly, (bool)property["readOnly"]);
             Assert.Equal(readOnly, !((JArray)form["op"]).Values<string>().Contains("writeproperty"));
-            Assert.Equal(elementCount, (int?)form["mcpv:elementCount"]);
+            Assert.Equal(elementCount, (int?)form["mcv:elementCount"]);
             Assert.DoesNotContain(property.Descendants().OfType<JProperty>(), p => p.Value.Type == JTokenType.Null);
 
             if (elementCount.HasValue)

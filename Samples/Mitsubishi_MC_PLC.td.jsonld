@@ -1,7 +1,7 @@
 {
   "@context": [
     "https://www.w3.org/2022/wot/td/v1.1",
-    { "mcpv": "https://www.w3.org/2026/wot/mcp" }
+    { "mcv": "https://www.w3.org/2026/wot/mc" }
   ],
   "id": "urn:Mitsubishi.MELSEC-iQR-R04ENCPU",
   "name": "Mitsubishi.R04ENCPU",
@@ -9,10 +9,10 @@
   "@type": [ "Thing" ],
   "securityDefinitions": { "nosec_sc": { "scheme": "nosec" } },
   "security": [ "nosec_sc" ],
-  "base": "mcp://192.168.178.3:4999/0,255/",
-  "mcpv:series": "iQ-R",
-  "mcpv:frame": "3E",
-  "mcpv:dataCode": "binary",
+  "base": "mc://192.168.178.3:4999/0,255/",
+  "mcv:series": "iQ-R",
+  "mcv:frame": "3E",
+  "mcv:dataCode": "binary",
   "properties": {
     "Start": {
       "type": "boolean",
@@ -23,8 +23,8 @@
           "href": "./M100:BOOL",
           "op": [ "readproperty", "writeproperty", "observeproperty" ],
           "contentType": "application/octet-stream",
-          "mcpv:type": "mcpv:BOOL",
-          "mcpv:pollingTime": 1000
+          "mcv:type": "mcv:BOOL",
+          "mcv:pollingTime": 1000
         }
       ]
     },
@@ -37,8 +37,8 @@
           "href": "./D100:UDINT",
           "op": [ "readproperty", "observeproperty" ],
           "contentType": "application/octet-stream",
-          "mcpv:type": "mcpv:UDINT",
-          "mcpv:pollingTime": 1000
+          "mcv:type": "mcv:UDINT",
+          "mcv:pollingTime": 1000
         }
       ]
     },
@@ -51,8 +51,8 @@
           "href": "./D200:UDINT",
           "op": [ "readproperty", "observeproperty" ],
           "contentType": "application/octet-stream",
-          "mcpv:type": "mcpv:UDINT",
-          "mcpv:pollingTime": 1000
+          "mcv:type": "mcv:UDINT",
+          "mcv:pollingTime": 1000
         }
       ]
     },
@@ -65,8 +65,8 @@
           "href": "./Y40:UINT",
           "op": [ "readproperty", "observeproperty" ],
           "contentType": "application/octet-stream",
-          "mcpv:type": "mcpv:UINT",
-          "mcpv:pollingTime": 1000
+          "mcv:type": "mcv:UINT",
+          "mcv:pollingTime": 1000
         }
       ]
     },
@@ -79,8 +79,8 @@
           "href": "./X50:UINT",
           "op": [ "readproperty", "observeproperty" ],
           "contentType": "application/octet-stream",
-          "mcpv:type": "mcpv:UINT",
-          "mcpv:pollingTime": 1000
+          "mcv:type": "mcv:UINT",
+          "mcv:pollingTime": 1000
         }
       ]
     },
@@ -93,8 +93,8 @@
           "href": "./Y60:UINT",
           "op": [ "readproperty", "observeproperty" ],
           "contentType": "application/octet-stream",
-          "mcpv:type": "mcpv:UINT",
-          "mcpv:pollingTime": 1000
+          "mcv:type": "mcv:UINT",
+          "mcv:pollingTime": 1000
         }
       ]
     },
@@ -107,8 +107,8 @@
           "href": "./SD203:UINT",
           "op": [ "readproperty", "observeproperty" ],
           "contentType": "application/octet-stream",
-          "mcpv:type": "mcpv:UINT",
-          "mcpv:pollingTime": 1000
+          "mcv:type": "mcv:UINT",
+          "mcv:pollingTime": 1000
         }
       ]
     }

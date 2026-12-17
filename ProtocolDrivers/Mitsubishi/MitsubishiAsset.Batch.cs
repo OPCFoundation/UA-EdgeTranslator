@@ -13,7 +13,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
 
     /// <summary>
     /// Batched access (<see cref="IBatchAsset"/>): the tags are read with Multiple Block Batch Read, values of
-    /// word types are written with Multiple Block Batch Write and <c>mcpv:BOOL</c> values with Random Write in
+    /// word types are written with Multiple Block Batch Write and <c>mcv:BOOL</c> values with Random Write in
     /// bit units, each request packed up to the limits of the command. Structures, which are written over the
     /// words the controller holds, and the contacts and coils of timers and counters, which the multiple block
     /// commands do not accept, use Batch Read and Batch Write.
@@ -148,7 +148,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         }
 
         /// <summary>
-        /// Writes the values: those of word types with Multiple Block Batch Write, those of <c>mcpv:BOOL</c> with
+        /// Writes the values: those of word types with Multiple Block Batch Write, those of <c>mcv:BOOL</c> with
         /// Random Write in bit units, structures with Batch Write over the words the controller holds. A value the
         /// device cannot hold fails on its own and never reaches the controller.
         /// </summary>
@@ -288,7 +288,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         }
 
         /// <summary>
-        /// The block a value is read with: its words, or for <c>mcpv:BOOL</c> the 16-bit words of the bit device
+        /// The block a value is read with: its words, or for <c>mcv:BOOL</c> the 16-bit words of the bit device
         /// that hold its bits, starting at a device number that is a multiple of 16.
         /// </summary>
         private static McBlock ReadBlock(McAddress address, out int bitOffset)

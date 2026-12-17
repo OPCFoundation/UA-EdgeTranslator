@@ -80,7 +80,7 @@
     <EmbeddedResource Include="..\Samples\AqaraSensorP2.td.jsonld" LogicalName="BindingExamples.matter.td.jsonld" />
     <EmbeddedResource Include="..\Samples\DraginoLHT65N.td.jsonld" LogicalName="BindingExamples.lorawan.td.jsonld" />
     <EmbeddedResource Include="..\Samples\KNX_Building.td.jsonld" LogicalName="BindingExamples.knx.td.jsonld" />
-    <EmbeddedResource Include="..\Samples\Mitsubishi_MC_PLC.td.jsonld" LogicalName="BindingExamples.mcp.td.jsonld" />
+    <EmbeddedResource Include="..\Samples\Mitsubishi_MC_PLC.td.jsonld" LogicalName="BindingExamples.mc.td.jsonld" />
   </ItemGroup>
 
 </Project>

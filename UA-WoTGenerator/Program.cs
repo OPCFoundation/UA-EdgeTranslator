@@ -165,7 +165,7 @@
                 Console.WriteLine("GX Works3 labels: skipped " + skipped);
             }
 
-            Console.WriteLine($"GX Works3 labels: {result.ThingModel.Properties.Count} properties, {result.Skipped.Count} labels skipped; mcpv:series is {McSettings.SeriesName(result.Series)}, change it for another series.");
+            Console.WriteLine($"GX Works3 labels: {result.ThingModel.Properties.Count} properties, {result.Skipped.Count} labels skipped; mcv:series is {McSettings.SeriesName(result.Series)}, change it for another series.");
 
             if (result.ThingModel.Properties.Count > 0)
             {

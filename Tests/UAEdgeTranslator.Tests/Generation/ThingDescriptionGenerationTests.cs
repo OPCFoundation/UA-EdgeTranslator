@@ -22,7 +22,7 @@ namespace Opc.Ua.Edge.Translator.Tests.Generation
 
         private static readonly ThingDescriptionRequest s_modbusRequest = new("pac", ModbusEndpoint, "Siemens", "SENTRON PAC4200");
 
-        public static TheoryData<string> UnbrowsableSchemes => new() { "modbus+tcp", "modbus+rtu", "http", "matter", "lorawan", "knx", "mcp" };
+        public static TheoryData<string> UnbrowsableSchemes => new() { "modbus+tcp", "modbus+rtu", "http", "matter", "lorawan", "knx", "mc" };
 
         private static IProtocolDriver Driver(string scheme) => scheme switch
         {
@@ -32,7 +32,7 @@ namespace Opc.Ua.Edge.Translator.Tests.Generation
             "matter" => new MatterProtocolDriver(),
             "lorawan" => new LoRaWANProtocolDriver(),
             "knx" => new KnxProtocolDriver(),
-            "mcp" => new MitsubishiProtocolDriver(),
+            "mc" => new MitsubishiProtocolDriver(),
             _ => throw new ArgumentOutOfRangeException(nameof(scheme))
         };
 
@@ -44,7 +44,7 @@ namespace Opc.Ua.Edge.Translator.Tests.Generation
             "matter" => "matter://10.0.0.5:5540/1",
             "lorawan" => "lorawan://10.0.0.5:1700/a84041000181c61d",
             "knx" => "knx://10.0.0.5:3671",
-            "mcp" => "mcp://10.0.0.5:5007",
+            "mc" => "mc://10.0.0.5:5007",
             _ => throw new ArgumentOutOfRangeException(nameof(scheme))
         };
 

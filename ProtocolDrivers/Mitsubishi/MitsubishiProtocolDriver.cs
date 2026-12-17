@@ -14,15 +14,17 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
 
     /// <summary>
     /// The Mitsubishi Electric MELSEC driver, an implementation of the W3C WoT MC protocol binding
-    /// (https://w3c.github.io/wot-binding-templates/bindings/protocols/mcp/).
-    /// Thing Descriptions written before the binding, with "device?bytes" hrefs and an XSD type,
-    /// are still accepted.
+    /// (https://w3c.github.io/wot-binding-templates/bindings/protocols/mc/).
+    /// Thing Descriptions written before the binding, with an mcp base, "device?bytes" hrefs and an XSD type,
+    /// and those written for its drafts, with an mcp base and mcpv terms, are still accepted.
     /// </summary>
-    public class MitsubishiProtocolDriver : IProtocolDriver
+    public class MitsubishiProtocolDriver : IProtocolDriver, IProtocolDriverSchemeAliases
     {
-        private const string EndpointFormat = "mcp://host:port[/network,station][/]";
+        private const string EndpointFormat = "mc://host:port[/network,station][/]";
 
         public string Scheme => McEndpoint.Scheme;
+
+        public IReadOnlyList<string> SchemeAliases => [McEndpoint.LegacyScheme];
 
         public string WoTBindingUri => McForm.BindingNamespace;
 
@@ -43,13 +45,13 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             return Task.FromException<ThingDescription>(new NotImplementedException("MELSEC controllers cannot be browsed for their device memory over the MC protocol, so a WoT Thing Description must be provided for them."));
         }
 
-        /// <summary>Parses an MC protocol endpoint, mcp://host:port[/network,station][/].</summary>
+        /// <summary>Parses an MC protocol endpoint, mc://host:port[/network,station][/].</summary>
         public static McEndpoint ParseEndpoint(string assetEndpoint)
         {
             string problem = McEndpoint.TryParse(assetEndpoint, out McEndpoint endpoint);
             if (problem != null)
             {
-                throw new Exception($"Expected an MC protocol endpoint in the format {EndpointFormat}, such as mcp://192.168.3.39:5007/0,255/: {problem}");
+                throw new Exception($"Expected an MC protocol endpoint in the format {EndpointFormat}, such as mc://192.168.3.39:5007/0,255/: {problem}");
             }
 
             return endpoint;
@@ -85,6 +87,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             ArgumentNullException.ThrowIfNull(form);
             JObject json = (form is string text) ? JObject.Parse(text) : (JObject)((form as JObject)?.DeepClone() ?? JObject.FromObject(form));
             string href = json["href"]?.ToString();
+            McForm.UpgradeDraftTerms(json);
 
             McForm mcForm;
             try
@@ -125,7 +128,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
 
             if (!form.IsLegacy && (form.Href.IndexOfAny(['?', '#']) >= 0))
             {
-                return "An mcp href has no query or fragment.";
+                return "An mc href has no query or fragment.";
             }
 
             McSettings settings;
@@ -143,7 +146,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             string baseUri = td?.Base?.Trim();
             if (!string.IsNullOrEmpty(baseUri))
             {
-                int path = baseUri.IndexOf('/', McEndpoint.Scheme.Length + 3);
+                int path = baseUri.IndexOf('/', McEndpoint.SchemeLength(baseUri) + 2);
                 if ((path >= 0) && (path < baseUri.Length - 1) && !baseUri.EndsWith('/'))
                 {
                     return $"The base {baseUri} has a path, so it must end with '/'; otherwise relative hrefs replace its network and station number.";
@@ -191,8 +194,8 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                 if ((property.Type != TypeEnum.Array || form.ElementCount.HasValue) && (valueType != null) && (valueType != TypeEnum.Object))
                 {
                     return form.ElementCount.HasValue
-                        ? "The items of an array property with mcpv:structureDefinition must be of type object."
-                        : "A property with mcpv:structureDefinition must be of type object.";
+                        ? "The items of an array property with mcv:structureDefinition must be of type object."
+                        : "A property with mcv:structureDefinition must be of type object.";
                 }
             }
 
@@ -200,17 +203,17 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             {
                 if (property.Type != TypeEnum.Array)
                 {
-                    return "mcpv:elementCount requires a property of type array.";
+                    return "mcv:elementCount requires a property of type array.";
                 }
 
                 if (((property.MinItems != null) && (property.MinItems != form.ElementCount)) || ((property.MaxItems != null) && (property.MaxItems != form.ElementCount)))
                 {
-                    return $"minItems and maxItems of the array property must equal mcpv:elementCount {form.ElementCount}, since the array is transferred as a whole.";
+                    return $"minItems and maxItems of the array property must equal mcv:elementCount {form.ElementCount}, since the array is transferred as a whole.";
                 }
             }
             else if (property.Type == TypeEnum.Array)
             {
-                return "An array property needs mcpv:elementCount.";
+                return "An array property needs mcv:elementCount.";
             }
 
             if (property.ReadOnly && form.HasOp(McForm.WriteProperty))
@@ -346,7 +349,15 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             try
             {
                 JToken json = (form is string text) ? JToken.Parse(text) : ((form as JToken) ?? JToken.FromObject(form));
-                return (json as JObject)?["mcpv:structureDefinition"]?.ToObject<McStructureDefinition>();
+                JToken definition = (json as JObject)?["mcv:structureDefinition"] ?? (json as JObject)?[McForm.DraftPrefix + ":structureDefinition"];
+                if (definition == null)
+                {
+                    return null;
+                }
+
+                definition = definition.DeepClone();
+                McForm.UpgradeDraftTerms(definition);
+                return definition.ToObject<McStructureDefinition>();
             }
             catch (Exception)
             {
@@ -355,7 +366,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             }
         }
 
-        /// <summary>The endpoint of the controller: the base of the Thing Description, else the first absolute mcp href.</summary>
+        /// <summary>The endpoint of the controller: the base of the Thing Description, else the first absolute mc href.</summary>
         private static McEndpoint DeviceEndpoint(ThingDescription td)
         {
             if (!string.IsNullOrWhiteSpace(td?.Base))
@@ -374,14 +385,14 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             foreach (object form in td?.Properties?.Values.Where(p => p?.Forms != null).SelectMany(p => p.Forms) ?? [])
             {
                 string href = HrefOf(form);
-                if ((href != null) && href.StartsWith(McEndpoint.Scheme + "://", StringComparison.OrdinalIgnoreCase)
+                if ((href != null) && (McEndpoint.SchemeLength(href) > 0)
                     && (McEndpoint.TryParseAbsolute(href, out McEndpoint endpoint, out _) == null))
                 {
                     return endpoint;
                 }
             }
 
-            throw new Exception($"The Thing Description needs a base in the format {EndpointFormat} or absolute mcp hrefs.");
+            throw new Exception($"The Thing Description needs a base in the format {EndpointFormat} or absolute mc hrefs.");
         }
 
         /// <summary>
