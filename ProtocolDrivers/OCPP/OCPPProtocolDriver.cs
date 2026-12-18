@@ -12,9 +12,16 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
 
     public class OCPPProtocolDriver: IProtocolDriver
     {
+        public const string BindingNamespace = "https://www.w3.org/2026/wot/ocpp";
+
+        /// <summary>
+        /// The form term that limits the time an action waits for the response of the charge point.
+        /// </summary>
+        public const string TimeoutTerm = "ocppv:timeout";
+
         public string Scheme => "ocpp";
 
-        public string WoTBindingUri => "https://www.w3.org/2019/wot/ocpp";
+        public string WoTBindingUri => BindingNamespace;
 
         private readonly OCPPCentralSystemAsset _ocppCentralSystem = new();
 
@@ -135,7 +142,8 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                 Input = new TDArguments()
                 {
                     Properties = new Dictionary<string, Property>() {
-                        { "ChargePointId", new Property() { Type = TypeEnum.String } }
+                        { "ChargePointId", new Property() { Type = TypeEnum.String } },
+                        { "Type", new Property() { Type = TypeEnum.String } }
                     }
                 }
             });
@@ -168,7 +176,9 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                     Properties = new Dictionary<string, Property>() {
                         { "ChargePointId", new Property() { Type = TypeEnum.String } },
                         { "AttributeType", new Property() { Type = TypeEnum.String } },
-                        { "AttributeValue", new Property() { Type = TypeEnum.String } }
+                        { "AttributeValue", new Property() { Type = TypeEnum.String } },
+                        { "Component", new Property() { Type = TypeEnum.String } },
+                        { "Variable", new Property() { Type = TypeEnum.String } }
                     }
                 }
             });
@@ -178,10 +188,25 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                 {
                     Properties = new Dictionary<string, Property>() {
                         { "ChargePointId", new Property() { Type = TypeEnum.String } },
-                        { "AttributeType", new Property() { Type = TypeEnum.String } }
+                        { "AttributeType", new Property() { Type = TypeEnum.String } },
+                        { "Component", new Property() { Type = TypeEnum.String } },
+                        { "Variable", new Property() { Type = TypeEnum.String } }
                     }
                 }
             });
+
+            // every action returns the payload of the response of the charge point as JSON text
+            foreach (TDAction action in td.Actions.Values)
+            {
+                action.Input.Type = TypeEnum.Object;
+                action.Output = new TDArguments()
+                {
+                    Type = TypeEnum.Object,
+                    Properties = new Dictionary<string, Property>() {
+                        { "Response", new Property() { Type = TypeEnum.String } }
+                    }
+                };
+            }
 
             // add properties for the requested charge point
             if (OCPPCentralSystemAsset.ChargePoints.TryGetValue(endpointParts[3], out ChargePoint chargePoint))

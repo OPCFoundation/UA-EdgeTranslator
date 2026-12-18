@@ -203,6 +203,13 @@ namespace Opc.Ua.Edge.Translator.Models
 
         [JsonProperty("pollingTime")]
         public long PollingTime { get; set; }
+
+        /// <summary>
+        /// Form terms contributed by protocol bindings, e.g. <c>ocppv:timeout</c> or
+        /// <c>matterv:timedRequest</c>, which drivers read from action forms.
+        /// </summary>
+        [JsonExtensionData]
+        public Dictionary<string, object> AdditionalData { get; set; }
     }
 
     public class SecurityDefinitions

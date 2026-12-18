@@ -28,13 +28,36 @@ namespace OCPPCentralSystem
             public string Destination { get; set; }
 
             public string Payload { get; set; }
+
+            /// <summary>
+            /// The message ID of a CALL sent by the central system, so that the call fails at once
+            /// when the message cannot be sent; <c>null</c> for responses.
+            /// </summary>
+            public string CallId { get; set; }
         }
+
+        private sealed class PendingCall
+        {
+            public string ChargePoint { get; init; }
+
+            public TaskCompletionSource<OCPPCallResult> Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+
+        /// <summary>
+        /// The response time allowed for a CALL when the action form carries no <c>ocppv:timeout</c>.
+        /// </summary>
+        public static readonly TimeSpan DefaultCallTimeout = TimeSpan.FromSeconds(30);
 
         public static ConcurrentQueue<QueuedMessage> PendingMessages { get; } = new();
 
         private readonly RequestDelegate _next;
 
         private static ConcurrentDictionary<string, ChargePointConnection> _connectedChargePoints = new();
+
+        private static readonly ConcurrentDictionary<string, PendingCall> _pendingCalls = new();
+
+        // OCPP allows only one outstanding CALL per direction, so CALLs to a charge point are serialized.
+        private static readonly ConcurrentDictionary<string, SemaphoreSlim> _callLocks = new();
 
         public WebsocketJsonMiddlewareOCPP(RequestDelegate next)
         {
@@ -61,6 +84,7 @@ namespace OCPPCentralSystem
                         if (!_connectedChargePoints.ContainsKey(chargePointName))
                         {
                             Log.Logger.Error($"Charge point {chargePointName} not found in the connected charge points list!");
+                            FailCall(message.CallId, $"Charge point {chargePointName} is not connected.");
                             PendingMessages.TryDequeue(out _);
                             continue;
                         }
@@ -78,11 +102,13 @@ namespace OCPPCentralSystem
                             catch (Exception ex)
                             {
                                 Log.Logger.Error("Exception: " + ex.Message);
+                                FailCall(message.CallId, $"Sending to charge point {chargePointName} failed: {ex.Message}");
                             }
                         }
                         else
                         {
                             Log.Logger.Error($"WebSocket for charge point {chargePointName} is not open. Cannot send request.");
+                            FailCall(message.CallId, $"Charge point {chargePointName} is not connected.");
                         }
 
                         PendingMessages.TryDequeue(out _);
@@ -117,33 +143,134 @@ namespace OCPPCentralSystem
             }
         }
 
-        public static bool ExecuteCommand(string chargePointName, string command, string[] inputArgs, string[] outputArgs)
+        /// <summary>
+        /// The OCPP subprotocol negotiated with a connected charge point, or <c>null</c> when the
+        /// charge point is not connected.
+        /// </summary>
+        public static string GetConnectedSubProtocol(string chargePointName)
         {
-            if (!_connectedChargePoints.ContainsKey(chargePointName))
+            if ((chargePointName != null)
+                && _connectedChargePoints.TryGetValue(chargePointName, out ChargePointConnection connection)
+                && (connection.WebSocket?.State == WebSocketState.Open))
             {
-                Log.Logger.Error($"Charge point {chargePointName} not found in the connected charge points list!");
-                return false;
+                return connection.WebSocket.SubProtocol;
             }
 
-            if (_connectedChargePoints[chargePointName].WebSocket.State != WebSocketState.Open)
+            return null;
+        }
+
+        public static bool IsOCPP2(string subProtocol) => (subProtocol == "ocpp2.0") || (subProtocol == "ocpp2.0.1") || (subProtocol == "ocpp2.1");
+
+        /// <summary>
+        /// Builds the request for a central system command in the version that the charge point
+        /// speaks and sends it as a CALL, returning the CALLRESULT or CALLERROR.
+        /// </summary>
+        /// <exception cref="InvalidOperationException">The charge point is not connected.</exception>
+        /// <exception cref="ArgumentException">The command or its arguments are not valid for the version.</exception>
+        public static Task<OCPPCallResult> ExecuteCommandAsync(string chargePointName, string command, string[] arguments, TimeSpan timeout, CancellationToken cancellationToken = default)
+        {
+            string subProtocol = GetConnectedSubProtocol(chargePointName);
+            if (subProtocol == null)
             {
-                Log.Logger.Error($"WebSocket for charge point {chargePointName} is not open. Cannot send request.");
-                return false;
+                throw new InvalidOperationException($"Charge point {chargePointName} is not connected.");
             }
 
-            string subProtocol = _connectedChargePoints[chargePointName].WebSocket.SubProtocol;
-
+            OCPPRequest request;
             if (subProtocol == "ocpp1.6")
             {
-                return OCPP16Processor.SendCentralStationCommand(chargePointName, command, inputArgs);
+                request = OCPP16Processor.BuildCentralSystemRequest(command, arguments);
             }
-
-            if ((subProtocol == "ocpp2.0") || (subProtocol == "ocpp2.0.1") || (subProtocol == "ocpp2.1"))
+            else if (IsOCPP2(subProtocol))
             {
-                return OCPP21Processor.SendCentralStationCommand(chargePointName, command, inputArgs);
+                request = OCPP21Processor.BuildCentralSystemRequest(command, arguments);
+            }
+            else
+            {
+                throw new InvalidOperationException($"Charge point {chargePointName} uses the unsupported subprotocol {subProtocol}.");
             }
 
-            return false;
+            Log.Logger.Information($"Sending {request.Action} to charge point {chargePointName}");
+
+            return SendCallAsync(chargePointName, request.Action, request.Payload, timeout, cancellationToken);
+        }
+
+        /// <summary>
+        /// Sends a CALL <c>[2, messageId, action, payload]</c> to a charge point once no other CALL
+        /// to it is outstanding, and waits for the CALLRESULT or CALLERROR with the same message ID.
+        /// The call fails when no response arrives within <paramref name="timeout"/> or the charge
+        /// point disconnects.
+        /// </summary>
+        public static async Task<OCPPCallResult> SendCallAsync(string chargePointName, string action, JObject payload, TimeSpan timeout, CancellationToken cancellationToken = default)
+        {
+            SemaphoreSlim callLock = _callLocks.GetOrAdd(chargePointName, _ => new SemaphoreSlim(1, 1));
+            await callLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+            string messageId = Guid.NewGuid().ToString("N");
+            PendingCall call = new() { ChargePoint = chargePointName };
+            _pendingCalls[messageId] = call;
+
+            try
+            {
+                PendingMessages.Enqueue(new QueuedMessage
+                {
+                    Destination = chargePointName,
+                    CallId = messageId,
+                    Payload = JsonConvert.SerializeObject(new JArray { 2, messageId, action, payload ?? new JObject() })
+                });
+
+                try
+                {
+                    return await call.Completion.Task.WaitAsync(timeout, cancellationToken).ConfigureAwait(false);
+                }
+                catch (TimeoutException)
+                {
+                    return OCPPCallResult.Failed($"No response from charge point {chargePointName} to {action} within {timeout.TotalMilliseconds} ms.");
+                }
+            }
+            finally
+            {
+                _pendingCalls.TryRemove(messageId, out _);
+                callLock.Release();
+            }
+        }
+
+        private static void CompleteCall(string messageId, OCPPCallResult result)
+        {
+            if ((messageId != null) && _pendingCalls.TryRemove(messageId, out PendingCall call))
+            {
+                call.Completion.TrySetResult(result);
+            }
+        }
+
+        private static void FailCall(string messageId, string reason)
+        {
+            CompleteCall(messageId, OCPPCallResult.Failed(reason));
+        }
+
+        private static void FailCallsOf(string chargePointName)
+        {
+            foreach (KeyValuePair<string, PendingCall> call in _pendingCalls.ToArray())
+            {
+                if (call.Value.ChargePoint == chargePointName)
+                {
+                    FailCall(call.Key, $"Charge point {chargePointName} disconnected.");
+                }
+            }
+        }
+
+        /// <summary>
+        /// Builds a CALLERROR <c>[4, messageId, errorCode, errorDescription, {}]</c>.
+        /// </summary>
+        public static string BuildCallError(string messageId, string errorCode, string errorDescription)
+        {
+            return JsonConvert.SerializeObject(new JArray
+            {
+                4,
+                messageId,
+                errorCode,
+                errorDescription ?? string.Empty,
+                new JObject()
+            });
         }
 
         private async Task AddWebSocketAsync(HttpContext httpContext)
@@ -234,6 +361,8 @@ namespace OCPPCentralSystem
                     Log.Logger.Error($"Cannot remove charge points {chargepointName}");
                 }
 
+                FailCallsOf(chargepointName);
+
                 // also remove from the OPC UA mapping
                 if (OCPPCentralSystemAsset.ChargePoints.ContainsKey(chargepointName))
                 {
@@ -260,66 +389,10 @@ namespace OCPPCentralSystem
                     {
                         // switching based on messageTypeId
                         JArray ocppMessage = JArray.Parse(payloadString);
-                        switch ((int)ocppMessage[0])
+                        string response = await ProcessMessageAsync(chargepointName, webSocket.SubProtocol, ocppMessage).ConfigureAwait(false);
+                        if (response != null)
                         {
-                            case 2: // request
-
-                                if (ocppMessage.Count < 4)
-                                {
-                                    Log.Logger.Error($"Invalid request payload received from charge point {chargepointName}. Payload: {payloadString}");
-                                    continue;
-                                }
-
-                                if (webSocket.SubProtocol == "ocpp1.6")
-                                {
-                                    string response = await OCPP16Processor.ProcessRequestPayloadAsync(chargepointName, (string)ocppMessage[1], (string)ocppMessage[2], JsonConvert.SerializeObject(ocppMessage[3])).ConfigureAwait(false);
-                                    PendingMessages.Enqueue(new QueuedMessage { Destination = chargepointName, Payload = response });
-                                }
-
-                                if ((webSocket.SubProtocol == "ocpp2.0") || (webSocket.SubProtocol == "ocpp2.0.1") || (webSocket.SubProtocol == "ocpp2.1"))
-                                {
-                                    string response = await OCPP21Processor.ProcessRequestPayloadAsync(chargepointName, (string)ocppMessage[1], (string)ocppMessage[2], JsonConvert.SerializeObject(ocppMessage[3])).ConfigureAwait(false);
-                                    PendingMessages.Enqueue(new QueuedMessage { Destination = chargepointName, Payload = response });
-                                }
-
-                                break;
-
-                            case 3: // response
-
-                                if (ocppMessage.Count < 3)
-                                {
-                                    Log.Logger.Error($"Invalid response payload received from charge points {chargepointName}. Payload: {payloadString}");
-                                }
-
-                                if (webSocket.SubProtocol == "ocpp1.6")
-                                {
-                                    await OCPP16Processor.ProcessResponsePayloadAsync(chargepointName, (string)ocppMessage[1], JsonConvert.SerializeObject(ocppMessage[3])).ConfigureAwait(false);
-                                }
-
-                                if ((webSocket.SubProtocol == "ocpp2.0") || (webSocket.SubProtocol == "ocpp2.0.1") || (webSocket.SubProtocol == "ocpp2.1"))
-                                {
-                                    await OCPP21Processor.ProcessResponsePayloadAsync(chargepointName, (string)ocppMessage[1], JsonConvert.SerializeObject(ocppMessage[3])).ConfigureAwait(false);
-                                }
-
-                                break;
-
-                            case 4: // error
-
-                                if (webSocket.SubProtocol == "ocpp1.6")
-                                {
-                                    await OCPP16Processor.ProcessErrorPayloadAsync(chargepointName, payloadString).ConfigureAwait(false);
-                                }
-
-                                if ((webSocket.SubProtocol == "ocpp2.0") || (webSocket.SubProtocol == "ocpp2.0.1") || (webSocket.SubProtocol == "ocpp2.1"))
-                                {
-                                    await OCPP21Processor.ProcessErrorPayloadAsync(chargepointName, payloadString).ConfigureAwait(false);
-                                }
-
-                                break;
-
-                            default:
-
-                                break;
+                            PendingMessages.Enqueue(new QueuedMessage { Destination = chargepointName, Payload = response });
                         }
                     }
                 }
@@ -327,6 +400,76 @@ namespace OCPPCentralSystem
                 {
                     Log.Logger.Error("Exception: " + ex.Message);
                 }
+            }
+        }
+
+        /// <summary>
+        /// Processes one OCPP-J frame received from a charge point and returns the frame to send
+        /// back, or <c>null</c> when the frame is not answered.
+        /// </summary>
+        public static async Task<string> ProcessMessageAsync(string chargepointName, string subProtocol, JArray ocppMessage)
+        {
+            bool ocpp16 = subProtocol == "ocpp1.6";
+            if (!ocpp16 && !IsOCPP2(subProtocol))
+            {
+                Log.Logger.Error($"Unsupported subprotocol {subProtocol} of charge point {chargepointName}.");
+                return null;
+            }
+
+            string messageId = (ocppMessage.Count > 1) && (ocppMessage[1].Type == JTokenType.String) ? (string)ocppMessage[1] : null;
+
+            switch ((int)ocppMessage[0])
+            {
+                case 2: // CALL
+
+                    if ((messageId == null) || (ocppMessage.Count < 4) || (ocppMessage[2].Type != JTokenType.String) || (ocppMessage[3].Type != JTokenType.Object))
+                    {
+                        Log.Logger.Error($"Invalid request received from charge point {chargepointName}: {ocppMessage.ToString(Formatting.None)}");
+                        return (messageId == null) ? null : BuildCallError(messageId, ocpp16 ? "FormationViolation" : "FormatViolation", "The CALL frame is malformed.");
+                    }
+
+                    return ocpp16
+                        ? await OCPP16Processor.ProcessRequestPayloadAsync(chargepointName, messageId, (string)ocppMessage[2], ocppMessage[3].ToString(Formatting.None)).ConfigureAwait(false)
+                        : await OCPP21Processor.ProcessRequestPayloadAsync(chargepointName, messageId, (string)ocppMessage[2], ocppMessage[3].ToString(Formatting.None)).ConfigureAwait(false);
+
+                case 3: // CALLRESULT [3, messageId, payload]
+
+                    if ((messageId == null) || (ocppMessage.Count < 3))
+                    {
+                        Log.Logger.Error($"Invalid response received from charge point {chargepointName}: {ocppMessage.ToString(Formatting.None)}");
+                        return null;
+                    }
+
+                    Log.Logger.Information($"Response from charge point {chargepointName}: {ocppMessage[2].ToString(Formatting.None)}");
+                    CompleteCall(messageId, OCPPCallResult.Succeeded(ocppMessage[2].ToString(Formatting.None)));
+                    return null;
+
+                case 4: // CALLERROR [4, messageId, errorCode, errorDescription, errorDetails]
+
+                    Log.Logger.Error($"Error from charge point {chargepointName}: {ocppMessage.ToString(Formatting.None)}");
+
+                    if (messageId != null)
+                    {
+                        string errorCode = (ocppMessage.Count > 2) ? ocppMessage[2].ToString() : "GenericError";
+                        string errorDescription = (ocppMessage.Count > 3) ? ocppMessage[3].ToString() : string.Empty;
+                        CompleteCall(messageId, OCPPCallResult.CallError(errorCode, errorDescription));
+                    }
+
+                    return null;
+
+                case 6: // SEND (OCPP 2.1), processed like a CALL but not answered
+
+                    if ((subProtocol == "ocpp2.1") && (messageId != null) && (ocppMessage.Count >= 4) && (ocppMessage[2].Type == JTokenType.String) && (ocppMessage[3].Type == JTokenType.Object))
+                    {
+                        await OCPP21Processor.ProcessRequestPayloadAsync(chargepointName, messageId, (string)ocppMessage[2], ocppMessage[3].ToString(Formatting.None)).ConfigureAwait(false);
+                    }
+
+                    return null;
+
+                default:
+
+                    Log.Logger.Error($"Unknown message type received from charge point {chargepointName}: {ocppMessage.ToString(Formatting.None)}");
+                    return null;
             }
         }
 

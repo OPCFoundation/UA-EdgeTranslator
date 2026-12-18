@@ -8,6 +8,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="UAEdgeTranslator.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Makaretu.Dns.Multicast.New" />
     <PackageReference Include="Linux.Bluetooth" />
     <PackageReference Include="BouncyCastle.Cryptography" />

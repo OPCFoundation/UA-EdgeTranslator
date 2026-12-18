@@ -37,7 +37,7 @@ namespace Opc.Ua.Edge.Translator.Tests
         public void The_driver_advertises_the_matter_binding()
         {
             Assert.Equal("matter", Driver.Scheme);
-            Assert.Equal("https://www.w3.org/2019/wot/matter", Driver.WoTBindingUri);
+            Assert.Equal("https://www.w3.org/2026/wot/matter", Driver.WoTBindingUri);
             Assert.Equal(string.Empty, Controller.GetRemoteEndpoint());
         }
 
@@ -303,6 +303,72 @@ namespace Opc.Ua.Edge.Translator.Tests
             Assert.Equal(0, scope.Node.LastKnownPort);
         }
 
+        [Fact]
+        public async Task A_node_of_our_fabric_is_addressed_by_its_operational_instance_name()
+        {
+            using NodeScope scope = new(20, 20);
+            string thingName = "thing-" + Guid.NewGuid().ToString("N");
+            ThingDescription td = new() { Name = thingName, Base = NodeUri(scope) };
+
+            AssetConnection connection = await Driver.CreateAndConnectAssetAsync(td);
+
+            Assert.Same(Controller, connection.Asset);
+            MatterAssetTag tag = (MatterAssetTag)Driver.CreateTag(td, "{\"href\":\"1/6/attributes/0\",\"matterv:type\":\"matterv:bool\"}", thingName, 1, "OnOff", "nsu=urn:x;i=5", "Value");
+            Assert.Equal(InstanceName(scope), tag.Entity);
+            Assert.Equal(new MatterElementPath(1, 6, MatterElementKind.Attribute, 0), tag.Path);
+            Assert.Equal("bool", tag.MatterType);
+
+            // the node has no known address, so it cannot be reached
+            Exception error = await Assert.ThrowsAsync<Exception>(() => Controller.ReadAsync(tag));
+            Assert.Equal($"Failed to connect to Node {InstanceName(scope)}", error.Message);
+
+            MethodState method = Action(thingName, new GenericForm { Href = "1/6/commands/2" });
+            AssetActionResult result = await Controller.ExecuteActionAsync(method, []);
+            Assert.False(result.IsSuccess);
+            Assert.Equal($"Failed to connect to Node {thingName}", result.Status);
+        }
+
+        [Fact]
+        public async Task A_node_of_another_fabric_or_an_unknown_node_is_rejected()
+        {
+            ulong otherFabric = Controller.CompressedFabricId ^ 0xFFUL;
+            ulong unknownNode = BinaryPrimitives.ReadUInt64BigEndian(RandomNumberGenerator.GetBytes(8));
+
+            Exception otherFabricError = await Assert.ThrowsAsync<Exception>(() => Driver.CreateAndConnectAssetAsync(new ThingDescription { Base = $"matter://{otherFabric:X16}-{unknownNode:X16}/" }));
+            Exception unknownNodeError = await Assert.ThrowsAsync<Exception>(() => Driver.CreateAndConnectAssetAsync(new ThingDescription { Base = $"matter://{Controller.CompressedFabricId:X16}-{unknownNode:X16}/" }));
+
+            Assert.Contains("another fabric", otherFabricError.Message);
+            Assert.Contains("not a member", unknownNodeError.Message);
+        }
+
+        [Fact]
+        public async Task Reads_writes_and_commands_of_the_binding_go_to_the_element_path()
+        {
+            using NodeScope scope = new(21, 21);
+            scope.Connect();
+            ThingDescription td = new() { Base = NodeUri(scope) };
+            AssetTag typed = Driver.CreateTag(td, "{\"href\":\"1/0x0008/attributes/0\",\"matterv:type\":\"matterv:uint8\",\"matterv:timedRequest\":500}", "lamp", 1, "Level", null, null);
+            AssetTag untyped = Driver.CreateTag(td, "{\"href\":\"1/0x0008/attributes/0\"}", "lamp", 1, "Level", null, null);
+
+            Assert.Equal(OfflineSession.Reason, (await Assert.ThrowsAsync<InvalidOperationException>(() => Controller.ReadAsync(typed))).Message);
+            Assert.Equal(OfflineSession.Reason, (await Assert.ThrowsAsync<InvalidOperationException>(() => Controller.WriteAsync(typed, 128))).Message);
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => Controller.WriteAsync(typed, 256));
+            await Assert.ThrowsAsync<ArgumentException>(() => Controller.WriteAsync(untyped, 1));
+
+            AssetActionResult result = await Controller.ExecuteActionAsync(Action(InstanceName(scope), new GenericForm { Href = "1/0x0008/commands/0" }), [(byte)128, (ushort)10]);
+            Assert.False(result.IsSuccess);
+            Assert.Equal(OfflineSession.Reason, result.Status);
+        }
+
+        [Theory]
+        [InlineData("{\"href\":\"1/6/commands/1\"}")]
+        [InlineData("{\"href\":\"1/6/events/0\"}")]
+        [InlineData("{\"href\":\"1/6/attributes/0\",\"matterv:scale\":0}")]
+        public void Forms_of_properties_must_address_attributes_with_valid_terms(string form)
+        {
+            Assert.Throws<ArgumentException>(() => Driver.CreateTag(new ThingDescription { Base = "matter://0123456789ABCDEF-0000000000000001/" }, form, "lamp", 1, "OnOff", null, null));
+        }
+
         /// <summary>
         /// Encodes a Matter onboarding payload (spec 5.1.3) as the base-38 string the driver
         /// expects after the "MT:" prefix: 3 bytes become 5 characters, the trailing 2 bytes 4.
@@ -382,6 +448,16 @@ namespace Opc.Ua.Edge.Translator.Tests
             }
 
             return method;
+        }
+
+        private static string InstanceName(NodeScope scope) => $"{Controller.CompressedFabricId:X16}-{scope.Node.NodeId:X16}";
+
+        private static string NodeUri(NodeScope scope) => $"matter://{InstanceName(scope)}/";
+
+        private static MethodState Action(string thingName, params GenericForm[] forms)
+        {
+            BaseObjectState parent = new(null) { BrowseName = new QualifiedName(thingName) };
+            return new MethodState(parent) { BrowseName = new QualifiedName("command"), Handle = new List<GenericForm>(forms) };
         }
 
         private static string ReadShared(string path)

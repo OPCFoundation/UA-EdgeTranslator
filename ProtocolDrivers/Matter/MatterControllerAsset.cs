@@ -19,6 +19,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         public readonly Fabric _fabric;
         private readonly ServiceDiscovery _serviceDiscovery;
         private readonly BluetoothCommissioner _commissioner;
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _thingNodes = new();
 
         public bool IsConnected { get; private set; } = false;
 
@@ -44,6 +45,12 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
 
         private void ConnectCore(string ipAddress, int port)
         {
+            if (MatterProtocolBinding.TryParseNodeUri(ipAddress, out ulong compressedFabricId, out ulong nodeId))
+            {
+                ConnectOperationalNode(compressedFabricId, nodeId);
+                return;
+            }
+
             string[] ipParts = ipAddress.Split(['/']);
 
             try
@@ -102,6 +109,174 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             IsConnected = false;
         }
 
+        /// <summary>The compressed fabric identifier of the fabric of the controller.</summary>
+        public ulong CompressedFabricId => BinaryPrimitives.ReadUInt64BigEndian(_fabric.CompressedFabricId);
+
+        /// <summary>Records which node a Thing Description, named <paramref name="thingName"/>, describes.</summary>
+        public void RegisterThing(string thingName, string instanceName)
+        {
+            _thingNodes[thingName] = instanceName;
+        }
+
+        /// <summary>
+        /// A node of a node URI is commissioned already, by the controller or another administrator,
+        /// so it is only checked to be a member of our fabric and connected when its address is known.
+        /// </summary>
+        private void ConnectOperationalNode(ulong compressedFabricId, ulong nodeId)
+        {
+            string instanceName = MatterProtocolBinding.FormatInstanceName(compressedFabricId, nodeId);
+            if (compressedFabricId != CompressedFabricId)
+            {
+                throw new Exception($"Failed to connect to Matter device: Node {instanceName} belongs to another fabric than the controller's fabric {CompressedFabricId:X16}.");
+            }
+
+            Matter.Core.Node node = _fabric.Nodes.Values.FirstOrDefault(n => n.NodeId == nodeId);
+            if (node == null)
+            {
+                throw new Exception($"Failed to connect to Matter device: Node {instanceName} is not a member of the controller's fabric.");
+            }
+
+            if (node.LastKnownIpAddress != null)
+            {
+                IsConnected = node.Connect(_fabric);
+            }
+        }
+
+        /// <summary>
+        /// Finds a node by the operational instance name, by the name of the Thing Description that
+        /// describes it, or by its device name.
+        /// </summary>
+        private Matter.Core.Node FindNode(string identity)
+        {
+            if (identity == null)
+            {
+                return null;
+            }
+
+            if (_thingNodes.TryGetValue(identity, out string instanceName))
+            {
+                identity = instanceName;
+            }
+
+            if (MatterProtocolBinding.TryParseInstanceName(identity, out ulong compressedFabricId, out ulong nodeId))
+            {
+                return (compressedFabricId == CompressedFabricId) ? _fabric.Nodes.Values.FirstOrDefault(n => n.NodeId == nodeId) : null;
+            }
+
+            return _fabric.Nodes.Values.FirstOrDefault(n => n.Name == identity);
+        }
+
+        private Matter.Core.Node ConnectNode(string identity)
+        {
+            Matter.Core.Node node = FindNode(identity);
+            if (node == null)
+            {
+                IsConnected = false;
+                throw new Exception($"Node {identity} not found");
+            }
+
+            if (!node.Connect(_fabric))
+            {
+                IsConnected = false;
+                throw new Exception($"Failed to connect to Node {identity}");
+            }
+
+            IsConnected = true;
+            return node;
+        }
+
+        private object ReadBindingAttribute(MatterAssetTag tag)
+        {
+            Matter.Core.Node node = ConnectNode(tag.Entity ?? tag.Name);
+            MatterElementPath path = tag.Path;
+            object raw = node.ReadAttributeValue(_fabric, path.Endpoint, path.ClusterId, path.ElementId, tag.FabricFiltered);
+            return MatterProtocolBinding.DecodeValue(tag.MatterType, raw, tag.Scale, tag.Offset);
+        }
+
+        private void WriteBindingAttribute(MatterAssetTag tag, object value)
+        {
+            if (tag.MatterType == null)
+            {
+                throw new ArgumentException($"{MatterProtocolBinding.TypeTerm} is required to write attribute {tag.Address}.");
+            }
+
+            object encoded = MatterProtocolBinding.EncodeValue(tag.MatterType, value, tag.Scale, tag.Offset);
+            Matter.Core.Node node = ConnectNode(tag.Entity ?? tag.Name);
+            MatterElementPath path = tag.Path;
+            string response = node.WriteAttribute(_fabric, path.Endpoint, path.ClusterId, path.ElementId, encoded, tag.TimedRequestTimeoutMs);
+            if (response != "success")
+            {
+                throw new Exception($"Failed to write attribute {tag.Address} on Node {tag.Entity ?? tag.Name} with {response}!");
+            }
+        }
+
+        /// <summary>
+        /// Finds the command that a Form of an Action addresses with an element path, and the timeout of
+        /// its Timed Request from <c>matterv:timedRequest</c>, or the default for <c>xsd:timedCommand</c>.
+        /// </summary>
+        internal static bool TryGetCommandForm(MethodState method, out MatterElementPath path, out ushort? timedRequestTimeoutMs)
+        {
+            path = null;
+            timedRequestTimeoutMs = null;
+            if (method.Handle is not IEnumerable<GenericForm> forms)
+            {
+                return false;
+            }
+
+            foreach (GenericForm form in forms)
+            {
+                if (MatterProtocolBinding.TryParseElementPath(form.Href, out MatterElementPath formPath) && (formPath.Kind == MatterElementKind.Command))
+                {
+                    path = formPath;
+                    object timedRequest = null;
+                    form.AdditionalData?.TryGetValue(MatterProtocolBinding.TimedRequestTerm, out timedRequest);
+                    timedRequestTimeoutMs = MatterProtocolBinding.ReadTimedRequest(timedRequest, form.Href);
+                    break;
+                }
+            }
+
+            if ((path != null) && (timedRequestTimeoutMs == null) && forms.Any(f => f.Type == TypeString.TimedCommand))
+            {
+                timedRequestTimeoutMs = Matter.Core.Node.DefaultTimedRequestTimeoutMs;
+            }
+
+            return path != null;
+        }
+
+        private AssetActionResult InvokeBindingCommand(MethodState method, IList<object> inputArgs, MatterElementPath path, ushort? timedRequestTimeoutMs)
+        {
+            string thingName = method.Parent?.BrowseName.Name;
+            Matter.Core.Node node;
+            try
+            {
+                node = ConnectNode(thingName);
+            }
+            catch (Exception ex)
+            {
+                return AssetActionResult.Failure(ex.Message);
+            }
+
+            // the fields of the command in the order of their context tags; null leaves a field out
+            object[] parameters = inputArgs?.ToArray() ?? [];
+
+            Matter.Core.Node.MatterCommandResult result;
+            try
+            {
+                result = node.InvokeCommand(_fabric, path.Endpoint, path.ClusterId, path.ElementId, parameters, timedRequestTimeoutMs);
+            }
+            catch (Exception ex)
+            {
+                return AssetActionResult.Failure(ex.Message);
+            }
+
+            if (!result.IsSuccess)
+            {
+                return AssetActionResult.Failure(result.Status);
+            }
+
+            return AssetActionResult.Success(result.Status, (result.ResponseFields != null) ? [result.ResponseFields] : null);
+        }
+
         public string GetRemoteEndpoint()
         {
             return string.Empty;
@@ -109,6 +284,11 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
 
         private object ReadCore(AssetTag tag)
         {
+            if (tag is MatterAssetTag { Path: not null } bindingTag)
+            {
+                return ReadBindingAttribute(bindingTag);
+            }
+
             // find the node in the fabric
             string[] nameParts = tag.Name.Split([':']);
             Matter.Core.Node node = _fabric.Nodes.Values.FirstOrDefault(n => n.Name == nameParts[0]);
@@ -134,6 +314,12 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
 
         private void WriteCore(AssetTag tag, object value)
         {
+            if (tag is MatterAssetTag { Path: not null } bindingTag)
+            {
+                WriteBindingAttribute(bindingTag, value);
+                return;
+            }
+
             // find the node in the fabric
             string[] nameParts = tag.Name.Split([':']);
             Matter.Core.Node node = _fabric.Nodes.Values.FirstOrDefault(n => n.Name == nameParts[0]);
@@ -142,7 +328,11 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                 if (node.Connect(_fabric))
                 {
                     IsConnected = true;
-                    string response = node.WriteAttribute(_fabric, 1, nameParts[1], 0, uint.Parse(value.ToString()));
+
+                    // without a type, the value is written as an unsigned integer
+                    string matterType = (tag as MatterAssetTag)?.MatterType;
+                    object encoded = (matterType != null) ? MatterProtocolBinding.EncodeValue(matterType, value) : uint.Parse(value.ToString());
+                    string response = node.WriteAttribute(_fabric, 1, nameParts[1], 0, encoded);
                     if (response != "success")
                     {
                         throw new Exception($"Failed to write attribute {tag.Address} on Node {tag.Name} with {response}!");
@@ -200,14 +390,15 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                     bool attribute = false;
                     if (inputArgs.Count() > 0)
                     {
-                        // command or attribute?
-                        if (method.InputArguments.Value[0].Name == "attribute")
+                        // command or attribute? Without argument declarations, the first argument is the command.
+                        string firstArgument = ArgumentName(method, 0);
+                        if (firstArgument == "attribute")
                         {
                             attribute = true;
                         }
                         else
                         {
-                            if (method.InputArguments.Value[0].Name != "command")
+                            if ((firstArgument != null) && (firstArgument != "command"))
                             {
                                 throw new Exception("First argument must be 'command' for commands or 'attribute' for attribute writes.");
                             }
@@ -217,7 +408,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                                 parameters = new object[inputArgs.Count() - 1];
                                 for (int i = 1; i < inputArgs.Count(); i++)
                                 {
-                                    switch (method.InputArguments.Value[i].Name)
+                                    switch (ArgumentName(method, i))
                                     {
                                         case "subjects": parameters[i - 1] = new ulong[] { _fabric.RootNodeId }; break;
                                         case "targets": parameters[i - 1] = new AccessControlTarget[] { new AccessControlTarget() { Cluster = targetClusterId } }; break;
@@ -396,7 +587,8 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                     string compressedFabricId = parts[0];
                     string nodeId = parts[1];
 
-                    if (BinaryPrimitives.ReadUInt64BigEndian(_fabric.CompressedFabricId).ToString("X4") != compressedFabricId)
+                    // compare the IDs as numbers, so that neither case nor leading zeros matter
+                    if (!ulong.TryParse(compressedFabricId, System.Globalization.NumberStyles.AllowHexSpecifier, System.Globalization.CultureInfo.InvariantCulture, out ulong fabricId) || (fabricId != CompressedFabricId))
                     {
                         Console.WriteLine($"Ignoring node from different fabric: {instanceName}");
                         continue;
@@ -449,9 +641,21 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
 
         public Task<AssetActionResult> ExecuteActionAsync(MethodState method, IList<object> inputArgs, CancellationToken cancellationToken = default)
         {
+            if (TryGetCommandForm(method, out MatterElementPath path, out ushort? timedRequestTimeoutMs))
+            {
+                return Task.FromResult(InvokeBindingCommand(method, inputArgs, path, timedRequestTimeoutMs));
+            }
+
             IList<object> outputArgs = null;
-            string status = ExecuteActionCore(method, inputArgs, ref outputArgs);
+            string status = ExecuteActionCore(method, inputArgs ?? [], ref outputArgs);
             return Task.FromResult(AssetActionResult.FromOutputs(status, outputArgs));
+        }
+
+        /// <summary>The name of an input argument, or null when the method does not declare its arguments.</summary>
+        private static string ArgumentName(MethodState method, int index)
+        {
+            ArrayOf<Argument>? arguments = method.InputArguments?.Value;
+            return ((arguments != null) && (index < arguments.Value.Count)) ? arguments.Value[index].Name : null;
         }
     }
 }

@@ -1,6 +1,6 @@
 namespace Opc.Ua.Edge.Translator.ProtocolDrivers
 {
-    using Newtonsoft.Json;
+    using Newtonsoft.Json.Linq;
     using Opc.Ua.Edge.Translator.Interfaces;
     using Opc.Ua.Edge.Translator.Models;
     using System;
@@ -13,7 +13,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
     {
         public string Scheme => "matter";
 
-        public string WoTBindingUri => "https://www.w3.org/2019/wot/matter";
+        public string WoTBindingUri => MatterProtocolBinding.BindingNamespace;
 
         private readonly MatterControllerAsset _matterController = new();
 
@@ -31,12 +31,23 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         public async Task<AssetConnection> CreateAndConnectAssetAsync(ThingDescription td, CancellationToken cancellationToken = default)
         {
             byte unitId = 1;
-            unitId = 1;
 
-            string[] address = td.Base.Split(['/']);
+            if (MatterProtocolBinding.TryParseNodeUri(td.Base, out ulong compressedFabricId, out ulong nodeId))
+            {
+                // a node of our fabric, addressed by its operational instance name
+                await _matterController.ConnectAsync(td.Base, 0, cancellationToken).ConfigureAwait(false);
+                if (td.Name != null)
+                {
+                    _matterController.RegisterThing(td.Name, MatterProtocolBinding.FormatInstanceName(compressedFabricId, nodeId));
+                }
+
+                return new AssetConnection(_matterController, unitId);
+            }
+
+            string[] address = td.Base?.Split(['/']) ?? [];
             if ((address.Length != 5) || (address[0] != "matter:"))
             {
-                throw new Exception("Expected Matter device address in the format matter://DeviceName/ThreadNetworkDataset/MatterDeviceCommissioningQRCode!");
+                throw new Exception("Expected a Matter node URI in the format matter://{CompressedFabricId}-{NodeId}/ or a Matter device address in the format matter://DeviceName/ThreadNetworkDataset/MatterDeviceCommissioningQRCode!");
             }
 
             // check if we can reach the Matter asset
@@ -54,19 +65,53 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             string mappedUAExpandedNodeId,
             string mappedUAFieldPath)
         {
-            GenericForm matterForm = JsonConvert.DeserializeObject<GenericForm>(form.ToString());
+            JObject formObject = JObject.Parse(form.ToString());
+            MatterAssetTag tag;
 
-            return new AssetTag()
+            if (MatterProtocolBinding.TryParseElementPath((string)formObject["href"], out MatterElementPath path))
             {
-                Name = variableId,
-                Address = matterForm.Href,
-                UnitID = unitId,
-                Type = matterForm.Type.ToString(),
-                PollingInterval = (int)matterForm.PollingTime,
-                MappedUAExpandedNodeID = mappedUAExpandedNodeId,
-                MappedUAFieldPath = mappedUAFieldPath
-            };
+                if (path.Kind != MatterElementKind.Attribute)
+                {
+                    throw new ArgumentException($"The Form of property '{variableId}' must address an attribute, but '{formObject["href"]}' addresses {path.Kind.ToString().ToLowerInvariant()}s.");
+                }
 
+                tag = MatterProtocolBinding.CreateTag(formObject, path);
+                tag.Entity = NodeIdentity(td?.Base);
+            }
+            else
+            {
+                // the cluster is named by the variable, see MatterControllerAsset.ReadCore
+                GenericForm matterForm = formObject.ToObject<GenericForm>();
+                tag = new MatterAssetTag()
+                {
+                    Address = matterForm.Href,
+                    Type = matterForm.Type.ToString(),
+                    MatterType = (formObject["type"] != null) ? MatterProtocolBinding.FromLegacyType(matterForm.Type) : null,
+                    PollingInterval = (int)matterForm.PollingTime,
+                };
+            }
+
+            tag.Name = variableId;
+            tag.UnitID = unitId;
+            tag.MappedUAExpandedNodeID = mappedUAExpandedNodeId;
+            tag.MappedUAFieldPath = mappedUAFieldPath;
+
+            return tag;
+        }
+
+        /// <summary>
+        /// The node that a Thing Description describes: the operational instance name of a node URI,
+        /// or the device name of the commissioning address.
+        /// </summary>
+        private static string NodeIdentity(string baseUri)
+        {
+            if (MatterProtocolBinding.TryParseNodeUri(baseUri, out ulong compressedFabricId, out ulong nodeId))
+            {
+                return MatterProtocolBinding.FormatInstanceName(compressedFabricId, nodeId);
+            }
+
+            string[] address = baseUri?.Split(['/']) ?? [];
+            return ((address.Length == 5) && (address[0] == "matter:")) ? address[2] : null;
         }
     }
 }

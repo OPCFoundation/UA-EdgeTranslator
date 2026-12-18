@@ -7,6 +7,7 @@
     using Serilog;
     using System;
     using System.Collections.Generic;
+    using System.Globalization;
     using System.Threading.Tasks;
     using static OCPPCentralSystem.WebsocketJsonMiddlewareOCPP;
 
@@ -276,9 +277,17 @@
 
                         break;
 
-                    default:
+                    // requests whose response has no fields
+                    case "DiagnosticsStatusNotification":
+                    case "FirmwareStatusNotification":
 
                         break;
+
+                    default:
+
+                        Log.Logger.Error($"Action {action} from chargepoint {cpId} is not implemented.");
+
+                        return Task.FromResult(BuildCallError(correlationId, "NotImplemented", $"Action {action} is not implemented."));
                 }
 
                 return Task.FromResult(JsonConvert.SerializeObject(new JArray
@@ -288,244 +297,138 @@
                     JObject.Parse(responsePayload) // payload
                 }));
             }
+            catch (JsonException ex)
+            {
+                Log.Logger.Error("Exception: " + ex.Message);
+
+                return Task.FromResult(BuildCallError(correlationId, "FormationViolation", ex.Message));
+            }
             catch (Exception ex)
             {
                 Log.Logger.Error("Exception: " + ex.Message);
 
-                return Task.FromResult(JsonConvert.SerializeObject(new JArray
-                {
-                    4, // messageTypeId for error response
-                    correlationId, // correlationId from request
-                    "500", // error code
-                    ex.Message, // error description
-                    string.Empty // empty payload
-                }));
+                return Task.FromResult(BuildCallError(correlationId, "InternalError", ex.Message));
             }
         }
 
-        public static bool SendCentralStationCommand(string cpId, string action, string[] arguments)
+        /// <summary>
+        /// Builds the OCPP 1.6 request for a central system command from its string inputs, which
+        /// follow the charge point ID.
+        /// </summary>
+        /// <exception cref="ArgumentException">The command is not part of OCPP 1.6 or an input is invalid.</exception>
+        public static OCPPRequest BuildCentralSystemRequest(string action, string[] arguments)
         {
-            string requestPayload = "{}";
-
-            if (OCPPCentralSystemAsset.ChargePoints.ContainsKey(cpId))
+            switch (action)
             {
-                Log.Logger.Information("Sending command " + action + " to chargepoint " + cpId);
-            }
-            else
-            {
-                Log.Logger.Error("Chargepoint " + cpId + " not found. Cannot send command: " + action);
-                return false;
-            }
+                case "ChangeAvailability":
 
-            try
-            {
-                // switching based on OCPP action name
-                switch (action)
-                {
-                    case "ChangeAvailability":
+                    return new OCPPRequest(action, new JObject
+                    {
+                        ["connectorId"] = OCPPArguments.RequiredInt(arguments, 0, action, "ConnectorId"),
+                        ["type"] = OCPPArguments.OneOf(OCPPArguments.Required(arguments, 1, action, "Type"), action, "Type", "Inoperative", "Operative")
+                    });
 
-                        if (arguments.Length < 2)
+                case "ChangeConfiguration":
+
+                    return new OCPPRequest(action, new JObject
+                    {
+                        ["key"] = OCPPArguments.Required(arguments, 0, action, "Key"),
+                        ["value"] = OCPPArguments.Optional(arguments, 1) ?? string.Empty
+                    });
+
+                case "ClearCache":
+
+                    return new OCPPRequest(action, new JObject());
+
+                case "GetConfiguration":
+
+                    // without keys, the charge point reports all configuration keys
+                    JObject getConfiguration = new();
+                    JArray keys = new();
+                    for (int i = 0; i < (arguments?.Length ?? 0); i++)
+                    {
+                        string key = OCPPArguments.Optional(arguments, i);
+                        if (key != null)
                         {
-                            Log.Logger.Error("ChangeAvailability requires at least 2 arguments: connectorId and type.");
-                            return false;
+                            keys.Add(key);
                         }
+                    }
 
-                        ChangeAvailabilityRequest changeAvailabilityRequest = new();
-                        changeAvailabilityRequest.ConnectorId = int.Parse(arguments[0]);
-                        changeAvailabilityRequest.Type = (Availability)Enum.Parse(typeof(Availability), arguments[1], true);
+                    if (keys.Count > 0)
+                    {
+                        getConfiguration["key"] = keys;
+                    }
 
-                        Log.Logger.Information("Changing availability of connector " + changeAvailabilityRequest.ConnectorId + " on chargepoint " + cpId + " to " + changeAvailabilityRequest.Type.ToString());
+                    return new OCPPRequest(action, getConfiguration);
 
-                        requestPayload = JsonConvert.SerializeObject(changeAvailabilityRequest);
+                case "RemoteStartTransaction":
 
-                        break;
+                    return new OCPPRequest(action, new JObject
+                    {
+                        ["idTag"] = OCPPArguments.Required(arguments, 0, action, "IdTag")
+                    });
 
-                    case "ChangeConfiguration":
+                case "RemoteStopTransaction":
 
-                        if (arguments.Length < 2)
+                    return new OCPPRequest(action, new JObject
+                    {
+                        ["transactionId"] = OCPPArguments.RequiredInt(arguments, 0, action, "TransactionId")
+                    });
+
+                case "Reset":
+
+                    string resetType = OCPPArguments.Optional(arguments, 0);
+
+                    return new OCPPRequest(action, new JObject
+                    {
+                        ["type"] = (resetType == null) ? "Hard" : OCPPArguments.OneOf(resetType, action, "Type", "Hard", "Soft")
+                    });
+
+                case "UnlockConnector":
+
+                    return new OCPPRequest(action, new JObject
+                    {
+                        ["connectorId"] = OCPPArguments.RequiredInt(arguments, 0, action, "ConnectorId")
+                    });
+
+                case "SetChargingProfile":
+
+                    int connectorId = OCPPArguments.RequiredInt(arguments, 0, action, "ConnectorId");
+                    JObject period = new()
+                    {
+                        ["startPeriod"] = 0,
+                        ["limit"] = OCPPArguments.RequiredDecimal(arguments, 1, action, "Limit")
+                    };
+
+                    int? numberPhases = OCPPArguments.OptionalInt(arguments, 2, action, "NumberOfPhases");
+                    if (numberPhases.HasValue)
+                    {
+                        period["numberPhases"] = numberPhases.Value;
+                    }
+
+                    // a ChargePointMaxProfile is only allowed on connector 0, which is the charge point itself
+                    return new OCPPRequest(action, new JObject
+                    {
+                        ["connectorId"] = connectorId,
+                        ["csChargingProfiles"] = new JObject
                         {
-                            Log.Logger.Error("ChangeConfiguration requires at least 2 arguments: key and value.");
-                            return false;
-                        }
-
-                        ChangeConfigurationRequest changeConfigRequest = new();
-                        changeConfigRequest.Key = arguments[0];
-                        changeConfigRequest.Value = arguments[1];
-
-                        Log.Logger.Information($"ChangeConfiguration requested on chargepoint {cpId}: {changeConfigRequest.Key} = {changeConfigRequest.Value}");
-
-                        requestPayload = JsonConvert.SerializeObject(changeConfigRequest);
-
-                        break;
-
-                    case "ClearCache":
-
-                        Log.Logger.Information($"ClearCache requested on chargepoint {cpId}");
-
-                        requestPayload = JsonConvert.SerializeObject(new ClearCacheRequest());
-
-                        break;
-
-                    case "GetConfiguration":
-
-                        GetConfigurationRequest getConfigRequest = new();
-
-                        if (arguments.Length > 0)
-                        {
-                            getConfigRequest.Key = arguments;
-                        }
-
-                        else
-                        {
-                            getConfigRequest.Key = Array.Empty<string>(); // Empty list if no keys provided
-                        }
-
-                        Log.Logger.Information($"GetConfiguration requested on chargepoint {cpId} for keys: {string.Join(", ", getConfigRequest.Key ?? Array.Empty<string>())}");
-
-                        requestPayload = JsonConvert.SerializeObject(getConfigRequest);
-
-                        break;
-
-                    case "RemoteStartTransaction":
-
-                        if (arguments.Length < 1)
-                        {
-                            Log.Logger.Error("RemoteStartTransaction requires at least 1 argument: idTag.");
-                            return false;
-                        }
-
-                        RemoteStartTransactionRequest remoteStartRequest = new()
-                        {
-                            IdTag = arguments[0]
-                        };
-
-                        Log.Logger.Information($"RemoteStartTransaction requested on chargepoint {cpId} for idTag: {remoteStartRequest.IdTag}");
-
-                        requestPayload = JsonConvert.SerializeObject(remoteStartRequest);
-
-                        break;
-
-                    case "RemoteStopTransaction":
-
-                        if (arguments.Length < 1)
-                        {
-                            Log.Logger.Error("RemoteStopTransaction requires at least 1 argument: transactionId.");
-                            return false;
-                        }
-
-                        RemoteStopTransactionRequest remoteStopRequest = new();
-                        remoteStopRequest.TransactionId = int.Parse(arguments[0]);
-
-                        Log.Logger.Information($"RemoteStopTransaction requested on chargepoint {cpId} for transactionId: {remoteStopRequest.TransactionId}");
-
-                        requestPayload = JsonConvert.SerializeObject(remoteStopRequest);
-
-                        break;
-
-                    case "Reset":
-
-                        ResetRequest resetRequest = new();
-                        resetRequest.Type = ResetType.Hard;
-
-                        Log.Logger.Information($"Reset requested on chargepoint {cpId} type: {resetRequest.Type}");
-
-                        requestPayload = JsonConvert.SerializeObject(resetRequest);
-
-                        break;
-
-                    case "UnlockConnector":
-
-                        if (arguments.Length < 1)
-                        {
-                            Log.Logger.Error("UnlockConnector requires at least 1 argument: connectorId.");
-                            return false;
-                        }
-
-                        UnlockConnectorRequest unlockRequest = new();
-                        unlockRequest.ConnectorId = int.Parse(arguments[0]);
-
-                        Log.Logger.Information($"UnlockConnector requested on chargepoint {cpId} for connectorId: {unlockRequest.ConnectorId}");
-
-                        requestPayload = JsonConvert.SerializeObject(unlockRequest);
-
-                        break;
-
-                    case "SetChargingProfile":
-
-                            if (arguments.Length < 3)
+                            ["chargingProfileId"] = 1,
+                            ["stackLevel"] = 1,
+                            ["chargingProfilePurpose"] = (connectorId == 0) ? "ChargePointMaxProfile" : "TxDefaultProfile",
+                            ["chargingProfileKind"] = "Absolute",
+                            ["chargingSchedule"] = new JObject
                             {
-                                Log.Logger.Error("SetChargingProfile requires at least 3 arguments: connectorId, limit and number of phases.");
-                                return false;
+                                ["startSchedule"] = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
+                                ["chargingRateUnit"] = "W",
+                                ["chargingSchedulePeriod"] = new JArray { period }
                             }
+                        }
+                    });
 
-                            SetChargingProfileRequest setChargingProfileRequest = new() {
-                                ConnectorId = int.Parse(arguments[0]),
-                                CSChargingProfiles = new ChargingProfile() {
-                                    ChargingProfileId = 1,
-                                    StackLevel = 1,
-                                    ChargingProfilePurpose = ChargingProfilePurpose.ChargePointMaxProfile,
-                                    ChargingProfileKind = ChargingProfileKind.Absolute,
-                                    ChargingSchedule = new ChargingSchedule() {
-                                        ChargingRateUnit = ChargingRateUnit.W,
-                                        ChargingSchedulePeriod = new List<ChargingSchedulePeriod>() {
-                                            new ChargingSchedulePeriod() {
-                                                StartPeriod = 0,
-                                                Limit = int.Parse(arguments[1]),
-                                                NumberPhases = int.Parse(arguments[2])
-                                            }
-                                        }
-                                    }
-                                }
-                            };
+                default:
 
-                            Log.Logger.Information($"SetChargingProfile requested on chargepoint {cpId} for connector {setChargingProfileRequest.ConnectorId}, purpose {setChargingProfileRequest.CSChargingProfiles.ChargingProfilePurpose}, profile ID {setChargingProfileRequest.CSChargingProfiles.ChargingProfileId}");
-
-                            requestPayload = JsonConvert.SerializeObject(setChargingProfileRequest);
-
-                        break;
-
-                    default:
-
-                        break;
-                }
-
-                string serializedCommand = JsonConvert.SerializeObject(new JArray
-                {
-                    2, // messageTypeId for request
-                    Guid.NewGuid().ToString("N"), // correlationId for request
-                    JObject.Parse(requestPayload) // payload
-                });
-
-                PendingMessages.Enqueue(new QueuedMessage { Destination = cpId, Payload = serializedCommand });
-
-                return true;
+                    throw new ArgumentException($"{action} is not a command of OCPP 1.6.");
             }
-            catch (Exception ex)
-            {
-                Log.Logger.Error("Exception: " + ex.Message);
-
-                return false;
-            }
-        }
-
-        public static Task ProcessErrorPayloadAsync(string cpId, string payload)
-        {
-            Log.Logger.Error("Error processing payload for chargepoint " + cpId + " - " + payload);
-            return Task.CompletedTask;
-        }
-
-        public static Task ProcessResponsePayloadAsync(string cpId, string correlationId, string payload)
-        {
-            try
-            {
-                Log.Logger.Information("Response for chargepoint " + cpId + ": " + payload);
-            }
-            catch (Exception ex)
-            {
-                Log.Logger.Error("Exception: " + ex.Message);
-            }
-
-            return Task.CompletedTask;
         }
     }
 }

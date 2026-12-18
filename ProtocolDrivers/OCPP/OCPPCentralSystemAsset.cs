@@ -110,23 +110,27 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             // TODO: Implement the write logic to the charge point
         }
 
-        private string ExecuteActionCore(MethodState method, IList<object> inputArgs, ref IList<object> outputArgs)
+        /// <summary>
+        /// The response time allowed for an action: <c>ocppv:timeout</c> of its form, in milliseconds,
+        /// or the default of the central system.
+        /// </summary>
+        internal static TimeSpan GetActionTimeout(MethodState method)
         {
-            if (inputArgs.Count > 0)
+            if (method?.Handle is IEnumerable<GenericForm> forms)
             {
-                if (WebsocketJsonMiddlewareOCPP.ExecuteCommand(inputArgs[0].ToString(), method.BrowseName.Name, inputArgs.Select(arg => arg?.ToString()).ToArray(), outputArgs?.Select(arg => arg?.ToString()).ToArray() ?? Array.Empty<string>()))
+                foreach (GenericForm form in forms)
                 {
-                    return "Action executed successfully.";
-                }
-                else
-                {
-                    throw new Exception("Failed to execute action: " + method.BrowseName.Name);
+                    if ((form?.AdditionalData != null)
+                        && form.AdditionalData.TryGetValue(OCPPProtocolDriver.TimeoutTerm, out object value)
+                        && long.TryParse(value?.ToString(), out long milliseconds)
+                        && (milliseconds > 0))
+                    {
+                        return TimeSpan.FromMilliseconds(milliseconds);
+                    }
                 }
             }
-            else
-            {
-                throw new ArgumentException("No input arguments provided for action: " + method.BrowseName.Name);
-            }
+
+            return WebsocketJsonMiddlewareOCPP.DefaultCallTimeout;
         }
 
         public Task ConnectAsync(string ipAddress, int port, CancellationToken cancellationToken = default)
@@ -158,11 +162,39 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             return Task.CompletedTask;
         }
 
-        public Task<AssetActionResult> ExecuteActionAsync(MethodState method, IList<object> inputArgs, CancellationToken cancellationToken = default)
+        /// <summary>
+        /// Sends the action to the charge point named by the first input, built from the remaining
+        /// inputs, and completes with the payload of the response. The action fails with the error
+        /// code and description of a CALLERROR, or when no response arrives in time.
+        /// </summary>
+        public async Task<AssetActionResult> ExecuteActionAsync(MethodState method, IList<object> inputArgs, CancellationToken cancellationToken = default)
         {
-            IList<object> outputArgs = null;
-            string status = ExecuteActionCore(method, inputArgs, ref outputArgs);
-            return Task.FromResult(AssetActionResult.FromOutputs(status, outputArgs));
+            string action = method.BrowseName.Name;
+
+            if ((inputArgs == null) || (inputArgs.Count == 0) || string.IsNullOrEmpty(inputArgs[0]?.ToString()))
+            {
+                throw new ArgumentException("No charge point ID provided as the first input of action: " + action);
+            }
+
+            string chargePointId = inputArgs[0].ToString();
+            string[] arguments = inputArgs.Skip(1).Select(arg => arg?.ToString()).ToArray();
+
+            OCPPCallResult result;
+            try
+            {
+                result = await WebsocketJsonMiddlewareOCPP.ExecuteCommandAsync(chargePointId, action, arguments, GetActionTimeout(method), cancellationToken).ConfigureAwait(false);
+            }
+            catch (InvalidOperationException ex)
+            {
+                throw new Exception($"Failed to execute action {action}: {ex.Message}", ex);
+            }
+
+            if (result.IsSuccess)
+            {
+                return AssetActionResult.Success("success", new List<object> { result.Payload });
+            }
+
+            return AssetActionResult.Failure($"{action} failed: {result}");
         }
     }
 }

@@ -1,6 +1,7 @@
 ﻿
 namespace Matter.Core
 {
+    using Newtonsoft.Json.Linq;
     using System;
 
     [Flags]
@@ -152,6 +153,170 @@ namespace Matter.Core
             }
 
             return result;
+        }
+
+        /// <summary>
+        /// Parse a WriteResponse TLV payload and return the first unsuccessful status of its
+        /// AttributeStatusIBs, or success when every attribute was written.
+        /// </summary>
+        public static StatusResponseResult ParseWriteResponse(MatterTLV payload)
+        {
+            StatusResponseResult result = new() { ImStatus = ImStatus.Success };
+
+            payload.OpenStructure();
+            while (!payload.IsEndContainerNext())
+            {
+                int? tag = payload.PeekTagNumber();
+                if ((tag != 0) || (payload.PeekElementType() != (byte)ElementType.Array))
+                {
+                    payload.GetObject(tag);
+                    continue;
+                }
+
+                payload.OpenArray(0);   // WriteResponses
+                while (!payload.IsEndContainerNext())
+                {
+                    payload.OpenStructure(null);    // AttributeStatusIB
+                    while (!payload.IsEndContainerNext())
+                    {
+                        int? innerTag = payload.PeekTagNumber();
+                        if ((innerTag == 1) && (payload.PeekElementType() == (byte)ElementType.Structure))
+                        {
+                            StatusResponseResult attributeStatus = ReadStatusIB(payload, 1);
+                            if (result.IsSuccess && !attributeStatus.IsSuccess)
+                            {
+                                result = attributeStatus;
+                            }
+                        }
+                        else
+                        {
+                            payload.GetObject(innerTag);    // AttributePathIB
+                        }
+                    }
+
+                    payload.CloseContainer();
+                }
+
+                payload.CloseContainer();
+            }
+
+            payload.CloseContainer();
+
+            return result;
+        }
+
+        /// <summary>
+        /// Parse an InvokeResponse TLV payload. Returns the first unsuccessful CommandStatusIB, or success,
+        /// and gives the fields of a response command, decoded by <see cref="MatterTlvJson"/>, in
+        /// <paramref name="responseFields"/>, which is null when the node answered with a status only.
+        /// </summary>
+        public static StatusResponseResult ParseInvokeResponse(MatterTLV payload, out JToken responseFields)
+        {
+            StatusResponseResult result = new() { ImStatus = ImStatus.Success };
+            responseFields = null;
+
+            payload.OpenStructure();
+            while (!payload.IsEndContainerNext())
+            {
+                int? tag = payload.PeekTagNumber();
+                if ((tag != 1) || (payload.PeekElementType() != (byte)ElementType.Array))
+                {
+                    payload.GetObject(tag);
+                    continue;
+                }
+
+                payload.OpenArray(1);   // InvokeResponses
+                while (!payload.IsEndContainerNext())
+                {
+                    payload.OpenStructure(null);    // InvokeResponseIB
+                    while (!payload.IsEndContainerNext())
+                    {
+                        int? ibTag = payload.PeekTagNumber();
+                        bool isStructure = payload.PeekElementType() == (byte)ElementType.Structure;
+                        if ((ibTag == 0) && isStructure)
+                        {
+                            payload.OpenStructure(0);   // CommandDataIB
+                            while (!payload.IsEndContainerNext())
+                            {
+                                int? dataTag = payload.PeekTagNumber();
+                                if (dataTag == 1)
+                                {
+                                    responseFields = MatterTlvJson.ReadElement(payload, 1);
+                                }
+                                else
+                                {
+                                    payload.GetObject(dataTag); // CommandPathIB
+                                }
+                            }
+
+                            payload.CloseContainer();
+                            responseFields ??= new JObject();
+                        }
+                        else if ((ibTag == 1) && isStructure)
+                        {
+                            payload.OpenStructure(1);   // CommandStatusIB
+                            while (!payload.IsEndContainerNext())
+                            {
+                                int? statusTag = payload.PeekTagNumber();
+                                if ((statusTag == 1) && (payload.PeekElementType() == (byte)ElementType.Structure))
+                                {
+                                    StatusResponseResult commandStatus = ReadStatusIB(payload, 1);
+                                    if (result.IsSuccess && !commandStatus.IsSuccess)
+                                    {
+                                        result = commandStatus;
+                                    }
+                                }
+                                else
+                                {
+                                    payload.GetObject(statusTag);   // CommandPathIB
+                                }
+                            }
+
+                            payload.CloseContainer();
+                        }
+                        else
+                        {
+                            payload.GetObject(ibTag);
+                        }
+                    }
+
+                    payload.CloseContainer();
+                }
+
+                payload.CloseContainer();
+            }
+
+            payload.CloseContainer();
+
+            return result;
+        }
+
+        private static StatusResponseResult ReadStatusIB(MatterTLV payload, int tag)
+        {
+            ImStatus status = ImStatus.Success;
+            ushort? clusterStatus = null;
+
+            payload.OpenStructure(tag);
+            while (!payload.IsEndContainerNext())
+            {
+                int? statusTag = payload.PeekTagNumber();
+                if (statusTag == TAG_STATUS)
+                {
+                    status = (ImStatus)payload.GetUnsignedInt(TAG_STATUS);
+                }
+                else if (statusTag == TAG_CLUSTER_STATUS)
+                {
+                    clusterStatus = checked((ushort)payload.GetUnsignedInt(TAG_CLUSTER_STATUS));
+                }
+                else
+                {
+                    payload.GetObject(statusTag);
+                }
+            }
+
+            payload.CloseContainer();
+
+            return new StatusResponseResult { ImStatus = status, ClusterStatus = clusterStatus };
         }
     }
 }

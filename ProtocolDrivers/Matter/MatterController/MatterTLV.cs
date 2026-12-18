@@ -104,7 +104,9 @@ namespace Matter.Core
         public MatterTLV AddUTF8String(byte tagNumber, string value)
         {
             var utf8String = Encoding.UTF8.GetBytes(value);
-            var stringLength = value.Length;
+
+            // The length prefix counts octets, not characters.
+            var stringLength = utf8String.Length;
 
             if (stringLength <= 255)
             {
@@ -328,17 +330,23 @@ namespace Matter.Core
 
         public MatterTLV AddObject(byte tagNumber, object value)
         {
-            if (value is bool)
+            if (value is null)
+            {
+                _values.Add((byte)(ElementType.ContextSpecific | ElementType.Null));
+                _values.Add(tagNumber);
+            }
+            else if (value is bool)
             {
                 AddBool(tagNumber, (bool)value);
             }
             else if (value is uint || value is ulong || value is ushort || value is byte)
             {
-                AddUInt64(tagNumber, (ulong)value);
+                // A boxed value can only be unboxed to its own type, so convert instead.
+                AddUInt64(tagNumber, Convert.ToUInt64(value));
             }
             else if (value is int || value is long || value is short || value is sbyte)
             {
-                AddInt64(tagNumber, (long)value);
+                AddInt64(tagNumber, Convert.ToInt64(value));
             }
             else if (value is float)
             {
@@ -465,21 +473,65 @@ namespace Matter.Core
 
         public bool GetBoolean(int? tag)
         {
-            var selectedByte = _values[_pointer++];
+            byte elementType = PeekElementType();
 
-            if ((selectedByte != (byte)(ElementType.ContextSpecific | ElementType.True)) && (selectedByte != (byte)(ElementType.ContextSpecific | ElementType.False)))
+            if ((elementType != (byte)ElementType.True) && (elementType != (byte)ElementType.False))
             {
                 throw new Exception("Expected Boolean not found");
             }
 
-            bool value = selectedByte == (byte)(ElementType.ContextSpecific | ElementType.True);
+            ReadControlAndTag(tag);
 
-            if (_values[_pointer++] != (byte)tag)
+            return elementType == (byte)ElementType.True;
+        }
+
+        public float GetFloat(int? tag)
+        {
+            if (PeekElementType() != (byte)ElementType.Float)
+            {
+                throw new Exception("Expected Float not found");
+            }
+
+            ReadControlAndTag(tag);
+
+            float value = BitConverter.ToSingle(_values.GetRange(_pointer, 4).ToArray(), 0);
+            _pointer += 4;
+
+            return value;
+        }
+
+        public double GetDouble(int? tag)
+        {
+            if (PeekElementType() != (byte)ElementType.Double)
+            {
+                throw new Exception("Expected Double not found");
+            }
+
+            ReadControlAndTag(tag);
+
+            double value = BitConverter.ToDouble(_values.GetRange(_pointer, 8).ToArray(), 0);
+            _pointer += 8;
+
+            return value;
+        }
+
+        /// <summary>
+        /// Consumes the control octet and a context tag, which is compared with <paramref name="tag"/>
+        /// unless that is null.
+        /// </summary>
+        private void ReadControlAndTag(int? tag)
+        {
+            int tagControl = _values[_pointer++] >> 5;
+            if (tagControl != 0x01)
+            {
+                return;
+            }
+
+            byte actualTag = _values[_pointer++];
+            if ((tag is not null) && (actualTag != (byte)tag))
             {
                 throw new Exception("Expected tag number not found");
             }
-
-            return value;
         }
 
         public byte[] GetOctetString(int? tag)
@@ -698,6 +750,16 @@ namespace Matter.Core
                 case (byte)ElementType.True:
                 case (byte)ElementType.False:
                     return GetBoolean(tag);
+
+                case (byte)ElementType.Float:
+                    return GetFloat(tag);
+
+                case (byte)ElementType.Double:
+                    return GetDouble(tag);
+
+                case (byte)ElementType.Null:
+                    ReadControlAndTag(tag);
+                    return null;
 
                 case (byte)ElementType.SByte:
                 case (byte)ElementType.Short:

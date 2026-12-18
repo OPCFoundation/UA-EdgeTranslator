@@ -1,11 +1,14 @@
 namespace Opc.Ua.Edge.Translator.Tests
 {
+    using Newtonsoft.Json.Linq;
+    using OCPPCentralSystem;
     using OCPPCentralSystem.Models;
     using Opc.Ua;
     using Opc.Ua.Edge.Translator.Interfaces;
     using Opc.Ua.Edge.Translator.Models;
     using Opc.Ua.Edge.Translator.ProtocolDrivers;
     using System;
+    using System.Collections.Generic;
     using System.Linq;
     using System.Threading.Tasks;
     using Xunit;
@@ -24,7 +27,7 @@ namespace Opc.Ua.Edge.Translator.Tests
         public void The_driver_advertises_the_ocpp_binding()
         {
             Assert.Equal("ocpp", Driver.Scheme);
-            Assert.Equal("https://www.w3.org/2019/wot/ocpp", Driver.WoTBindingUri);
+            Assert.Equal("https://www.w3.org/2026/wot/ocpp", Driver.WoTBindingUri);
         }
 
         [Fact]
@@ -191,6 +194,27 @@ namespace Opc.Ua.Edge.Translator.Tests
             Assert.Contains("Reset", error.Message);
         }
 
+        [Fact]
+        public async Task Actions_take_the_reset_type_and_the_ocpp2_variables_as_inputs()
+        {
+            ThingDescription td = await Driver.BrowseAndGenerateTDAsync("charger", "ocpp://unknown-" + Guid.NewGuid().ToString("N"));
+
+            Assert.Contains("Type", td.Actions["Reset"].Input.Properties.Keys);
+            Assert.Contains("Component", td.Actions["SetVariables"].Input.Properties.Keys);
+            Assert.Contains("Variable", td.Actions["GetVariables"].Input.Properties.Keys);
+            Assert.Contains("Response", td.Actions["Reset"].Output.Properties.Keys);
+        }
+
+        [Fact]
+        public void The_response_time_of_an_action_is_the_timeout_of_its_form()
+        {
+            Assert.Equal(TimeSpan.FromMilliseconds(1500), OCPPCentralSystemAsset.GetActionTimeout(Method("Reset", new JValue(1500))));
+            Assert.Equal(TimeSpan.FromMilliseconds(2500), OCPPCentralSystemAsset.GetActionTimeout(Method("Reset", "2500")));
+            Assert.Equal(WebsocketJsonMiddlewareOCPP.DefaultCallTimeout, OCPPCentralSystemAsset.GetActionTimeout(Method("Reset", new JValue(0))));
+            Assert.Equal(WebsocketJsonMiddlewareOCPP.DefaultCallTimeout, OCPPCentralSystemAsset.GetActionTimeout(Method("Reset")));
+            Assert.Equal(WebsocketJsonMiddlewareOCPP.DefaultCallTimeout, OCPPCentralSystemAsset.GetActionTimeout(null));
+        }
+
         private static async Task<IAsset> CreateAssetAsync()
         {
             AssetConnection connection = await Driver.CreateAndConnectAssetAsync(new ThingDescription { Base = "ocpp://charger" });
@@ -201,6 +225,13 @@ namespace Opc.Ua.Edge.Translator.Tests
             new() { Name = name, Address = $"ocpp://{scope.Id}?{connector}", Type = "String" };
 
         private static MethodState Method(string name) => new(null) { BrowseName = new QualifiedName(name) };
+
+        private static MethodState Method(string name, object timeout)
+        {
+            MethodState method = Method(name);
+            method.Handle = new List<GenericForm> { new() { Href = "ocpp://charger", AdditionalData = new() { [OCPPProtocolDriver.TimeoutTerm] = timeout } } };
+            return method;
+        }
 
         /// <summary>Registers a uniquely named charge point for the duration of a test.</summary>
         private sealed class ChargePointScope : IDisposable

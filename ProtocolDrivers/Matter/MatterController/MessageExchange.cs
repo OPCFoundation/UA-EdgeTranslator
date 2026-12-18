@@ -106,7 +106,11 @@ namespace Matter.Core
             return await WaitForNextMessageAsync().ConfigureAwait(false);
         }
 
-        public async Task<MessageFrame> SendTimedCommandAsync(ushort timeoutMs, ushort endpoint, uint cluster, ushort command, object[] parameters = null)
+        /// <summary>
+        /// Sends a Timed Request that opens a window of <paramref name="timeoutMs"/> for the following
+        /// Write or Invoke Request of this exchange. Returns null when the node accepted it, else the reason.
+        /// </summary>
+        public async Task<string> SendTimedRequestAsync(ushort timeoutMs)
         {
             var payload = new MatterTLV();
             payload.AddStructure();
@@ -115,6 +119,10 @@ namespace Matter.Core
             payload.EndContainer();           // Close the structure
 
             MessageFrame timedResponse = await SendAndReceiveMessageAsync(payload, 1, ProtocolOpCode.TimedRequest).ConfigureAwait(false);
+            if (MessageFrame.IsError(timedResponse) || (timedResponse.MessagePayload.ApplicationPayload == null))
+            {
+                return "TimedRequest failed.";
+            }
 
             var status = StatusResponseResult.Parse(timedResponse.MessagePayload.ApplicationPayload);
             if (!status.IsSuccess)
@@ -122,10 +130,21 @@ namespace Matter.Core
                 string diag = $"TimedRequest denied: {status.ImStatus}"
                             + (status.ClusterStatus.HasValue ? $", ClusterStatus=0x{status.ClusterStatus.Value:X4}" : string.Empty);
                 Console.WriteLine(diag);
+                return diag;
+            }
+
+            return null;
+        }
+
+        public async Task<MessageFrame> SendTimedCommandAsync(ushort timeoutMs, ushort endpoint, uint cluster, uint command, object[] parameters = null)
+        {
+            if (await SendTimedRequestAsync(timeoutMs).ConfigureAwait(false) != null)
+            {
                 return null;
             }
 
-            return await SendCommandAsync(endpoint, cluster, command, parameters).ConfigureAwait(false);
+            // The Invoke Request must declare that it follows the Timed Request.
+            return await SendCommandAsync(endpoint, cluster, command, parameters, timed: true).ConfigureAwait(false);
         }
 
         public class AccessControlTarget
@@ -133,7 +152,7 @@ namespace Matter.Core
             public ulong Cluster { get; set; }
         }
 
-        public async Task<MessageFrame> SendCommandAsync(ushort endpoint, uint cluster, ushort command, object[] parameters = null, bool timed = false)
+        public async Task<MessageFrame> SendCommandAsync(ushort endpoint, uint cluster, uint command, object[] parameters = null, bool timed = false)
         {
             var payload = new MatterTLV();
             payload.AddStructure();
@@ -144,7 +163,7 @@ namespace Matter.Core
             payload.AddList(0);         // Command Path
             payload.AddUInt16(0, endpoint);
             payload.AddUInt32(1, cluster);
-            payload.AddUInt16(2, command);
+            payload.AddUInt32(2, command);
             payload.EndContainer();
 
             if ((parameters != null) && (parameters.Length > 0))
@@ -184,7 +203,8 @@ namespace Matter.Core
                             payload.EndContainer();
                             break;
                         case bool bo:       payload.AddBool(i, bo); break;
-                        case double d:      payload.AddUInt64(i, ulong.Parse(d.ToString())); break; // not a bug: We convert WoT numbers to OPC UA doubles to Matter unsigned integers!
+                        case float f:       payload.AddFloat(i, f); break;
+                        case double d:      AddNumber(payload, i, d); break;
                         default:            throw new NotSupportedException($"Parameter type {param.GetType()} is not supported.");
                     }
                 }
@@ -198,6 +218,26 @@ namespace Matter.Core
             payload.EndContainer();     // Close the structure
 
             return await SendAndReceiveMessageAsync(payload, 1, ProtocolOpCode.InvokeRequest).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// WoT numbers arrive as OPC UA doubles. Whole numbers become Matter unsigned or signed
+        /// integers, as most command fields are, and only fractional numbers are sent as doubles.
+        /// </summary>
+        internal static void AddNumber(MatterTLV payload, byte tag, double value)
+        {
+            if ((value == Math.Floor(value)) && (value >= 0) && (value <= ulong.MaxValue))
+            {
+                payload.AddUInt64(tag, (ulong)value);
+            }
+            else if ((value == Math.Floor(value)) && (value >= long.MinValue) && (value < 0))
+            {
+                payload.AddInt64(tag, (long)value);
+            }
+            else
+            {
+                payload.AddDouble(tag, value);
+            }
         }
 
         private async Task SendAsync(MessagePayload message)
