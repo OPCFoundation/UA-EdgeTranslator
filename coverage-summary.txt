@@ -1,17 +1,17 @@
 Summary
-  Generated on: 12/18/2026 - 03:38:52
-  Coverage date: 12/18/2026 - 03:38:48
+  Generated on: 12/18/2026 - 04:10:42
+  Coverage date: 12/18/2026 - 04:10:39
   Parser: Cobertura
   Assemblies: 17
   Classes: 200
   Files: 143
-  Line coverage: 85.9%
-  Covered lines: 20230
-  Uncovered lines: 3310
+  Line coverage: 85.8%
+  Covered lines: 20206
+  Uncovered lines: 3334
   Coverable lines: 23540
   Total lines: 57907
-  Branch coverage: 76.7% (12899 of 16813)
-  Covered branches: 12899
+  Branch coverage: 76.6% (12884 of 16813)
+  Covered branches: 12884
   Total branches: 16813
   Method coverage: 93.4% (2161 of 2313)
   Full method coverage: 67.1% (1553 of 2313)
@@ -20,7 +20,7 @@ Summary
   Total methods: 2313
 
 BACNetDriver                                                           87.7%
-  Opc.Ua.Edge.Translator.ProtocolDrivers.BACNetAsset                   75.2%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.BACNetAsset                   75.4%
   Opc.Ua.Edge.Translator.ProtocolDrivers.BACnetCodec                     99%
   Opc.Ua.Edge.Translator.ProtocolDrivers.BACNetConditionAsset           100%
   Opc.Ua.Edge.Translator.ProtocolDrivers.BACnetConnection              74.6%
@@ -164,7 +164,7 @@ Siemens                                                                91.2%
   Opc.Ua.Edge.Translator.ProtocolDrivers.SiemensAsset                  94.8%
   Opc.Ua.Edge.Translator.ProtocolDrivers.SiemensProtocolDriver         95.8%
 
-UAEdgeTranslator                                                       82.5%
+UAEdgeTranslator                                                       82.2%
   Opc.Ua.Cloud.ConsoleTelemetry                                        98.7%
   Opc.Ua.Cloud.Library.Models.Category                                  100%
   Opc.Ua.Cloud.Library.Models.Nodeset                                   100%
@@ -230,7 +230,7 @@ UAEdgeTranslator                                                       82.5%
   Opc.Ua.Edge.Translator.TlsServerCertificates                         65.3%
   Opc.Ua.Edge.Translator.TranslatorSettings                            87.1%
   Opc.Ua.Edge.Translator.UACloudLibraryClient                          89.8%
-  Opc.Ua.Edge.Translator.UANodeManager                                 77.6%
+  Opc.Ua.Edge.Translator.UANodeManager                                 76.3%
   Opc.Ua.Edge.Translator.UANodeManagerFactory                           100%
   Opc.Ua.Edge.Translator.UAServer                                      97.4%
   Opc.Ua.Edge.Translator.VariantConversion                             93.7%
