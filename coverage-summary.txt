@@ -1,26 +1,26 @@
 Summary
-  Generated on: 12/17/2026 - 16:56:35
-  Coverage date: 12/17/2026 - 16:56:32
+  Generated on: 12/18/2026 - 03:38:52
+  Coverage date: 12/18/2026 - 03:38:48
   Parser: Cobertura
   Assemblies: 17
-  Classes: 199
-  Files: 142
-  Line coverage: 85.8%
-  Covered lines: 19981
-  Uncovered lines: 3282
-  Coverable lines: 23263
-  Total lines: 57193
-  Branch coverage: 76.7% (12649 of 16490)
-  Covered branches: 12649
-  Total branches: 16490
-  Method coverage: 93.3% (2136 of 2287)
-  Full method coverage: 67.1% (1535 of 2287)
-  Covered methods: 2136
-  Fully covered methods: 1535
-  Total methods: 2287
+  Classes: 200
+  Files: 143
+  Line coverage: 85.9%
+  Covered lines: 20230
+  Uncovered lines: 3310
+  Coverable lines: 23540
+  Total lines: 57907
+  Branch coverage: 76.7% (12899 of 16813)
+  Covered branches: 12899
+  Total branches: 16813
+  Method coverage: 93.4% (2161 of 2313)
+  Full method coverage: 67.1% (1553 of 2313)
+  Covered methods: 2161
+  Fully covered methods: 1553
+  Total methods: 2313
 
 BACNetDriver                                                           87.7%
-  Opc.Ua.Edge.Translator.ProtocolDrivers.BACNetAsset                   75.4%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.BACNetAsset                   75.2%
   Opc.Ua.Edge.Translator.ProtocolDrivers.BACnetCodec                     99%
   Opc.Ua.Edge.Translator.ProtocolDrivers.BACNetConditionAsset           100%
   Opc.Ua.Edge.Translator.ProtocolDrivers.BACnetConnection              74.6%
@@ -40,7 +40,7 @@ BACNetDriver                                                           87.7%
   Opc.Ua.Edge.Translator.ProtocolDrivers.BACnetUri                     93.7%
   Opc.Ua.Edge.Translator.ProtocolDrivers.BACnetWriter                   100%
 
-Beckhoff                                                               89.2%
+Beckhoff                                                               89.1%
   Opc.Ua.Edge.Translator.Models.AdsAddress                               80%
   Opc.Ua.Edge.Translator.Models.AdsArrayDimension                      66.6%
   Opc.Ua.Edge.Translator.Models.AdsDataTypeInfo                        85.7%
@@ -53,7 +53,7 @@ Beckhoff                                                               89.2%
   Opc.Ua.Edge.Translator.ProtocolDrivers.AdsStructureTypes             91.1%
   Opc.Ua.Edge.Translator.ProtocolDrivers.AdsSumCommands                  97%
   Opc.Ua.Edge.Translator.ProtocolDrivers.AdsTypeMapping                95.8%
-  Opc.Ua.Edge.Translator.ProtocolDrivers.BeckhoffAsset                 88.2%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.BeckhoffAsset                 88.1%
   Opc.Ua.Edge.Translator.ProtocolDrivers.BeckhoffProtocolDriver        84.2%
 
 HTTPClient                                                              100%
@@ -93,9 +93,10 @@ LoRaWAN                                                                60.8%
   Opc.Ua.Edge.Translator.ProtocolDrivers.LoRaWANProtocolDriver         73.4%
   Opc.Ua.Edge.Translator.ProtocolDrivers.RouterConfigStore             92.4%
 
-Matter                                                                 92.9%
-  Opc.Ua.Edge.Translator.ProtocolDrivers.MatterControllerAsset           92%
-  Opc.Ua.Edge.Translator.ProtocolDrivers.MatterProtocolDriver           100%
+Matter                                                                 91.9%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.MatterControllerAsset         89.3%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.MatterProtocolBinding           96%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.MatterProtocolDriver            95%
 
 Mitsubishi                                                             81.4%
   Opc.Ua.Edge.Translator.Models.McAddress                                92%
@@ -122,9 +123,9 @@ ModbusTCP                                                              90.2%
   Opc.Ua.Edge.Translator.ProtocolDrivers.ModbusTCPAsset                89.9%
   Opc.Ua.Edge.Translator.ProtocolDrivers.ModbusTCPProtocolDriver       91.4%
 
-OCPP                                                                     97%
-  Opc.Ua.Edge.Translator.ProtocolDrivers.OCPPCentralSystemAsset        91.4%
-  Opc.Ua.Edge.Translator.ProtocolDrivers.OCPPProtocolDriver            98.4%
+OCPP                                                                   96.2%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.OCPPCentralSystemAsset        88.5%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.OCPPProtocolDriver            98.5%
 
 OPCUA                                                                  98.7%
   Opc.Ua.Edge.Translator.ProtocolDrivers.BrowsedNode                    100%
