@@ -83,7 +83,7 @@ The following southbound asset interfaces (a.k.a. protocol drivers) are supporte
 
 Other southbound asset interfaces can easily be added by implementing the IAsset interface (for runtime interaction with the asset) as well as the IProtocolDriver interface (for asset onboarding). 
 
-There is also a tool provided (UA-WoTGenerator) that can convert from an OPC UA nodeset file (with instance variable nodes defined in it), an AutomationML file, a Beckhoff TwinCAT module class file, a Rockwell Studio 5000 tag CSV export, a Mitsubishi GX Works3 global label export, an Asset Admin Shell file, or a Siemens TIA Portal project file (via TIA Openness) to a WoT Thing Model file. See [Generating WoT Thing Descriptions from PLC Engineering Tools](#generating-wot-thing-descriptions-from-plc-engineering-tools) below for details.
+There is also a tool provided (UA-WoTGenerator) that can convert from an OPC UA nodeset file (with instance variable nodes defined in it), an AutomationML file, a Beckhoff TwinCAT module class file, a Rockwell Studio 5000 tag CSV export, a Mitsubishi GX Works3 global label export, a Schneider Electric EcoStruxure Control Expert or Machine Expert export, an Asset Admin Shell file, or a Siemens TIA Portal project file (via TIA Openness) to a WoT Thing Model file. See [Generating WoT Thing Descriptions from PLC Engineering Tools](#generating-wot-thing-descriptions-from-plc-engineering-tools) below for details.
 
 Additionally, a browser-based tool (UA-WoTMapper) is provided that lets you interactively map the properties of a WoT Thing Model onto the types of an OPC UA information models via drag & drop. See [UA WoT Mapper](#ua-wot-mapper) below for details. The same mapping is built into the translator's dashboard as the [Projections](#projections-projections) page, which maps onto the running server's types and applies the result directly.
 
@@ -920,6 +920,8 @@ It currently supports input from:
 | Beckhoff TwinCAT | `*.tmc` (TwinCAT Module Class) | ADS / `AdsForm` |
 | Rockwell Studio 5000 / RSLogix 5000 | `*.csv` (tag / UDT export) | EtherNet/IP (`EIPForm`) |
 | Mitsubishi GX Works3 | `*.csv`, `*.txt` (global label export) | MC protocol (`McForm`) |
+| Schneider Electric EcoStruxure Control Expert / Unity Pro | `*.xsy` (variables export), `*.xef`, `*.zef` (application exchange file) | Modbus TCP (`ModbusForm`) |
+| Schneider Electric EcoStruxure Machine Expert | `*.xml` (PLCopen XML export) | Modbus TCP (`ModbusForm`) |
 | Generic Modbus point list (Azure IoT format) | `*.csv` | Modbus TCP (`ModbusForm`) |
 | Siemens TIA Portal V15.1..V21 | `*.ap15_1`, `*.ap16` .. `*.ap21` (project file) | S7Comm (`S7Form`) |
 | OPC UA | `*.NodeSet2.xml` | OPC UA (`GenericForm`) |
@@ -930,7 +932,7 @@ The tool scans its **current working directory**, processes every recognised fil
 
 ### Building the UA-WoTGenerator Tool
 
-`UA-WoTGenerator` multi-targets `net48` (.NET Framework 4.8) and `net11.0`, x64 only. The `net48` build is what loads the Siemens TIA Openness API (Openness is x64-only and ships as .NET Framework assemblies); the `net11.0` build is used by the other importers (AutomationML, Beckhoff TMC, Rockwell CSV, Mitsubishi GX Works3 labels, Modbus CSV, OPC UA NodeSet2, AAS).
+`UA-WoTGenerator` multi-targets `net48` (.NET Framework 4.8) and `net11.0`, x64 only. The `net48` build is what loads the Siemens TIA Openness API (Openness is x64-only and ships as .NET Framework assemblies); the `net11.0` build is used by the other importers (AutomationML, Beckhoff TMC, Rockwell CSV, Mitsubishi GX Works3 labels, Schneider Electric exports, Modbus CSV, OPC UA NodeSet2, AAS).
 
 ```powershell
 cd UA-EdgeTranslator
@@ -976,6 +978,23 @@ Each generated `*.td.jsonld` can then be uploaded to UA Edge Translator via the 
 4. The tool emits `<fileName>.tm.jsonld` following the [W3C WoT MC protocol binding](https://w3c.github.io/wot-binding-templates/bindings/protocols/mc/), with the `base` `mc://{{address}}:{{port}}/` and `mcv:series` `iQ-R`. Change `mcv:series` for another controller series (on iQ-F, for example, the device numbers of `X` and `Y` are octal). Each label assigned to a device becomes a property whose form addresses that device (`./D100:REAL`, `./X10:BOOL`). The GX Works3 types `Bit`, `Word [Signed]`, `Word [Unsigned]/Bit String [16-bit]`, `Double Word [Signed]`, `Double Word [Unsigned]/Bit String [32-bit]`, `FLOAT [Single Precision]`, `FLOAT [Double Precision]`, `Time`, `String(n)` and `String [Unicode](n)` map to `mcv:BOOL`, `INT`, `WORD`, `DINT`, `DWORD`, `REAL`, `LREAL`, `TIME`, `STRING` and `WSTRING`; the IEC names (`INT`, `ARRAY [0..9] OF REAL`, ...) are read too. Arrays such as `Word [Signed](0..9)` become `array` properties with an `mcv:elementCount`; multi-dimensional arrays are flattened. Labels on the input devices `X` and `DX` are read-only, and label comments become property descriptions.
 
 > The MC protocol device commands address devices, not labels. Labels without a device assignment (in label memory) are skipped with a console message, as are constants, timers and counters, bits of word devices (`D100.3`), digit-specified devices (`K4M0`), and module access and link direct devices (`U3E0\G100`, `J1\W100`). Structured labels are skipped as well, because GX Works3 assigns a device to each member in the **Structure Device Setting**, which the label export does not contain. When the members of a structure occupy consecutive words of one device, describe it by hand with an `mcv:structureDefinition` (see the Mitsubishi driver note under [Installation](#installation)).
+
+### Schneider Electric (EcoStruxure Control Expert / Machine Expert) — exporting the variables
+
+Modicon controllers serve their located memory through their Modbus TCP server, so the Schneider importer produces a Thing Model for the Modbus TCP driver, with the `base` `modbus+tcp://{{address}}:{{port}}/1` (Schneider recommends unit ID 1 to reach the application memory of the CPU; the default port is 502).
+
+1. Export the variables:
+   * **EcoStruxure Control Expert / Unity Pro** (M340, M580, Premium, Quantum): in the **Data Editor**, select the variables and use **File → Export** to write a variables file (`*.XSY`), or export the whole application with **File → Export Project** (`*.XEF`, or `*.ZEF` with the DTM configuration). The working project (`*.STU`) and archive (`*.STA`) are binary and cannot be read.
+   * **EcoStruxure Machine Expert** (M241, M251, M262, LMC): right-click the application or the global variable lists in the **Devices** tree and use **Project → Export PLCopenXML…** (`*.xml`).
+2. Drop the exported file next to `UA-WoTGenerator.exe` and run it. A `*.xsy`, `*.xef` or `*.zef` whose root element is `VariablesExchangeFile` or `FEFExchangeFile`, and a `*.xml` in the PLCopen TC6 namespace (except `*.NodeSet2.xml`), is read as a Schneider export; other XML files are ignored.
+3. The tool emits `<fileName>.tm.jsonld` following the [W3C WoT Modbus binding](https://w3c.github.io/wot-binding-templates/bindings/protocols/modbus/). Each located variable becomes a writable, observable property polled every second:
+   * `%MWi` becomes the holding register `i`. Control Expert overlaps `%MDi` and `%MFi` with `%MWi` and `%MWi+1`, so they start at register `i`; Machine Expert (CODESYS) counts `%MDi` in double words and `%MLi` in long words, so they start at register `2i` and `4i`.
+   * `%Mi` bits of Control Expert (`EBOOL`/`BOOL`) become the coil `i`.
+   * `INT`, `UINT`/`WORD`, `DINT`, `UDINT`/`DWORD`, `REAL`, `LINT`, `ULINT`/`LWORD` and `LREAL` map to `xsd:short`, `xsd:unsignedShort`, `xsd:integer`, `xsd:unsignedInt`, `xsd:float`, `xsd:long`, `xsd:unsignedLong` and `xsd:double`. `TIME` becomes an `xsd:unsignedInt` in milliseconds and `LTIME` an `xsd:unsignedLong` in nanoseconds. Integer properties carry the range of their type, and variable comments become property descriptions.
+   * Schneider controllers store the low word of a 32- or 64-bit value first, so those forms declare `modv:mostSignificantByte: true` and `modv:mostSignificantWord: false` (CDAB).
+   * One-dimensional arrays of up to 256 elements become one property per element, named `<name>_<index>`.
+
+> Only located variables are reachable over Modbus. Unlocated variables are counted in the console summary but not imported; locate the ones you need on `%MW` (or `%M`). Variables on I/O objects (`%I`, `%Q`, `%IW`, `%QW`, topological addresses), constants (`%KW`), system objects (`%S`, `%SW`), bits of words (`%MW10.3`) and byte-addressed memory (`%MX`, `%MB`) are skipped with a console message, as are derived data types (DDTs, structures, function blocks), multi-dimensional or larger arrays, 8-bit types, the BCD-coded `DATE`, `TOD` and `DT`, and strings (Schneider controllers store the first character in the low byte of a register, which the Modbus binding reads the other way round). Machine Expert serves no coils, so its `BOOL` variables are skipped too.
 
 ### Siemens (TIA Portal V15.1..V21) — using the project file directly
 

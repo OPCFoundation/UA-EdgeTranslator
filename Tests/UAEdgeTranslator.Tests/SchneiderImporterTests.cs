@@ -1,0 +1,298 @@
+namespace Opc.Ua.Edge.Translator.Tests
+{
+    using Newtonsoft.Json;
+    using Newtonsoft.Json.Linq;
+    using Opc.Ua.Edge.Translator.Models;
+    using Opc.Ua.Edge.Translator.ProtocolDrivers;
+    using Opc.Ua.Edge.Translator.Tools;
+    using System;
+    using System.Collections.Generic;
+    using System.IO;
+    using System.IO.Compression;
+    using System.Linq;
+    using System.Xml.Linq;
+    using Xunit;
+
+    /// <summary>
+    /// The UA-WoTGenerator Schneider Electric import turns Control Expert exchange files and Machine Expert
+    /// PLCopen XML exports into Thing Models that follow the W3C WoT Modbus binding, which the Modbus TCP
+    /// driver onboards.
+    /// </summary>
+    public sealed class SchneiderImporterTests
+    {
+        private static readonly string s_controlExpert = Path.Combine(AppContext.BaseDirectory, "TestData", "Schneider_ControlExpert_Sample.xsy");
+        private static readonly string s_machineExpert = Path.Combine(AppContext.BaseDirectory, "TestData", "Schneider_MachineExpert_Sample.xml");
+
+        private static SchneiderImporter.Result Import(string filename)
+        {
+            return Assert.IsType<SchneiderImporter.Result>(SchneiderImporter.Import(filename));
+        }
+
+        /// <summary>The Thing Description an operator creates from the generated Thing Model on onboarding.</summary>
+        private static ThingDescription Onboard(SchneiderImporter.Result result)
+        {
+            string json = SchneiderImporter.Serialize(result)
+                .Replace("{{address}}", "192.168.10.20")
+                .Replace("{{port}}", "502")
+                .Replace("{{name}}", "Line1")
+                .Replace("tm:ThingModel", "Thing");
+            return JsonConvert.DeserializeObject<ThingDescription>(json);
+        }
+
+        private static JObject Properties(string filename)
+        {
+            return (JObject)JObject.Parse(SchneiderImporter.Serialize(Import(filename)))["properties"];
+        }
+
+        [Fact]
+        public void The_thing_model_declares_the_modbus_binding_and_a_template_base()
+        {
+            SchneiderImporter.Result result = Import(s_controlExpert);
+            JObject tm = JObject.Parse(SchneiderImporter.Serialize(result));
+
+            Assert.Equal(SchneiderTool.ControlExpert, result.Tool);
+            Assert.Contains(tm["@context"], c => c is JObject o && (string)o[SchneiderImporter.ModbusPrefix] == SchneiderImporter.ModbusNamespace);
+            Assert.Equal("tm:ThingModel", (string)Assert.Single((JArray)tm["@type"]));
+            Assert.Equal("urn:Schneider_ControlExpert_Sample", (string)tm["id"]);
+
+            (string host, int port, byte unitId) = ModbusTCPProtocolDriver.ParseBase(Onboard(result).Base);
+            Assert.Equal("192.168.10.20", host);
+            Assert.Equal(502, port);
+            Assert.Equal(1, unitId);
+        }
+
+        [Theory]
+        [InlineData("Schneider_ControlExpert_Sample.xsy", 16)]
+        [InlineData("Schneider_MachineExpert_Sample.xml", 8)]
+        public void Every_property_is_accepted_by_the_modbus_driver(string sample, int count)
+        {
+            ThingDescription td = Onboard(Import(Path.Combine(AppContext.BaseDirectory, "TestData", sample)));
+            ModbusTCPProtocolDriver driver = new();
+
+            Assert.Equal(count, td.Properties.Count);
+            foreach (KeyValuePair<string, Property> property in td.Properties)
+            {
+                object form = Assert.Single(property.Value.Forms);
+                AssetTag tag = driver.CreateTag(td, form, td.Name, 1, property.Key, null, null);
+                Assert.Equal(property.Key, tag.Name);
+                Assert.False(property.Value.ReadOnly);
+            }
+        }
+
+        [Theory]
+        [InlineData("Pump_Run", "10?quantity=1", "xsd:boolean", "Coil", "boolean", null)]
+        [InlineData("Valve_Open", "11?quantity=1", "xsd:boolean", "Coil", "boolean", null)]
+        [InlineData("Tank_Level", "100?quantity=2", "xsd:float", "HoldingRegister", "number", false)]
+        [InlineData("Setpoint", "200?quantity=1", "xsd:short", "HoldingRegister", "integer", null)]
+        [InlineData("Status_Word", "201?quantity=1", "xsd:unsignedShort", "HoldingRegister", "integer", null)]
+        [InlineData("Batch_Count", "202?quantity=2", "xsd:integer", "HoldingRegister", "integer", false)]
+        [InlineData("Total_Energy", "204?quantity=2", "xsd:unsignedInt", "HoldingRegister", "integer", false)]
+        [InlineData("Cycle_Time", "206?quantity=2", "xsd:unsignedInt", "HoldingRegister", "integer", false)]
+        [InlineData("Flow_Total", "208?quantity=4", "xsd:double", "HoldingRegister", "number", false)]
+        [InlineData("Zone_Temp_1", "300?quantity=2", "xsd:float", "HoldingRegister", "number", false)]
+        [InlineData("Zone_Temp_4", "306?quantity=2", "xsd:float", "HoldingRegister", "number", false)]
+        [InlineData("Alarm_Bits_0", "100?quantity=1", "xsd:boolean", "Coil", "boolean", null)]
+        [InlineData("Alarm_Bits_2", "102?quantity=1", "xsd:boolean", "Coil", "boolean", null)]
+        public void Control_Expert_variables_on_M_and_MW_become_coils_and_holding_registers(
+            string name, string href, string modbusType, string entity, string wotType, bool? mostSignificantWord)
+        {
+            AssertProperty(Properties(s_controlExpert), name, href, modbusType, entity, wotType, mostSignificantWord);
+        }
+
+        [Theory]
+        [InlineData("Speed_Setpoint", "0?quantity=1", "xsd:short", "integer", null)]
+        [InlineData("Actual_Speed", "2?quantity=2", "xsd:float", "number", false)]
+        [InlineData("Product_Count", "4?quantity=2", "xsd:unsignedInt", "integer", false)]
+        [InlineData("Energy_Total", "8?quantity=4", "xsd:double", "number", false)]
+        [InlineData("Recipe_0", "20?quantity=1", "xsd:short", "integer", null)]
+        [InlineData("Recipe_2", "22?quantity=1", "xsd:short", "integer", null)]
+        [InlineData("Status", "30?quantity=1", "xsd:unsignedShort", "integer", null)]
+        public void Machine_Expert_counts_MD_in_double_words_and_ML_in_long_words(
+            string name, string href, string modbusType, string wotType, bool? mostSignificantWord)
+        {
+            AssertProperty(Properties(s_machineExpert), name, href, modbusType, "HoldingRegister", wotType, mostSignificantWord);
+        }
+
+        private static void AssertProperty(JObject properties, string name, string href, string modbusType, string entity, string wotType, bool? mostSignificantWord)
+        {
+            JObject property = Assert.IsType<JObject>(properties[name]);
+            JObject form = (JObject)Assert.Single((JArray)property["forms"]);
+
+            Assert.Equal(wotType, (string)property["type"]);
+            Assert.Equal(href, (string)form["href"]);
+            Assert.Equal(modbusType, (string)form["modv:type"]);
+            Assert.Equal(entity, (string)form["modv:entity"]);
+            Assert.True((bool)form["modv:mostSignificantByte"]);
+            Assert.Equal(mostSignificantWord, (bool?)form["modv:mostSignificantWord"]);
+            Assert.Equal(new[] { "readproperty", "writeproperty", "observeproperty" }, ((JArray)form["op"]).Values<string>());
+            Assert.DoesNotContain(property.Descendants().OfType<JProperty>(), p => p.Value.Type == JTokenType.Null);
+        }
+
+        [Fact]
+        public void A_value_Schneider_stores_low_word_first_decodes_through_the_generated_form()
+        {
+            ThingDescription td = Onboard(Import(s_controlExpert));
+            AssetTag tag = new ModbusTCPProtocolDriver().CreateTag(td, Assert.Single(td.Properties["Tank_Level"].Forms), td.Name, 1, "Tank_Level", null, null);
+
+            // 12.5 is 0x41480000: %MW100 holds the low word 0x0000 and %MW101 the high word 0x4148.
+            byte[] wire = ModbusValueCodec.RegistersToWireBytes(new ushort[] { 0x0000, 0x4148 });
+
+            Assert.Equal(12.5f, Assert.IsType<float>(ModbusValueCodec.Decode(tag, wire)));
+        }
+
+        [Fact]
+        public void Comments_become_descriptions_and_integers_carry_the_range_of_their_type()
+        {
+            JObject properties = Properties(s_controlExpert);
+
+            Assert.Equal("Tank level, in percent", (string)properties["Tank_Level"]["description"]);
+            Assert.Equal("Zone temperature, in degrees Celsius", (string)properties["Zone_Temp_3"]["description"]);
+            Assert.Equal("TIME, in milliseconds", (string)properties["Cycle_Time"]["description"]);
+            Assert.Equal(-32768, (long)properties["Setpoint"]["minimum"]);
+            Assert.Equal(32767, (long)properties["Setpoint"]["maximum"]);
+            Assert.Equal(uint.MaxValue, (long)properties["Total_Energy"]["maximum"]);
+            Assert.Null(properties["Tank_Level"]["minimum"]);
+
+            JObject machineExpert = Properties(s_machineExpert);
+            Assert.Equal("Measured conveyor speed, in mm/s", (string)machineExpert["Actual_Speed"]["description"]);
+            Assert.Null(machineExpert["Product_Count"]["description"]);
+        }
+
+        [Theory]
+        [InlineData("Schneider_ControlExpert_Sample.xsy", "Recipe_Name", "low byte")]
+        [InlineData("Schneider_ControlExpert_Sample.xsy", "Start_Button", "I/O object %I0.1.0")]
+        [InlineData("Schneider_ControlExpert_Sample.xsy", "Motor_Cmd", "I/O object %Q0.2.0")]
+        [InlineData("Schneider_ControlExpert_Sample.xsy", "Ready_Bit", "bit %MW201.3 of a word")]
+        [InlineData("Schneider_ControlExpert_Sample.xsy", "Conveyor", "derived data type")]
+        [InlineData("Schneider_ControlExpert_Sample.xsy", "Production_Date", "BCD-coded date")]
+        [InlineData("Schneider_MachineExpert_Sample.xml", "Machine_Ready", "byte-addressed %MX40.0")]
+        [InlineData("Schneider_MachineExpert_Sample.xml", "Mode", "8-bit type")]
+        [InlineData("Schneider_MachineExpert_Sample.xml", "Axis", "derived data type")]
+        [InlineData("Schneider_MachineExpert_Sample.xml", "Start_PB", "I/O object %IX0.0")]
+        [InlineData("Schneider_MachineExpert_Sample.xml", "Operator", "low byte")]
+        [InlineData("Schneider_MachineExpert_Sample.xml", "Matrix", "only arrays of one dimension")]
+        public void Variables_the_modbus_server_does_not_reach_are_reported_with_a_reason(string sample, string name, string reason)
+        {
+            SchneiderImporter.Result result = Import(Path.Combine(AppContext.BaseDirectory, "TestData", sample));
+
+            Assert.Equal(6, result.Skipped.Count);
+            Assert.Contains(result.Skipped, s => s.StartsWith(name + ": ", StringComparison.Ordinal) && s.Contains(reason, StringComparison.Ordinal));
+            Assert.False(result.ThingModel.Properties.ContainsKey(name));
+        }
+
+        [Fact]
+        public void Unlocated_variables_and_structure_members_are_counted_but_not_imported()
+        {
+            SchneiderImporter.Result controlExpert = Import(s_controlExpert);
+            SchneiderImporter.Result machineExpert = Import(s_machineExpert);
+
+            Assert.Equal(2, controlExpert.Unlocated);
+            Assert.False(controlExpert.ThingModel.Properties.ContainsKey("Speed"));
+            Assert.Equal(2, machineExpert.Unlocated);
+            Assert.False(machineExpert.ThingModel.Properties.ContainsKey("Position"));
+            Assert.False(machineExpert.ThingModel.Properties.ContainsKey("iStep"));
+        }
+
+        [Fact]
+        public void An_XEF_and_a_ZEF_import_like_the_variables_export()
+        {
+            string directory = Directory.CreateTempSubdirectory("schneider").FullName;
+            try
+            {
+                XDocument xsy = XDocument.Load(s_controlExpert);
+                XDocument xef = new(new XElement("FEFExchangeFile", xsy.Root.Elements()));
+                string xefFile = Path.Combine(directory, "Water_Treatment.xef");
+                xef.Save(xefFile);
+
+                string zefFile = Path.Combine(directory, "Water_Treatment.zef");
+                using (ZipArchive zip = ZipFile.Open(zefFile, ZipArchiveMode.Create))
+                {
+                    zip.CreateEntryFromFile(xefFile, "Water_Treatment.xef");
+                    zip.CreateEntry("DTMConfiguration/Topology.xml");
+                }
+
+                string expected = Properties(s_controlExpert).ToString();
+                Assert.Equal(expected, Properties(xefFile).ToString());
+                Assert.Equal(expected, Properties(zefFile).ToString());
+                Assert.Equal(SchneiderTool.ControlExpert, Import(zefFile).Tool);
+            }
+            finally
+            {
+                Directory.Delete(directory, true);
+            }
+        }
+
+        [Fact]
+        public void Files_that_are_not_Schneider_exports_are_not_imported()
+        {
+            string directory = Directory.CreateTempSubdirectory("schneider").FullName;
+            try
+            {
+                string otherXml = Path.Combine(directory, "Other.xml");
+                File.WriteAllText(otherXml, "<UANodeSet xmlns=\"http://opcfoundation.org/UA/2011/03/UANodeSet.xsd\" />");
+                string notXml = Path.Combine(directory, "Labels.xml");
+                File.WriteAllText(notXml, "Label Name,Data Type\nA,INT");
+                string notZip = Path.Combine(directory, "Broken.zef");
+                File.WriteAllText(notZip, "not a zip");
+
+                Assert.Null(SchneiderImporter.Import(otherXml));
+                Assert.Null(SchneiderImporter.Import(notXml));
+                Assert.Null(SchneiderImporter.Import(notZip));
+                Assert.Null(SchneiderImporter.Import(Path.Combine(AppContext.BaseDirectory, "TestData", "GX_Works3_Sample_Labels.csv")));
+            }
+            finally
+            {
+                Directory.Delete(directory, true);
+            }
+        }
+
+        [Theory]
+        [InlineData("%MW100", SchneiderTool.ControlExpert, "HoldingRegister", 100)]
+        [InlineData("%MD100", SchneiderTool.ControlExpert, "HoldingRegister", 100)]
+        [InlineData("%MF100", SchneiderTool.ControlExpert, "HoldingRegister", 100)]
+        [InlineData("%m7", SchneiderTool.ControlExpert, "Coil", 7)]
+        [InlineData("%MW100", SchneiderTool.MachineExpert, "HoldingRegister", 100)]
+        [InlineData("%MD100", SchneiderTool.MachineExpert, "HoldingRegister", 200)]
+        [InlineData("%ML100", SchneiderTool.MachineExpert, "HoldingRegister", 400)]
+        public void Addresses_map_onto_modbus_as_each_tool_overlaps_its_memory(string address, SchneiderTool tool, string entity, int offset)
+        {
+            Assert.Null(SchneiderImporter.ParseAddress(address, tool, out SchneiderImporter.ModbusLocation location));
+            Assert.Equal(entity, location.Entity);
+            Assert.Equal(offset, location.Offset);
+        }
+
+        [Theory]
+        [InlineData("%M7", SchneiderTool.MachineExpert)]
+        [InlineData("%ML1", SchneiderTool.ControlExpert)]
+        [InlineData("%MF1", SchneiderTool.MachineExpert)]
+        [InlineData("%KW3", SchneiderTool.ControlExpert)]
+        [InlineData("%SW50", SchneiderTool.ControlExpert)]
+        [InlineData("%MD40000", SchneiderTool.MachineExpert)]
+        [InlineData("MW100", SchneiderTool.ControlExpert)]
+        public void Addresses_the_modbus_server_does_not_serve_are_rejected(string address, SchneiderTool tool)
+        {
+            Assert.NotNull(SchneiderImporter.ParseAddress(address, tool, out SchneiderImporter.ModbusLocation location));
+            Assert.Null(location);
+        }
+
+        [Theory]
+        [InlineData("ARRAY[1..256] OF INT", 1, 256)]
+        [InlineData("ARRAY [ -2 .. 2 ] OF REAL", -2, 5)]
+        public void Arrays_of_up_to_256_elements_are_expanded(string dataType, int lowerBound, int count)
+        {
+            SchneiderImporter.VariableType type = SchneiderImporter.ParseDataType(dataType);
+
+            Assert.NotNull(type.Type);
+            Assert.Equal(lowerBound, type.LowerBound);
+            Assert.Equal(count, type.ElementCount);
+        }
+
+        [Fact]
+        public void Larger_arrays_and_arrays_of_unsupported_types_are_rejected()
+        {
+            Assert.Contains("arrays of up to 256 elements", SchneiderImporter.ParseDataType("ARRAY[0..256] OF INT").Problem, StringComparison.Ordinal);
+            Assert.Null(SchneiderImporter.ParseDataType("ARRAY[0..9] OF STRING").Type);
+            Assert.Null(SchneiderImporter.ParseDataType("ARRAY[0..9] OF T_MOTOR").ElementCount);
+        }
+    }
+}

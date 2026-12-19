@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<VariablesExchangeFile>
+	<fileHeader company="Schneider Automation" product="Control Expert V15.0 - 201016B" dateTime="date_and_time#2024-3-12-10:15:42" content="Variable source file" DTDVersion="41"></fileHeader>
+	<contentHeader name="Water_Treatment" version="0.0.012" dateTime="date_and_time#2024-3-12-10:15:42"></contentHeader>
+	<DDTSource DDTName="T_CONVEYOR" version="0.01" dateTime="dt#2024-03-12-10:10:05">
+		<structure>
+			<variables name="Speed" typeName="INT">
+				<comment>Conveyor speed, in mm/s</comment>
+			</variables>
+			<variables name="Running" typeName="BOOL"></variables>
+		</structure>
+	</DDTSource>
+	<dataBlock>
+		<variables name="Pump_Run" typeName="EBOOL" topologicalAddress="%M10">
+			<comment>Pump running</comment>
+		</variables>
+		<variables name="Valve_Open" typeName="EBOOL" topologicalAddress="%M11">
+			<comment>Inlet valve open command</comment>
+		</variables>
+		<variables name="Tank_Level" typeName="REAL" topologicalAddress="%MF100">
+			<comment>Tank level, in percent</comment>
+		</variables>
+		<variables name="Setpoint" typeName="INT" topologicalAddress="%MW200">
+			<comment>Level setpoint, in 0.1 percent</comment>
+			<variableInit value="500"></variableInit>
+		</variables>
+		<variables name="Status_Word" typeName="WORD" topologicalAddress="%MW201">
+			<comment>Status bits of the treatment line</comment>
+		</variables>
+		<variables name="Batch_Count" typeName="DINT" topologicalAddress="%MD202">
+			<comment>Batches since commissioning</comment>
+		</variables>
+		<variables name="Total_Energy" typeName="UDINT" topologicalAddress="%MD204">
+			<comment>Energy consumed, in kWh</comment>
+		</variables>
+		<variables name="Cycle_Time" typeName="TIME" topologicalAddress="%MD206"></variables>
+		<variables name="Flow_Total" typeName="LREAL" topologicalAddress="%MW208">
+			<comment>Total flow, in m3</comment>
+		</variables>
+		<variables name="Zone_Temp" typeName="ARRAY[1..4] OF REAL" topologicalAddress="%MW300">
+			<comment>Zone temperature, in degrees Celsius</comment>
+		</variables>
+		<variables name="Alarm_Bits" typeName="ARRAY[0..2] OF EBOOL" topologicalAddress="%M100">
+			<comment>Active alarms</comment>
+		</variables>
+		<variables name="Recipe_Name" typeName="string[16]" topologicalAddress="%MW400">
+			<comment>Name of the active recipe</comment>
+		</variables>
+		<variables name="Start_Button" typeName="EBOOL" topologicalAddress="%I0.1.0">
+			<comment>Start push button</comment>
+		</variables>
+		<variables name="Motor_Cmd" typeName="EBOOL" topologicalAddress="%Q0.2.0"></variables>
+		<variables name="Ready_Bit" typeName="BOOL" topologicalAddress="%MW201.3"></variables>
+		<variables name="Conveyor" typeName="T_CONVEYOR" topologicalAddress="%MW500"></variables>
+		<variables name="Production_Date" typeName="DATE" topologicalAddress="%MD510"></variables>
+		<variables name="Internal_Counter" typeName="INT"></variables>
+		<variables name="Motor_1" typeName="T_CONVEYOR"></variables>
+	</dataBlock>
+</VariablesExchangeFile>

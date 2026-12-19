@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="utf-8"?>
+<project xmlns="http://www.plcopen.org/xml/tc6_0200">
+  <fileHeader companyName="Schneider Electric" productName="EcoStruxure Machine Expert" productVersion="V2.2" creationDateTime="2024-03-12T10:15:42.000000" />
+  <contentHeader name="Packaging_Line" modificationDateTime="2024-03-12T10:15:42.000000">
+    <coordinateInfo>
+      <fbd>
+        <scaling x="1" y="1" />
+      </fbd>
+      <ld>
+        <scaling x="1" y="1" />
+      </ld>
+      <sfc>
+        <scaling x="1" y="1" />
+      </sfc>
+    </coordinateInfo>
+  </contentHeader>
+  <types>
+    <dataTypes>
+      <dataType name="ST_Axis">
+        <baseType>
+          <struct>
+            <variable name="Position" address="%MD100">
+              <type>
+                <REAL />
+              </type>
+            </variable>
+          </struct>
+        </baseType>
+      </dataType>
+    </dataTypes>
+    <pous>
+      <pou name="PLC_PRG" pouType="program">
+        <interface>
+          <localVars>
+            <variable name="iStep">
+              <type>
+                <INT />
+              </type>
+            </variable>
+          </localVars>
+        </interface>
+        <body>
+          <ST>
+            <xhtml xmlns="http://www.w3.org/1999/xhtml">iStep := iStep + 1;</xhtml>
+          </ST>
+        </body>
+      </pou>
+    </pous>
+  </types>
+  <instances>
+    <configurations>
+      <configuration name="TM251MESE">
+        <resource name="Application">
+          <globalVars name="GVL_Modbus">
+            <variable name="Speed_Setpoint" address="%MW0">
+              <type>
+                <INT />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml">Conveyor speed setpoint, in mm/s</xhtml>
+              </documentation>
+            </variable>
+            <variable name="Actual_Speed" address="%MD1">
+              <type>
+                <REAL />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml">Measured conveyor speed, in mm/s</xhtml>
+              </documentation>
+            </variable>
+            <variable name="Product_Count" address="%MD2">
+              <type>
+                <UDINT />
+              </type>
+            </variable>
+            <variable name="Energy_Total" address="%ML2">
+              <type>
+                <LREAL />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml">Energy consumed, in kWh</xhtml>
+              </documentation>
+            </variable>
+            <variable name="Recipe" address="%MW20">
+              <type>
+                <array>
+                  <dimension lower="0" upper="2" />
+                  <baseType>
+                    <INT />
+                  </baseType>
+                </array>
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml">Recipe parameters</xhtml>
+              </documentation>
+            </variable>
+            <variable name="Status" address="%MW30">
+              <type>
+                <WORD />
+              </type>
+            </variable>
+            <variable name="Machine_Ready" address="%MX40.0">
+              <type>
+                <BOOL />
+              </type>
+            </variable>
+            <variable name="Mode" address="%MB82">
+              <type>
+                <BYTE />
+              </type>
+            </variable>
+            <variable name="Axis" address="%MW50">
+              <type>
+                <derived name="ST_Axis" />
+              </type>
+            </variable>
+            <variable name="Start_PB" address="%IX0.0">
+              <type>
+                <BOOL />
+              </type>
+            </variable>
+            <variable name="Operator" address="%MW60">
+              <type>
+                <string length="20" />
+              </type>
+            </variable>
+            <variable name="Matrix" address="%MW70">
+              <type>
+                <array>
+                  <dimension lower="0" upper="1" />
+                  <dimension lower="0" upper="1" />
+                  <baseType>
+                    <INT />
+                  </baseType>
+                </array>
+              </type>
+            </variable>
+          </globalVars>
+          <globalVars name="GVL_Constants" constant="true">
+            <variable name="MAX_SPEED">
+              <type>
+                <INT />
+              </type>
+              <initialValue>
+                <simpleValue value="1200" />
+              </initialValue>
+            </variable>
+          </globalVars>
+        </resource>
+      </configuration>
+    </configurations>
+  </instances>
+</project>

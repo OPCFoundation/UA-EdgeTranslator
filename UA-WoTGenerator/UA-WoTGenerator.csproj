@@ -138,6 +138,8 @@
     <None Remove="AMLSimpleExample.aml" />
     <None Remove="GX_Works3_Sample_Labels.csv" />
     <None Remove="Rockwell_Sample_Tags.csv" />
+    <None Remove="Schneider_ControlExpert_Sample.xsy" />
+    <None Remove="Schneider_MachineExpert_Sample.xml" />
     <None Remove="Simple PLC.tmc" />
     <None Remove="Station.NodeSet2.xml" />
   </ItemGroup>
@@ -152,6 +154,12 @@
     <Content Include="Rockwell_Sample_Tags.csv">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
+    <Content Include="Schneider_ControlExpert_Sample.xsy">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Schneider_MachineExpert_Sample.xml">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
     <Content Include="Simple PLC.tmc">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
@@ -164,6 +172,12 @@
     <PackageReference Include="Aml.Engine" Condition="'$(TargetFramework)' != 'net48'" />
     <PackageReference Include="Newtonsoft.Json" />
     <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua.Core" />
+  </ItemGroup>
+
+  <!-- The Schneider importer reads Control Expert .ZEF files, which are zip archives. -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
   </ItemGroup>
 
   <!-- Define AML_ENGINE on TFMs where the Aml.Engine NuGet is supported (i.e. not net48). -->

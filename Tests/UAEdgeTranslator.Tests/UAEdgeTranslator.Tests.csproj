@@ -80,6 +80,13 @@
   <ItemGroup>
     <Compile Include="..\..\UA-WoTGenerator\RockwellCsvImporter.cs" Link="WoTGenerator\RockwellCsvImporter.cs" />
     <Compile Include="..\..\UA-WoTGenerator\GxWorks3LabelImporter.cs" Link="WoTGenerator\GxWorks3LabelImporter.cs" />
+    <Compile Include="..\..\UA-WoTGenerator\SchneiderImporter.cs" Link="WoTGenerator\SchneiderImporter.cs" />
+    <None Include="..\..\UA-WoTGenerator\Schneider_ControlExpert_Sample.xsy" Link="TestData\Schneider_ControlExpert_Sample.xsy">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="..\..\UA-WoTGenerator\Schneider_MachineExpert_Sample.xml" Link="TestData\Schneider_MachineExpert_Sample.xml">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
     <None Include="..\..\UA-WoTGenerator\GX_Works3_Sample_Labels.csv" Link="TestData\GX_Works3_Sample_Labels.csv">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>

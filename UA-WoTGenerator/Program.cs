@@ -65,6 +65,43 @@
                 {
                     SiemensTIAImporter.Import(filename);
                 }
+
+                // Schneider Electric Control Expert exchange files and Machine Expert PLCopen XML exports.
+                if (lower.EndsWith(".xsy") || lower.EndsWith(".xef") || lower.EndsWith(".zef") ||
+                    (lower.EndsWith(".xml") && !lower.EndsWith(".nodeset2.xml")))
+                {
+                    ImportSchneider(filename);
+                }
+
+                if (lower.EndsWith(".stu") || lower.EndsWith(".sta") || lower.EndsWith(".project"))
+                {
+                    Console.WriteLine($"Schneider Electric: {Path.GetFileName(filename)} is a binary project; export it from Control Expert (File, Export Project as .XEF/.ZEF, or Export of the variables as .XSY) or Machine Expert (Project, Export PLCopenXML) instead.");
+                }
+            }
+        }
+
+        /// <summary>Imports a Schneider Electric Control Expert or Machine Expert export; other XML files are ignored.</summary>
+        private static void ImportSchneider(string filename)
+        {
+            SchneiderImporter.Result result = SchneiderImporter.Import(filename);
+            if (result == null)
+            {
+                return;
+            }
+
+            string tool = result.Tool == SchneiderTool.ControlExpert ? "Control Expert" : "Machine Expert";
+            foreach (string skipped in result.Skipped)
+            {
+                Console.WriteLine($"Schneider {tool}: skipped {skipped}");
+            }
+
+            Console.WriteLine($"Schneider {tool}: {result.ThingModel.Properties.Count} properties, {result.Skipped.Count} variables skipped, {result.Unlocated} unlocated variables ignored.");
+
+            if (result.ThingModel.Properties.Count > 0)
+            {
+                File.WriteAllText(
+                    Path.Combine(Directory.GetCurrentDirectory(), Path.GetFileNameWithoutExtension(filename) + ".tm.jsonld"),
+                    SchneiderImporter.Serialize(result));
             }
         }
 
