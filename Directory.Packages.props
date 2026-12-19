@@ -27,7 +27,7 @@
     <!-- Serialization -->
     <PackageVersion Include="Newtonsoft.Json" Version="13.0.4" />
     <!-- Supply chain / signature verification (driver allow-list manifest) -->
-    <PackageVersion Include="Sigstore" Version="1.1.1" />
+    <PackageVersion Include="Sigstore" Version="1.2.0" />
     <!-- Agentic projection suggestions on the dashboard's Projections page (optional at runtime) -->
     <PackageVersion Include="Microsoft.Copilot.SDK" Version="2.0.12" />
     <!-- Engineering tool integration -->
