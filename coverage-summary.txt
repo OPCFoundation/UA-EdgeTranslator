@@ -1,17 +1,17 @@
 Summary
-  Generated on: 12/19/2026 - 16:20:00
-  Coverage date: 12/19/2026 - 16:19:57
+  Generated on: 12/19/2026 - 16:39:58
+  Coverage date: 12/19/2026 - 16:39:55
   Parser: Cobertura
   Assemblies: 18
   Classes: 214
   Files: 148
   Line coverage: 85.8%
-  Covered lines: 20966
-  Uncovered lines: 3444
+  Covered lines: 20967
+  Uncovered lines: 3443
   Coverable lines: 24410
   Total lines: 60006
-  Branch coverage: 76.4% (13467 of 17625)
-  Covered branches: 13467
+  Branch coverage: 76.4% (13469 of 17625)
+  Covered branches: 13469
   Total branches: 17625
   Method coverage: 93.5% (2247 of 2402)
   Full method coverage: 66.6% (1602 of 2402)
@@ -20,7 +20,7 @@ Summary
   Total methods: 2402
 
 BACNetDriver                                                           87.7%
-  Opc.Ua.Edge.Translator.ProtocolDrivers.BACNetAsset                   75.2%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.BACNetAsset                   75.4%
   Opc.Ua.Edge.Translator.ProtocolDrivers.BACnetCodec                     99%
   Opc.Ua.Edge.Translator.ProtocolDrivers.BACNetConditionAsset           100%
   Opc.Ua.Edge.Translator.ProtocolDrivers.BACnetConnection              74.6%
