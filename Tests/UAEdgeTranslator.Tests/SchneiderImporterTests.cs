@@ -14,14 +14,15 @@ namespace Opc.Ua.Edge.Translator.Tests
     using Xunit;
 
     /// <summary>
-    /// The UA-WoTGenerator Schneider Electric import turns Control Expert exchange files and Machine Expert
-    /// PLCopen XML exports into Thing Models that follow the W3C WoT Modbus binding, which the Modbus TCP
-    /// driver onboards.
+    /// The UA-WoTGenerator Schneider Electric import turns Control Expert exchange files, Machine Expert
+    /// PLCopen XML exports and Machine Expert - Basic projects into Thing Models that follow the W3C WoT Modbus
+    /// binding, which the Modbus TCP driver onboards.
     /// </summary>
     public sealed class SchneiderImporterTests
     {
         private static readonly string s_controlExpert = Path.Combine(AppContext.BaseDirectory, "TestData", "Schneider_ControlExpert_Sample.xsy");
         private static readonly string s_machineExpert = Path.Combine(AppContext.BaseDirectory, "TestData", "Schneider_MachineExpert_Sample.xml");
+        private static readonly string s_machineExpertBasic = Path.Combine(AppContext.BaseDirectory, "TestData", "Schneider_MachineExpertBasic_Sample.smbp");
 
         private static SchneiderImporter.Result Import(string filename)
         {
@@ -64,6 +65,7 @@ namespace Opc.Ua.Edge.Translator.Tests
         [Theory]
         [InlineData("Schneider_ControlExpert_Sample.xsy", 16)]
         [InlineData("Schneider_MachineExpert_Sample.xml", 8)]
+        [InlineData("Schneider_MachineExpertBasic_Sample.smbp", 6)]
         public void Every_property_is_accepted_by_the_modbus_driver(string sample, int count)
         {
             ThingDescription td = Onboard(Import(Path.Combine(AppContext.BaseDirectory, "TestData", sample)));
@@ -111,6 +113,56 @@ namespace Opc.Ua.Edge.Translator.Tests
             string name, string href, string modbusType, string wotType, bool? mostSignificantWord)
         {
             AssertProperty(Properties(s_machineExpert), name, href, modbusType, "HoldingRegister", wotType, mostSignificantWord);
+        }
+
+        [Theory]
+        [InlineData("PUMP_RUNNING", "0?quantity=1", "xsd:boolean", "Coil", "boolean", null)]
+        [InlineData("PUMP_START", "1?quantity=1", "xsd:boolean", "Coil", "boolean", null)]
+        [InlineData("TANK_LEVEL", "0?quantity=1", "xsd:short", "HoldingRegister", "integer", null)]
+        [InlineData("LEVEL_SETPOINT", "1?quantity=1", "xsd:short", "HoldingRegister", "integer", null)]
+        [InlineData("BOTTLE_COUNT", "10?quantity=2", "xsd:integer", "HoldingRegister", "integer", false)]
+        [InlineData("FLOW_RATE", "20?quantity=2", "xsd:float", "HoldingRegister", "number", false)]
+        public void Machine_Expert_Basic_memory_objects_take_their_type_from_their_area(
+            string name, string href, string modbusType, string entity, string wotType, bool? mostSignificantWord)
+        {
+            AssertProperty(Properties(s_machineExpertBasic), name, href, modbusType, entity, wotType, mostSignificantWord);
+        }
+
+        [Fact]
+        public void A_Machine_Expert_Basic_project_imports_its_symbolized_memory_objects_only()
+        {
+            SchneiderImporter.Result result = Import(s_machineExpertBasic);
+            JObject tm = JObject.Parse(SchneiderImporter.Serialize(result));
+            JObject properties = (JObject)tm["properties"];
+
+            Assert.Equal(SchneiderTool.MachineExpertBasic, result.Tool);
+            Assert.Equal("Modicon TM221CE16R", (string)tm["description"]);
+            Assert.Equal(1, ModbusTCPProtocolDriver.ParseBase(Onboard(result).Base).Item3);
+
+            // %M2 and %MW5 have no symbol; system, constant and timer objects are not served over Modbus.
+            Assert.Equal(2, result.Unnamed);
+            Assert.Equal(0, result.Unlocated);
+            Assert.Equal(
+                new[] { "PUMP_RUNNING", "PUMP_START", "TANK_LEVEL", "LEVEL_SETPOINT", "BOTTLE_COUNT", "FLOW_RATE" },
+                properties.Properties().Select(p => p.Name));
+
+            Assert.Equal("Pump is running", (string)properties["PUMP_RUNNING"]["description"]);
+            Assert.Null(properties["PUMP_START"]["description"]);
+            Assert.Equal("Tank level in mm", (string)properties["TANK_LEVEL"]["description"]);
+            Assert.Equal(-32768, (long)properties["TANK_LEVEL"]["minimum"]);
+            Assert.Null(properties["LEVEL_SETPOINT"]["description"]);
+        }
+
+        [Theory]
+        [InlineData("START_BUTTON", "I/O object %I0.0; the Modbus server serves memory, so copy it to %MW or %M")]
+        [InlineData("PUMP_OUTPUT", "I/O object %Q0.0; the Modbus server serves memory, so copy it to %MW or %M")]
+        [InlineData("LEVEL_SENSOR", "I/O object %IW0.0; the Modbus server serves memory, so copy it to %MW or %M")]
+        public void Symbolized_Machine_Expert_Basic_IO_objects_are_reported_with_a_reason(string name, string reason)
+        {
+            SchneiderImporter.Result result = Import(s_machineExpertBasic);
+
+            Assert.Equal(3, result.Skipped.Count);
+            Assert.Contains(name + ": " + reason, result.Skipped);
         }
 
         private static void AssertProperty(JObject properties, string name, string href, string modbusType, string entity, string wotType, bool? mostSignificantWord)
@@ -234,10 +286,13 @@ namespace Opc.Ua.Edge.Translator.Tests
                 File.WriteAllText(notXml, "Label Name,Data Type\nA,INT");
                 string notZip = Path.Combine(directory, "Broken.zef");
                 File.WriteAllText(notZip, "not a zip");
+                string otherDescriptor = Path.Combine(directory, "Other.smbp");
+                File.WriteAllText(otherDescriptor, "<ProjectDescriptor><Name>Other</Name></ProjectDescriptor>");
 
                 Assert.Null(SchneiderImporter.Import(otherXml));
                 Assert.Null(SchneiderImporter.Import(notXml));
                 Assert.Null(SchneiderImporter.Import(notZip));
+                Assert.Null(SchneiderImporter.Import(otherDescriptor));
                 Assert.Null(SchneiderImporter.Import(Path.Combine(AppContext.BaseDirectory, "TestData", "GX_Works3_Sample_Labels.csv")));
             }
             finally
@@ -254,6 +309,10 @@ namespace Opc.Ua.Edge.Translator.Tests
         [InlineData("%MW100", SchneiderTool.MachineExpert, "HoldingRegister", 100)]
         [InlineData("%MD100", SchneiderTool.MachineExpert, "HoldingRegister", 200)]
         [InlineData("%ML100", SchneiderTool.MachineExpert, "HoldingRegister", 400)]
+        [InlineData("%MW100", SchneiderTool.MachineExpertBasic, "HoldingRegister", 100)]
+        [InlineData("%MD100", SchneiderTool.MachineExpertBasic, "HoldingRegister", 100)]
+        [InlineData("%MF101", SchneiderTool.MachineExpertBasic, "HoldingRegister", 101)]
+        [InlineData("%M7", SchneiderTool.MachineExpertBasic, "Coil", 7)]
         public void Addresses_map_onto_modbus_as_each_tool_overlaps_its_memory(string address, SchneiderTool tool, string entity, int offset)
         {
             Assert.Null(SchneiderImporter.ParseAddress(address, tool, out SchneiderImporter.ModbusLocation location));
@@ -269,6 +328,10 @@ namespace Opc.Ua.Edge.Translator.Tests
         [InlineData("%SW50", SchneiderTool.ControlExpert)]
         [InlineData("%MD40000", SchneiderTool.MachineExpert)]
         [InlineData("MW100", SchneiderTool.ControlExpert)]
+        [InlineData("%ML1", SchneiderTool.MachineExpertBasic)]
+        [InlineData("%KD4", SchneiderTool.MachineExpertBasic)]
+        [InlineData("%MW3:X2", SchneiderTool.MachineExpertBasic)]
+        [InlineData("%TM0", SchneiderTool.MachineExpertBasic)]
         public void Addresses_the_modbus_server_does_not_serve_are_rejected(string address, SchneiderTool tool)
         {
             Assert.NotNull(SchneiderImporter.ParseAddress(address, tool, out SchneiderImporter.ModbusLocation location));

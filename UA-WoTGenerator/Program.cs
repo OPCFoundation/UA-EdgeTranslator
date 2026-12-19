@@ -66,8 +66,8 @@
                     SiemensTIAImporter.Import(filename);
                 }
 
-                // Schneider Electric Control Expert exchange files and Machine Expert PLCopen XML exports.
-                if (lower.EndsWith(".xsy") || lower.EndsWith(".xef") || lower.EndsWith(".zef") ||
+                // Schneider Electric Control Expert exchange files, Machine Expert PLCopen XML exports and Machine Expert - Basic projects.
+                if (lower.EndsWith(".xsy") || lower.EndsWith(".xef") || lower.EndsWith(".zef") || lower.EndsWith(".smbp") ||
                     (lower.EndsWith(".xml") && !lower.EndsWith(".nodeset2.xml")))
                 {
                     ImportSchneider(filename);
@@ -80,7 +80,7 @@
             }
         }
 
-        /// <summary>Imports a Schneider Electric Control Expert or Machine Expert export; other XML files are ignored.</summary>
+        /// <summary>Imports a Schneider Electric Control Expert, Machine Expert or Machine Expert - Basic export; other XML files are ignored.</summary>
         private static void ImportSchneider(string filename)
         {
             SchneiderImporter.Result result = SchneiderImporter.Import(filename);
@@ -89,13 +89,28 @@
                 return;
             }
 
-            string tool = result.Tool == SchneiderTool.ControlExpert ? "Control Expert" : "Machine Expert";
+            string tool;
+            switch (result.Tool)
+            {
+                case SchneiderTool.ControlExpert:
+                    tool = "Control Expert";
+                    break;
+                case SchneiderTool.MachineExpertBasic:
+                    tool = "Machine Expert - Basic";
+                    break;
+                default:
+                    tool = "Machine Expert";
+                    break;
+            }
+
             foreach (string skipped in result.Skipped)
             {
                 Console.WriteLine($"Schneider {tool}: skipped {skipped}");
             }
 
-            Console.WriteLine($"Schneider {tool}: {result.ThingModel.Properties.Count} properties, {result.Skipped.Count} variables skipped, {result.Unlocated} unlocated variables ignored.");
+            Console.WriteLine(result.Tool == SchneiderTool.MachineExpertBasic
+                ? $"Schneider {tool}: {result.ThingModel.Properties.Count} properties, {result.Skipped.Count} objects skipped, {result.Unnamed} memory objects without a symbol ignored."
+                : $"Schneider {tool}: {result.ThingModel.Properties.Count} properties, {result.Skipped.Count} variables skipped, {result.Unlocated} unlocated variables ignored.");
 
             if (result.ThingModel.Properties.Count > 0)
             {

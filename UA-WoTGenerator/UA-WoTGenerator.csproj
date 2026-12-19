@@ -140,6 +140,7 @@
     <None Remove="Rockwell_Sample_Tags.csv" />
     <None Remove="Schneider_ControlExpert_Sample.xsy" />
     <None Remove="Schneider_MachineExpert_Sample.xml" />
+    <None Remove="Schneider_MachineExpertBasic_Sample.smbp" />
     <None Remove="Simple PLC.tmc" />
     <None Remove="Station.NodeSet2.xml" />
   </ItemGroup>
@@ -158,6 +159,9 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
     <Content Include="Schneider_MachineExpert_Sample.xml">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Schneider_MachineExpertBasic_Sample.smbp">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
     <Content Include="Simple PLC.tmc">

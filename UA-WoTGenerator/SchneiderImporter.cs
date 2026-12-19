@@ -21,7 +21,10 @@ namespace Opc.Ua.Edge.Translator.Tools
         ControlExpert,
 
         /// <summary>EcoStruxure Machine Expert (CODESYS based), for Modicon M241, M251, M262 and LMC.</summary>
-        MachineExpert
+        MachineExpert,
+
+        /// <summary>EcoStruxure Machine Expert - Basic (formerly SoMachine Basic), for Modicon M221.</summary>
+        MachineExpertBasic
     }
 
     /// <summary>
@@ -31,13 +34,15 @@ namespace Opc.Ua.Edge.Translator.Tools
     /// <list type="bullet">
     /// <item>an EcoStruxure Control Expert / Unity Pro variables export (<c>.XSY</c>), full application
     /// exchange file (<c>.XEF</c>) or zipped exchange file (<c>.ZEF</c>);</item>
-    /// <item>an EcoStruxure Machine Expert PLCopen XML export (<c>.xml</c>).</item>
+    /// <item>an EcoStruxure Machine Expert PLCopen XML export (<c>.xml</c>);</item>
+    /// <item>an EcoStruxure Machine Expert - Basic / SoMachine Basic project (<c>.smbp</c>), whose symbolized
+    /// memory objects become properties named by their symbols.</item>
     /// </list>
     /// <para>
     /// Only variables located in memory the Modbus server reaches become properties: <c>%MW</c>, <c>%MD</c>
     /// and <c>%MF</c> (and <c>%ML</c> in Machine Expert) as holding registers, and <c>%M</c> bits of Control
-    /// Expert as coils. Schneider controllers store the low word of a 32- or 64-bit value first, so those forms
-    /// declare <c>modv:mostSignificantWord: false</c>.
+    /// Expert and Machine Expert - Basic as coils. Schneider controllers store the low word of a 32- or 64-bit
+    /// value first, so those forms declare <c>modv:mostSignificantWord: false</c>.
     /// </para>
     /// </summary>
     public static class SchneiderImporter
@@ -60,7 +65,7 @@ namespace Opc.Ua.Edge.Translator.Tools
         /// <summary>The <c>modv:entity</c> of a value in the %MW words.</summary>
         public const string HoldingRegister = "HoldingRegister";
 
-        /// <summary>The <c>modv:entity</c> of a %M bit of Control Expert.</summary>
+        /// <summary>The <c>modv:entity</c> of a %M bit of Control Expert or Machine Expert - Basic.</summary>
         public const string Coil = "Coil";
 
         private const string PlcOpenNamespacePrefix = "http://www.plcopen.org/xml/tc6";
@@ -119,6 +124,12 @@ namespace Opc.Ua.Edge.Translator.Tools
             /// many of them to list one by one.
             /// </summary>
             public int Unlocated { get; set; }
+
+            /// <summary>
+            /// The number of memory objects of a Machine Expert - Basic project that have no symbol; they have no name to
+            /// become a property by.
+            /// </summary>
+            public int Unnamed { get; set; }
 
             public List<string> Skipped { get; } = new List<string>();
         }
@@ -179,7 +190,7 @@ namespace Opc.Ua.Edge.Translator.Tools
 
         /// <summary>
         /// Builds the Thing Model for the Schneider Electric export in <paramref name="filename"/>.
-        /// Returns null when the file is not a Control Expert exchange file or a PLCopen XML export.
+        /// Returns null when the file is not a Control Expert exchange file, a PLCopen XML export or a Machine Expert - Basic project.
         /// </summary>
         public static Result Import(string filename)
         {
@@ -239,7 +250,73 @@ namespace Opc.Ua.Edge.Translator.Tools
                 return result;
             }
 
+            if (root.Name == "ProjectDescriptor" && root.Element("SoftwareConfiguration") != null)
+            {
+                return ImportMachineExpertBasic(root, title);
+            }
+
             return null;
+        }
+
+        /// <summary>
+        /// Reads a Machine Expert - Basic project. Its memory objects have no declared data type: <c>%M</c> is a BOOL,
+        /// <c>%MW</c> an INT, <c>%MD</c> a DINT and <c>%MF</c> a REAL. System and constant objects are not read, as the
+        /// Modbus server does not serve them and every project lists all of the system ones.
+        /// </summary>
+        private static Result ImportMachineExpertBasic(XElement root, string title)
+        {
+            Result result = CreateResult(title, SchneiderTool.MachineExpertBasic);
+            string cpu = ((string)root.Element("HardwareConfiguration")?.Element("Plc")?.Element("Cpu")?.Element("Reference") ?? string.Empty).Trim();
+            if (cpu.Length > 0)
+            {
+                result.ThingModel.Description = "Modicon " + cpu;
+            }
+
+            XElement software = root.Element("SoftwareConfiguration");
+            AddMemoryObjects(result, software.Elements("MemoryBits").Elements("MemoryBit"), "BOOL");
+            AddMemoryObjects(result, software.Elements("MemoryWords").Elements("MemoryWord"), "INT");
+            AddMemoryObjects(result, software.Elements("MemoryDoubleWords").Elements("MemoryDoubleWord"), "DINT");
+            AddMemoryObjects(result, software.Elements("MemoryFloats").Elements("MemoryFloat"), "REAL");
+
+            // Symbolized I/O objects are reported with the advice to copy them to memory the Modbus server serves.
+            XElement hardware = root.Element("HardwareConfiguration");
+            if (hardware != null)
+            {
+                foreach (XElement io in hardware.Descendants().Where(e => e.Element("Address") != null && e.Element("Symbol") != null))
+                {
+                    string address = ((string)io.Element("Address")).Trim();
+                    string symbol = ((string)io.Element("Symbol")).Trim();
+                    if (symbol.Length > 0)
+                    {
+                        bool isWord = address.StartsWith("%IW", StringComparison.OrdinalIgnoreCase) || address.StartsWith("%QW", StringComparison.OrdinalIgnoreCase);
+                        AddVariable(result, symbol, isWord ? "INT" : "BOOL", address, string.Empty);
+                    }
+                }
+            }
+
+            return result;
+        }
+
+        private static void AddMemoryObjects(Result result, IEnumerable<XElement> objects, string dataType)
+        {
+            foreach (XElement memoryObject in objects)
+            {
+                string symbol = ((string)memoryObject.Element("Symbol") ?? string.Empty).Trim();
+                if (symbol.Length == 0)
+                {
+                    result.Unnamed++;
+                    continue;
+                }
+
+                // Machine Expert - Basic writes placeholders such as __NOT__ for comments that were never entered.
+                string comment = ((string)memoryObject.Element("Comment") ?? string.Empty).Trim();
+                if (comment.Length > 4 && comment.StartsWith("__", StringComparison.Ordinal) && comment.EndsWith("__", StringComparison.Ordinal))
+                {
+                    comment = string.Empty;
+                }
+
+                AddVariable(result, symbol, dataType, ((string)memoryObject.Element("Address") ?? string.Empty).Trim(), CollapseWhitespace(comment));
+            }
         }
 
         private static Result CreateResult(string title, SchneiderTool tool)
@@ -330,9 +407,9 @@ namespace Opc.Ua.Edge.Translator.Tools
             if (isBit != (location.Entity == Coil))
             {
                 result.Skipped.Add(name + ": " + (isBit
-                    ? dataType + " located on " + address + (result.Tool == SchneiderTool.ControlExpert
-                        ? "; a Boolean must be located on a %M bit to be read as a coil"
-                        : "; the Modbus server of Machine Expert serves no coils, so read a WORD instead")
+                    ? dataType + " located on " + address + (result.Tool == SchneiderTool.MachineExpert
+                        ? "; the Modbus server of Machine Expert serves no coils, so read a WORD instead"
+                        : "; a Boolean must be located on a %M bit to be read as a coil")
                     : dataType + " located on the bit " + address + "; locate it on %MW"));
                 return;
             }
@@ -478,8 +555,8 @@ namespace Opc.Ua.Edge.Translator.Tools
         }
 
         /// <summary>
-        /// Maps a located address onto the Modbus server of the controller. Control Expert overlaps <c>%MDi</c> and
-        /// <c>%MFi</c> with <c>%MWi</c> and <c>%MWi+1</c>; Machine Expert (CODESYS) counts <c>%MD</c> in double words
+        /// Maps a located address onto the Modbus server of the controller. Control Expert and Machine Expert - Basic
+        /// overlap <c>%MDi</c> and <c>%MFi</c> with <c>%MWi</c> and <c>%MWi+1</c>; Machine Expert (CODESYS) counts <c>%MD</c> in double words
         /// and <c>%ML</c> in long words, so <c>%MD5</c> starts at <c>%MW10</c>. Returns why the address is not
         /// reachable, or null.
         /// </summary>
@@ -503,7 +580,7 @@ namespace Opc.Ua.Edge.Translator.Tools
             if (area.StartsWith("I", StringComparison.Ordinal) || area.StartsWith("Q", StringComparison.Ordinal))
             {
                 return "I/O object " + address + "; the Modbus server serves memory, so copy it to "
-                    + (tool == SchneiderTool.ControlExpert ? "%MW or %M" : "%MW");
+                    + (tool == SchneiderTool.MachineExpert ? "%MW" : "%MW or %M");
             }
 
             if (area.StartsWith("K", StringComparison.Ordinal))
@@ -524,7 +601,7 @@ namespace Opc.Ua.Edge.Translator.Tools
             if (number.IndexOf('.') >= 0 || number.IndexOf(':') >= 0)
             {
                 return "bit " + address + " of a word; the Modbus binding reads whole registers, so "
-                    + (tool == SchneiderTool.ControlExpert ? "locate it on its own %M bit" : "read the whole word");
+                    + (tool == SchneiderTool.MachineExpert ? "read the whole word" : "locate it on its own %M bit");
             }
 
             if (!int.TryParse(number, NumberStyles.None, CultureInfo.InvariantCulture, out int index))
@@ -551,7 +628,7 @@ namespace Opc.Ua.Edge.Translator.Tools
                     offset = index;
                     break;
                 case "ML":
-                    if (tool == SchneiderTool.ControlExpert)
+                    if (tool != SchneiderTool.MachineExpert)
                     {
                         return "address " + address + " that cannot be read";
                     }

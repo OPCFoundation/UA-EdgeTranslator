@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ProjectDescriptor xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <ProjectVersion>2.6.0.0</ProjectVersion>
+  <ManagementLevel>FunctLevelMan17_0</ManagementLevel>
+  <Name>Schneider_MachineExpertBasic_Sample</Name>
+  <FullName>C:\Projects\Schneider_MachineExpertBasic_Sample.smbp</FullName>
+  <CurrentCultureName>en-US</CurrentCultureName>
+  <SoftwareConfiguration>
+	<MemoryBits>
+	  <MemoryBit>
+		<Address>%M0</Address>
+		<Index>0</Index>
+		<Symbol>PUMP_RUNNING</Symbol>
+		<Comment>Pump is running</Comment>
+	  </MemoryBit>
+	  <MemoryBit>
+		<Address>%M1</Address>
+		<Index>1</Index>
+		<Symbol>PUMP_START</Symbol>
+		<Comment>__NOT__</Comment>
+	  </MemoryBit>
+	  <MemoryBit>
+		<Address>%M2</Address>
+		<Index>2</Index>
+		<Used>true</Used>
+	  </MemoryBit>
+	</MemoryBits>
+	<SystemBits>
+	  <MemoryBit>
+		<Address>%S0</Address>
+		<Index>0</Index>
+		<Symbol>SB_COLDSTART</Symbol>
+		<Comment>Cold start</Comment>
+	  </MemoryBit>
+	</SystemBits>
+	<MemoryWords>
+	  <MemoryWord>
+		<Address>%MW0</Address>
+		<Index>0</Index>
+		<Symbol>TANK_LEVEL</Symbol>
+		<Comment>Tank level
+in mm</Comment>
+	  </MemoryWord>
+	  <MemoryWord>
+		<Address>%MW1</Address>
+		<Index>1</Index>
+		<Symbol>LEVEL_SETPOINT</Symbol>
+	  </MemoryWord>
+	  <MemoryWord>
+		<Address>%MW5</Address>
+		<Index>5</Index>
+		<Comment>Scratch word</Comment>
+	  </MemoryWord>
+	</MemoryWords>
+	<SystemWords>
+	  <MemoryWord>
+		<Address>%SW0</Address>
+		<Index>0</Index>
+		<Symbol>SW_MASTERTASK</Symbol>
+		<Comment>Master task period</Comment>
+	  </MemoryWord>
+	</SystemWords>
+	<MemoryDoubleWords>
+	  <MemoryDoubleWord>
+		<Address>%MD10</Address>
+		<Index>10</Index>
+		<Symbol>BOTTLE_COUNT</Symbol>
+		<Comment>Bottles produced</Comment>
+	  </MemoryDoubleWord>
+	</MemoryDoubleWords>
+	<MemoryFloats>
+	  <MemoryFloat>
+		<Address>%MF20</Address>
+		<Index>20</Index>
+		<Symbol>FLOW_RATE</Symbol>
+		<Comment>Flow in l/min</Comment>
+	  </MemoryFloat>
+	</MemoryFloats>
+	<ConstantWords>
+	  <ConstantWord>
+		<Address>%KW0</Address>
+		<Index>0</Index>
+		<Symbol>MAX_LEVEL</Symbol>
+	  </ConstantWord>
+	</ConstantWords>
+	<ConstantDoubleWords />
+	<ConstantMemoryFloats />
+	<Timers>
+	  <TimerTM>
+		<Address>%TM0</Address>
+		<Index>0</Index>
+		<Symbol>FILL_TIMER</Symbol>
+		<Preset>10</Preset>
+		<Base>OneSecond</Base>
+	  </TimerTM>
+	</Timers>
+  </SoftwareConfiguration>
+  <HardwareConfiguration>
+	<Plc>
+	  <Cpu>
+		<Index>0</Index>
+		<Kind>0</Kind>
+		<Reference>TM221CE16R</Reference>
+		<Name>MyController</Name>
+		<DigitalInputs>
+		  <DiscretInput>
+			<Address>%I0.0</Address>
+			<Index>0</Index>
+			<Symbol>START_BUTTON</Symbol>
+			<Comment>Start push button</Comment>
+		  </DiscretInput>
+		  <DiscretInput>
+			<Address>%I0.1</Address>
+			<Index>1</Index>
+		  </DiscretInput>
+		</DigitalInputs>
+		<DigitalOutputs>
+		  <DiscretOutput>
+			<Address>%Q0.0</Address>
+			<Index>0</Index>
+			<Symbol>PUMP_OUTPUT</Symbol>
+		  </DiscretOutput>
+		</DigitalOutputs>
+		<AnalogInputs>
+		  <AnalogIO>
+			<Address>%IW0.0</Address>
+			<Index>0</Index>
+			<Symbol>LEVEL_SENSOR</Symbol>
+			<Minimum>0</Minimum>
+			<Maximum>1000</Maximum>
+			<IsInput>true</IsInput>
+		  </AnalogIO>
+		</AnalogInputs>
+		<EthernetConfiguration>
+		  <NetworkName>M221</NetworkName>
+		  <IpAllocationMode>FixedAddress</IpAllocationMode>
+		  <IpAddress>192.168.0.21</IpAddress>
+		  <SubnetMask>255.255.255.0</SubnetMask>
+		  <ModbusTcpSlave>
+			<SlavePort>502</SlavePort>
+			<UnitId xsi:nil="true" />
+		  </ModbusTcpSlave>
+		  <ModbusServerEnabled>true</ModbusServerEnabled>
+		</EthernetConfiguration>
+	  </Cpu>
+	</Plc>
+  </HardwareConfiguration>
+  <GlobalProperties>
+	<UnitId>1</UnitId>
+  </GlobalProperties>
+</ProjectDescriptor>
