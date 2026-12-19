@@ -464,15 +464,26 @@ namespace UAEdgeTranslator.Tests
         public async Task Routing_busy_delays_the_next_indication()
         {
             FakeKnxGateway gateway = new() { IsRouting = true };
-            await using KnxAsset asset = new(new KnxSettings(), (_, _) => Task.FromResult<IKnxTransport>(gateway));
+            ConcurrentQueue<KnxGroupAddress> received = new();
+            await using KnxAsset asset = new(new KnxSettings(), (_, _) => Task.FromResult<IKnxTransport>(gateway))
+            {
+                ConfigureClient = client => client.GroupValueReceived += (address, _) => received.Enqueue(address)
+            };
             await asset.ConnectAsync(Routing);
 
-            gateway.Push(Frame(KnxServices.RoutingBusy, 0x06, 0x00, 0x00, 0x64, 0x00, 0x00));
-            await Task.Delay(20);
+            // The pause starts when the client handles the busy frame, which is no earlier than this push, so the
+            // write must not be sent before the 100 ms wait time has passed since the push, however slow the machine is.
             Stopwatch watch = Stopwatch.StartNew();
+            gateway.Push(Frame(KnxServices.RoutingBusy, 0x06, 0x00, 0x00, 0x64, 0x00, 0x00));
+
+            // frames are handled in order, so once this indication arrived the busy frame has been handled too
+            gateway.PushIndication(KnxGroupAddress.Parse("5/0/0"), KnxCemi.GroupValueWrite, KnxGroupData.Short(1));
+            await WaitUntilAsync(() => received.Contains(KnxGroupAddress.Parse("5/0/0")));
+
             await asset.WriteAsync(Tag("1/1/0", "1.001"), true);
 
-            Assert.True(watch.ElapsedMilliseconds >= 30, $"The write waited {watch.ElapsedMilliseconds} ms.");
+            // allows for the coarse resolution (about 16 ms on Windows) of Environment.TickCount64 the pause is measured with
+            Assert.True(watch.ElapsedMilliseconds >= 80, $"The write was sent {watch.ElapsedMilliseconds} ms after the busy frame.");
         }
 
         // batches
