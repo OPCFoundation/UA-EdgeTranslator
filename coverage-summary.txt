@@ -1,26 +1,26 @@
 Summary
-  Generated on: 12/19/2026 - 19:47:34
-  Coverage date: 12/19/2026 - 19:47:31
+  Generated on: 12/19/2026 - 19:51:30
+  Coverage date: 12/19/2026 - 19:51:26
   Parser: Cobertura
   Assemblies: 18
   Classes: 214
   Files: 148
   Line coverage: 85.8%
-  Covered lines: 20967
-  Uncovered lines: 3443
+  Covered lines: 20963
+  Uncovered lines: 3447
   Coverable lines: 24410
   Total lines: 60006
   Branch coverage: 76.4% (13467 of 17625)
   Covered branches: 13467
   Total branches: 17625
   Method coverage: 93.5% (2247 of 2402)
-  Full method coverage: 66.6% (1602 of 2402)
+  Full method coverage: 66.6% (1601 of 2402)
   Covered methods: 2247
-  Fully covered methods: 1602
+  Fully covered methods: 1601
   Total methods: 2402
 
 BACNetDriver                                                           87.7%
-  Opc.Ua.Edge.Translator.ProtocolDrivers.BACNetAsset                   75.4%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.BACNetAsset                   75.2%
   Opc.Ua.Edge.Translator.ProtocolDrivers.BACnetCodec                     99%
   Opc.Ua.Edge.Translator.ProtocolDrivers.BACNetConditionAsset           100%
   Opc.Ua.Edge.Translator.ProtocolDrivers.BACnetConnection              74.6%
@@ -40,7 +40,7 @@ BACNetDriver                                                           87.7%
   Opc.Ua.Edge.Translator.ProtocolDrivers.BACnetUri                     93.7%
   Opc.Ua.Edge.Translator.ProtocolDrivers.BACnetWriter                   100%
 
-Beckhoff                                                               89.1%
+Beckhoff                                                                 89%
   Opc.Ua.Edge.Translator.Models.AdsAddress                               80%
   Opc.Ua.Edge.Translator.Models.AdsArrayDimension                      66.6%
   Opc.Ua.Edge.Translator.Models.AdsDataTypeInfo                        85.7%
@@ -53,7 +53,7 @@ Beckhoff                                                               89.1%
   Opc.Ua.Edge.Translator.ProtocolDrivers.AdsStructureTypes             91.1%
   Opc.Ua.Edge.Translator.ProtocolDrivers.AdsSumCommands                  97%
   Opc.Ua.Edge.Translator.ProtocolDrivers.AdsTypeMapping                95.8%
-  Opc.Ua.Edge.Translator.ProtocolDrivers.BeckhoffAsset                 88.1%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.BeckhoffAsset                 87.9%
   Opc.Ua.Edge.Translator.ProtocolDrivers.BeckhoffProtocolDriver        84.2%
 
 HTTPClient                                                              100%
