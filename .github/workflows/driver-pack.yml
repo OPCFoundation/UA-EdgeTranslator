@@ -57,6 +57,8 @@ jobs:
             csproj: ProtocolDrivers/AvevaPI/PIClient.csproj
           - name: redfish
             csproj: ProtocolDrivers/Redfish/Redfish.csproj
+          - name: snmp
+            csproj: ProtocolDrivers/SNMP/SNMP.csproj
 
     steps:
       - name: Checkout

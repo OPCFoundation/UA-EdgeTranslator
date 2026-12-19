@@ -54,6 +54,7 @@
     <PackageVersion Include="Quick.OpcNetApi.Com" Version="2.1.108" />
     <PackageVersion Include="libplctag" Version="1.6.0" />
     <PackageVersion Include="Sharp7" Version="1.1.84" />
+    <PackageVersion Include="Lextm.SharpSnmpLib" Version="12.5.9" />
     <!-- Test infrastructure -->
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageVersion Include="xunit" Version="2.9.3" />

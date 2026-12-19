@@ -25,7 +25,7 @@
 		  <Format>cobertura</Format>
 
 			<!-- Measure the server and the protocol drivers. -->
-			<Include>[UAEdgeTranslator]*,[BACNetDriver]*,[Beckhoff]*,[HTTPClient]*,[IEC61850]*,[KNX]*,[LoRaWAN]*,[Matter]*,[Mitsubishi]*,[ModbusRTU]*,[ModbusTCP]*,[OCPP]*,[OPCUA]*,[PIClient]*,[Redfish]*,[Rockwell]*,[Siemens]*</Include>
+			<Include>[UAEdgeTranslator]*,[BACNetDriver]*,[Beckhoff]*,[HTTPClient]*,[IEC61850]*,[KNX]*,[LoRaWAN]*,[Matter]*,[Mitsubishi]*,[ModbusRTU]*,[ModbusTCP]*,[OCPP]*,[OPCUA]*,[PIClient]*,[Redfish]*,[Rockwell]*,[Siemens]*,[SNMP]*</Include>
 
 			<!-- Test doubles and generated/vendored code never count. -->
 			<Exclude>[UAEdgeTranslator.Tests]*,[Mock]*</Exclude>

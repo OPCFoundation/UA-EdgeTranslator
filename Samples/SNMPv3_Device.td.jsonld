@@ -1,0 +1,183 @@
+{
+  "@context": [
+    "https://www.w3.org/2022/wot/td/v1.1",
+    {
+      "snmpv": "https://www.w3.org/2026/wot/snmp"
+    }
+  ],
+  "id": "urn:SNMPv3.Device",
+  "securityDefinitions": {
+    "nosec_sc": {
+      "scheme": "nosec"
+    }
+  },
+  "security": [
+    "nosec_sc"
+  ],
+  "@type": [
+    "Thing"
+  ],
+  "name": "SNMPv3.Device",
+  "base": "snmp://192.168.1.20:161",
+  "title": "SNMPv3 Network Device",
+  "description": "A network device with an SNMPv3 agent (MIB-II). The passphrases are set in the environment variables SNMP_AUTH_PASSWORD and SNMP_PRIV_PASSWORD, never in the Thing Description.",
+  "snmpv:userName": "edgetranslator",
+  "snmpv:authProtocol": "SHA256",
+  "snmpv:privProtocol": "AES128",
+  "snmpv:timeout": 3000,
+  "snmpv:retries": 1,
+  "properties": {
+    "sysDescr": {
+      "type": "string",
+      "readOnly": true,
+      "observable": true,
+      "forms": [
+        {
+          "href": "1.3.6.1.2.1.1.1.0",
+          "op": [
+            "readproperty",
+            "observeproperty"
+          ],
+          "type": "xsd:string",
+          "snmpv:type": "OctetString",
+          "pollingTime": 60000
+        }
+      ]
+    },
+    "sysUpTime": {
+      "type": "string",
+      "readOnly": true,
+      "observable": true,
+      "forms": [
+        {
+          "href": "1.3.6.1.2.1.1.3.0",
+          "op": [
+            "readproperty",
+            "observeproperty"
+          ],
+          "type": "xsd:duration",
+          "snmpv:type": "TimeTicks",
+          "pollingTime": 5000
+        }
+      ]
+    },
+    "sysName": {
+      "type": "string",
+      "observable": true,
+      "forms": [
+        {
+          "href": "1.3.6.1.2.1.1.5.0",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "type": "xsd:string",
+          "snmpv:type": "OctetString",
+          "pollingTime": 60000
+        }
+      ]
+    },
+    "sysLocation": {
+      "type": "string",
+      "observable": true,
+      "forms": [
+        {
+          "href": "1.3.6.1.2.1.1.6.0",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "type": "xsd:string",
+          "snmpv:type": "OctetString",
+          "pollingTime": 60000
+        }
+      ]
+    },
+    "ifOperStatus_1": {
+      "type": "integer",
+      "readOnly": true,
+      "observable": true,
+      "description": "Operational state of interface 1: up(1), down(2), testing(3), unknown(4), dormant(5), notPresent(6), lowerLayerDown(7).",
+      "forms": [
+        {
+          "href": "1.3.6.1.2.1.2.2.1.8.1",
+          "op": [
+            "readproperty",
+            "observeproperty"
+          ],
+          "type": "xsd:integer",
+          "snmpv:type": "Integer32",
+          "pollingTime": 1000
+        }
+      ]
+    },
+    "ifInOctets_1": {
+      "type": "integer",
+      "readOnly": true,
+      "observable": true,
+      "unit": "byte",
+      "forms": [
+        {
+          "href": "1.3.6.1.2.1.2.2.1.10.1",
+          "op": [
+            "readproperty",
+            "observeproperty"
+          ],
+          "type": "xsd:unsignedInt",
+          "snmpv:type": "Counter32",
+          "pollingTime": 1000
+        }
+      ]
+    },
+    "ifOutOctets_1": {
+      "type": "integer",
+      "readOnly": true,
+      "observable": true,
+      "unit": "byte",
+      "forms": [
+        {
+          "href": "1.3.6.1.2.1.2.2.1.16.1",
+          "op": [
+            "readproperty",
+            "observeproperty"
+          ],
+          "type": "xsd:unsignedInt",
+          "snmpv:type": "Counter32",
+          "pollingTime": 1000
+        }
+      ]
+    }
+  },
+  "actions": {
+    "DisableInterface1": {
+      "description": "Sets ifAdminStatus of interface 1 to down(2).",
+      "forms": [
+        {
+          "href": "1.3.6.1.2.1.2.2.1.7.1",
+          "op": [
+            "invokeaction"
+          ],
+          "type": "xsd:integer",
+          "snmpv:type": "Integer32",
+          "snmpv:value": 2
+        }
+      ]
+    },
+    "EnableInterface1": {
+      "description": "Sets ifAdminStatus of interface 1 to up(1).",
+      "forms": [
+        {
+          "href": "1.3.6.1.2.1.2.2.1.7.1",
+          "op": [
+            "invokeaction"
+          ],
+          "type": "xsd:integer",
+          "snmpv:type": "Integer32",
+          "snmpv:value": 1
+        }
+      ]
+    }
+  }
+}

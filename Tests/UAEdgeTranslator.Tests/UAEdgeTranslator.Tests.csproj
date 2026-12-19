@@ -41,6 +41,7 @@
     <ProjectReference Include="..\..\ProtocolDrivers\OPCUA\OPCUA.csproj" />
     <ProjectReference Include="..\..\ProtocolDrivers\AvevaPI\PIClient.csproj" />
     <ProjectReference Include="..\..\ProtocolDrivers\Redfish\Redfish.csproj" />
+    <ProjectReference Include="..\..\ProtocolDrivers\SNMP\SNMP.csproj" />
     <ProjectReference Include="..\..\ProtocolDrivers\Rockwell\Rockwell.csproj" />
     <ProjectReference Include="..\..\ProtocolDrivers\Siemens\Siemens.csproj" />
   </ItemGroup>

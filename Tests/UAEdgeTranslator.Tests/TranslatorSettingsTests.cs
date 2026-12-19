@@ -235,6 +235,7 @@ namespace Opc.Ua.Edge.Translator.Tests
         [Theory]
         [InlineData("OPC_UA_GDS_ENDPOINT_URL")]
         [InlineData("REDFISH_PASSWORD")]
+        [InlineData("SNMP_AUTH_PASSWORD")]
         [InlineData("LORAWAN_APPKEY")]
         public void DriverVariables_AreNotSettings(string name)
         {

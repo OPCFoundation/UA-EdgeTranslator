@@ -66,6 +66,7 @@ $portableDrivers = [ordered]@{
 	http       = 'HTTPClient\HTTPClient.csproj'
 	avevapi    = 'AvevaPI\PIClient.csproj'
 	redfish    = 'Redfish\Redfish.csproj'
+	snmp       = 'SNMP\SNMP.csproj'
 }
 
 # Drivers with a Windows-specific build, published for this target framework instead of net11.0.

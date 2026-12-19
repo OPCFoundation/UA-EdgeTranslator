@@ -78,6 +78,7 @@ namespace Opc.Ua.Edge.Translator.Tests
                 "OCPPProtocolDriver",
                 "OPCUAProtocolDriver",
                 "RedfishProtocolDriver",
+                "SnmpProtocolDriver",
                 "HTTPClientProtocolDriver",
                 "LoRaWANProtocolDriver",
                 "MatterProtocolDriver",
