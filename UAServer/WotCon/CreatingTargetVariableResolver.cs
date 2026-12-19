@@ -5,6 +5,8 @@ namespace Opc.Ua.Edge.Translator.WotCon
     using Opc.Ua.Server.Fluent;
     using Serilog;
     using System;
+    using System.Threading;
+    using System.Threading.Tasks;
 
     /// <summary>
     /// Target-variable resolver that honours an authored <c>uav:mapToNodeId</c>
@@ -56,6 +58,72 @@ namespace Opc.Ua.Edge.Translator.WotCon
         {
             _types = types;
             _inner = inner ?? new WotTargetVariableResolver();
+        }
+
+        /// <summary>
+        /// Reads, from the address space, the type information that
+        /// <see cref="RewriteObjectTypeMapping"/> and <see cref="Resolve"/> need for the
+        /// target mappings of <paramref name="bindingPlans"/>. <see cref="Resolve"/> is
+        /// synchronous and the address space is read asynchronously, so this must run
+        /// before the plans are rewritten and bound.
+        /// </summary>
+        internal async Task PrepareAsync(ArrayOf<WotBindingPlan> bindingPlans, CancellationToken cancellationToken)
+        {
+            if (_types == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < bindingPlans.Count; i++)
+            {
+                WotBindingPlan plan = bindingPlans[i];
+                if (plan == null || plan.CompiledForms.IsDefaultOrEmpty)
+                {
+                    continue;
+                }
+
+                foreach (WotCompiledForm form in plan.CompiledForms)
+                {
+                    await PrepareAsync(form?.TargetMapping, cancellationToken).ConfigureAwait(false);
+                }
+            }
+        }
+
+        private async Task PrepareAsync(WotTargetMappingDescriptor mapping, CancellationToken cancellationToken)
+        {
+            // Mirrors the lookups of RewriteObjectTypeMapping and Resolve, which only
+            // concern an explicit target.
+            if (mapping == null || string.IsNullOrWhiteSpace(mapping.TargetNodeId))
+            {
+                return;
+            }
+
+            NodeId typeId = NodeId.Null;
+            if (!string.IsNullOrWhiteSpace(mapping.TargetTypeNodeId))
+            {
+                try
+                {
+                    typeId = ExpandedNodeId.ToNodeId(ExpandedNodeId.Parse(mapping.TargetTypeNodeId, _types.NamespaceUris), _types.NamespaceUris);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+                {
+                    // Resolve reports the invalid NodeId.
+                    return;
+                }
+            }
+
+            NodeClass nodeClass = typeId.IsNull
+                ? NodeClass.Unspecified
+                : await _types.LoadNodeClassAsync(typeId, cancellationToken).ConfigureAwait(false);
+
+            if (nodeClass == NodeClass.ObjectType)
+            {
+                await _types.LoadVariableDeclarationAsync(typeId, mapping.FieldPath, cancellationToken).ConfigureAwait(false);
+            }
+            else if (!string.IsNullOrEmpty(mapping.FieldPath))
+            {
+                await _types.LoadStructureAsync(typeId.IsNull ? DataTypeIds.BaseDataType : typeId, cancellationToken).ConfigureAwait(false);
+            }
         }
 
         /// <summary>

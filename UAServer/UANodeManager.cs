@@ -49,6 +49,9 @@ namespace Opc.Ua.Edge.Translator
 
         private readonly ConcurrentDictionary<string, IAsset> _assets = new();
 
+        // Leases on connections shared with the WoT Connectivity registry, by asset name.
+        private readonly ConcurrentDictionary<string, SharedAssetConnections.Lease> _assetLeases = new();
+
         private readonly ConcurrentDictionary<string, List<AssetTag>> _tags = new();
 
         private readonly ConcurrentDictionary<string, BaseObjectState> _eventSources = new();
@@ -1171,6 +1174,7 @@ namespace Opc.Ua.Edge.Translator
             // The driver's connection is released after the asset gate is released;
             // the asset is already unreachable by then.
             IAsset assetToDisconnect = null;
+            SharedAssetConnections.Lease leaseToRelease = null;
             string disconnectedAssetName = null;
 
             await _assetGate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -1236,6 +1240,12 @@ namespace Opc.Ua.Edge.Translator
                     disconnectedAssetName = assetName;
                 }
 
+                if (_assetLeases.TryRemove(assetName, out SharedAssetConnections.Lease removedLease))
+                {
+                    leaseToRelease = removedLease;
+                    disconnectedAssetName = assetName;
+                }
+
                 _reconnectStates.TryRemove(assetName, out _);
                 _eventSources.TryRemove(assetName, out _);
                 RemoveAlarmConditions(assetName);
@@ -1276,8 +1286,20 @@ namespace Opc.Ua.Edge.Translator
 
             // Release the southbound connection (socket/stream) the driver holds.
             // Dropping only the dictionary reference leaks it until finalization.
-            // Defensive: a faulty driver must not fail delete.
-            if (assetToDisconnect != null)
+            // A connection shared with the registry stays open until its last user
+            // releases it. Defensive: a faulty driver must not fail delete.
+            if (leaseToRelease != null)
+            {
+                try
+                {
+                    await leaseToRelease.ReleaseAsync(a => new ValueTask(a.DisconnectAsync(cancellationToken))).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    Log.Logger.Warning(ex, "Failed to disconnect asset {AssetId} during delete.", disconnectedAssetName);
+                }
+            }
+            else if (assetToDisconnect != null)
             {
                 try
                 {
@@ -2542,9 +2564,41 @@ namespace Opc.Ua.Edge.Translator
                 throw new Exception($"No driver installed for base URI: {td.Base}");
             }
 
-            AssetConnection connection = await drv.CreateAndConnectAssetAsync(td, cancellationToken).ConfigureAwait(false);
+            // Assets with events get a connection of their own: their event subscription
+            // is started and stopped here, which must not affect registry listeners.
+            if (td.Events?.Count > 0)
+            {
+                AssetConnection ownConnection = await drv.CreateAndConnectAssetAsync(td, cancellationToken).ConfigureAwait(false);
+
+                _assets[td.Name] = ownConnection.Asset;
+
+                return ownConnection.UnitId;
+            }
+
+            // Share the connection with the registry's copy of this Thing: many devices
+            // accept only one connection, so a second one would be refused.
+            SharedAssetConnections.Lease lease = SharedAssetConnections.Instance.Acquire(drv, td);
+            AssetConnection connection;
+            try
+            {
+                connection = await lease.Connect.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch
+            {
+                await lease.ReleaseAsync(a => new ValueTask(a.DisconnectAsync(CancellationToken.None))).ConfigureAwait(false);
+                throw;
+            }
 
             _assets[td.Name] = connection.Asset;
+            if (_assetLeases.TryGetValue(td.Name, out SharedAssetConnections.Lease previous))
+            {
+                _assetLeases[td.Name] = lease;
+                await previous.ReleaseAsync(a => new ValueTask(a.DisconnectAsync(CancellationToken.None))).ConfigureAwait(false);
+            }
+            else
+            {
+                _assetLeases[td.Name] = lease;
+            }
 
             return connection.UnitId;
         }

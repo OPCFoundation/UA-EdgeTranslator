@@ -198,6 +198,34 @@ namespace Opc.Ua.Edge.Translator.Tests.WotCon
         }
 
         [Fact]
+        public async Task Channels_share_the_connection_of_the_asset_onboarded_from_the_same_wot_file()
+        {
+            // Devices such as MELSEC controllers accept one connection only, so the registry
+            // must not open a second one next to the v1.02 asset.
+            CountingDriver driver = new();
+            (WotProtocolBinderRegistry registry, WotBindingPlan plan, DriverWotBindingExecutor executor) = Plan(driver: driver);
+
+            SharedAssetConnections.Lease asset = SharedAssetConnections.Instance.Acquire(
+                driver, Newtonsoft.Json.JsonConvert.DeserializeObject<ThingDescription>(Td));
+            AssetConnection onboarded = await asset.Connect;
+
+            WotCompiledForm write = plan.CompiledForms.Single(f => f.Operation == WoTBindingCapabilityEnum.WriteProperty);
+            await using (IWotBindingChannel channel = await registry.OpenChannelAsync(write))
+            {
+                WotWriteResult written = await channel.WriteAsync(new DataValue(new Variant(2.5)));
+                Assert.True(written.Success, $"write: {written.Status} {written.Error}");
+                Assert.Equal(1, driver.Connects);
+            }
+
+            await executor.DisposeAsync();
+            Assert.Equal(0, driver.Disposals);
+            Assert.True(onboarded.Asset.IsConnected);
+
+            await asset.ReleaseAsync(a => a.DisposeAsync());
+            Assert.Equal(1, driver.Disposals);
+        }
+
+        [Fact]
         public async Task A_failed_connect_is_retried_by_the_next_activation()
         {
             CountingDriver driver = new() { FailNextConnect = true };

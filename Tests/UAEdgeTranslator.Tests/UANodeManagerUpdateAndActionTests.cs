@@ -37,6 +37,7 @@ namespace Opc.Ua.Edge.Translator.Tests
             EnsureField(nm, "_uaVariables");
             EnsureField(nm, "_uaProperties");
             EnsureField(nm, "_assets");
+            EnsureField(nm, "_assetLeases");
             EnsureField(nm, "_tags");
             EnsureField(nm, "_tagIndex");
             EnsureField(nm, "_fileManagers");
@@ -367,6 +368,11 @@ namespace Opc.Ua.Edge.Translator.Tests
             IDictionary assetsDict = (IDictionary)assetsObj;
             Assert.True(assetsDict.Contains("mock-asset"));
             Assert.IsType<MockAsset>(assetsDict["mock-asset"]);
+
+            // The connection is shared with the registry through a lease, held under td.Name too.
+            IDictionary leases = (IDictionary)_sut.GetField("_assetLeases", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(nm);
+            SharedAssetConnections.Lease lease = Assert.IsType<SharedAssetConnections.Lease>(leases["mock-asset"]);
+            lease.ReleaseAsync(a => new ValueTask(a.DisconnectAsync())).AsTask().GetAwaiter().GetResult();
         }
 
         // ---------------- helpers ----------------

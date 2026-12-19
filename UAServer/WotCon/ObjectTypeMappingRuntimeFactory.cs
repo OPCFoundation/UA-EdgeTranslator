@@ -51,6 +51,9 @@ namespace Opc.Ua.Edge.Translator.WotCon
         {
             MarkRegistryThings(builder);
 
+            // The registry resolves targets synchronously; read what they need up front.
+            await _resolver.PrepareAsync(bindingPlans, cancellationToken).ConfigureAwait(false);
+
             WotBindingPlan[] rewritten = new WotBindingPlan[bindingPlans.Count];
             for (int i = 0; i < bindingPlans.Count; i++)
             {

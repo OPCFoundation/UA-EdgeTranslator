@@ -17,9 +17,11 @@ namespace Opc.Ua.Edge.Translator.WotCon
     /// </summary>
     /// <remarks>
     /// Drivers connect per asset, not per form, so one connected
-    /// <see cref="IAsset"/> is shared by every channel that targets the same TD
-    /// base. Drivers parse their own form vocabulary and some need the whole Thing
-    /// Description to do so; <see cref="ThingDescriptionCache"/> supplies it.
+    /// <see cref="IAsset"/> is shared by every channel that targets the same device,
+    /// and with the WoT v1.02 asset onboarded from the same WoT file, through
+    /// <see cref="SharedAssetConnections"/>. Drivers parse their own form vocabulary
+    /// and some need the whole Thing Description to do so;
+    /// <see cref="ThingDescriptionCache"/> supplies it.
     /// </remarks>
     public sealed class DriverWotBindingExecutor : IWotBindingExecutor, IAsyncDisposable
     {
@@ -27,9 +29,10 @@ namespace Opc.Ua.Edge.Translator.WotCon
 
         private readonly ThingDescriptionCache _thingDescriptions;
 
-        // One shared connection per TD base, reference-counted by the channels using it.
-        // Guarded by _gate; the connect itself runs outside the lock.
-        private readonly Dictionary<string, SharedConnection> _connections = new(StringComparer.OrdinalIgnoreCase);
+        private readonly SharedAssetConnections _connections;
+
+        // The leases held by this executor's channels, released on dispose.
+        private readonly HashSet<SharedAssetConnections.Lease> _leases = new();
 
         private readonly object _gate = new();
 
@@ -38,11 +41,13 @@ namespace Opc.Ua.Edge.Translator.WotCon
         public DriverWotBindingExecutor(
             ProtocolDriverRegistry drivers,
             ThingDescriptionCache thingDescriptions,
-            Func<bool> isAssetAccessBlocked = null)
+            Func<bool> isAssetAccessBlocked = null,
+            SharedAssetConnections connections = null)
         {
             _drivers = drivers ?? throw new ArgumentNullException(nameof(drivers));
             _thingDescriptions = thingDescriptions ?? throw new ArgumentNullException(nameof(thingDescriptions));
             _isAssetAccessBlocked = isAssetAccessBlocked ?? ProvisioningGate.IsAssetAccessBlocked;
+            _connections = connections ?? SharedAssetConnections.Instance;
         }
 
         public WotBindingIdentity Identity => DriverWotBinder.BinderIdentity;
@@ -72,23 +77,28 @@ namespace Opc.Ua.Edge.Translator.WotCon
             // Look the TD up by the registry resource the form was planned for: several
             // resources may share one base. The connection itself is still per base.
             ThingDescription td = _thingDescriptions.GetOrCreate(_thingDescriptions.ResourceOf(form), baseUri);
-            SharedConnection shared = Acquire(driver, td, baseUri);
+            SharedAssetConnections.Lease lease = _connections.Acquire(driver, td);
+            lock (_gate)
+            {
+                _leases.Add(lease);
+            }
+
             AssetConnection connection;
             try
             {
                 // The shared connect is not tied to this activation; only this waiter stops
                 // waiting when canceled. Its reference is released in the background, so a
                 // hung connect is disposed once it finishes without blocking the caller.
-                connection = await shared.Connect.WaitAsync(cancellationToken).ConfigureAwait(false);
+                connection = await lease.Connect.WaitAsync(cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                _ = ReleaseAsync(baseUri, shared).AsTask();
+                _ = ReleaseAsync(lease).AsTask();
                 throw;
             }
             catch
             {
-                await ReleaseAsync(baseUri, shared).ConfigureAwait(false);
+                await ReleaseAsync(lease).ConfigureAwait(false);
                 throw;
             }
 
@@ -101,79 +111,36 @@ namespace Opc.Ua.Edge.Translator.WotCon
                     ? driver.CreateTag(td, rawForm, td.Name, connection.UnitId, form.AffordanceName, null, null)
                     : null;
 
-                return new DriverWotBindingChannel(form, connection.Asset, tag, td.Name, _isAssetAccessBlocked, () => ReleaseAsync(baseUri, shared));
+                return new DriverWotBindingChannel(form, connection.Asset, tag, td.Name, _isAssetAccessBlocked, () => ReleaseAsync(lease));
             }
             catch
             {
-                await ReleaseAsync(baseUri, shared).ConfigureAwait(false);
+                await ReleaseAsync(lease).ConfigureAwait(false);
                 throw;
             }
         }
 
         /// <summary>
-        /// Returns the shared connection for <paramref name="td"/>, holding a reference to it.
-        /// A connection whose connect failed is replaced, so a later activation retries
-        /// instead of getting the cached failure.
+        /// Drops a channel's lease. When it was the last lease on the connection, the asset
+        /// is disposed.
         /// </summary>
-        private SharedConnection Acquire(IProtocolDriver driver, ThingDescription td, string key)
+        private async ValueTask ReleaseAsync(SharedAssetConnections.Lease lease)
         {
             lock (_gate)
             {
-                if (!_connections.TryGetValue(key, out SharedConnection shared)
-                    || shared.Connect.IsFaulted || shared.Connect.IsCanceled)
-                {
-                    // Connect without the activation's cancellation token: the connection
-                    // is shared, so one caller cancelling must not fail the others.
-                    shared = new SharedConnection(driver.CreateAndConnectAssetAsync(td, CancellationToken.None));
-                    _connections[key] = shared;
-                }
-
-                shared.References++;
-                return shared;
+                _leases.Remove(lease);
             }
+
+            await lease.ReleaseAsync(DisposeAssetAsync).ConfigureAwait(false);
         }
 
-        /// <summary>
-        /// Drops a reference to <paramref name="shared"/>. The last reference disconnects
-        /// the asset and forgets the connection.
-        /// </summary>
-        private async ValueTask ReleaseAsync(string key, SharedConnection shared)
+        private static async ValueTask DisposeAssetAsync(IAsset asset)
         {
-            lock (_gate)
-            {
-                shared.References--;
-                if (shared.References > 0)
-                {
-                    return;
-                }
-
-                if (_connections.TryGetValue(key, out SharedConnection current) && ReferenceEquals(current, shared))
-                {
-                    _connections.Remove(key);
-                }
-            }
-
-            await DisposeConnectionAsync(shared).ConfigureAwait(false);
-        }
-
-        private static async ValueTask DisposeConnectionAsync(SharedConnection shared)
-        {
-            AssetConnection connection;
-            try
-            {
-                connection = await shared.Connect.ConfigureAwait(false);
-            }
-            catch
-            {
-                // A failed connect has nothing to release.
-                return;
-            }
-
-            WotAssetReconnector.Forget(connection.Asset);
+            WotAssetReconnector.Forget(asset);
 
             try
             {
-                await connection.Asset.DisposeAsync().ConfigureAwait(false);
+                await asset.DisposeAsync().ConfigureAwait(false);
             }
             catch (Exception ex)
             {
@@ -181,31 +148,18 @@ namespace Opc.Ua.Edge.Translator.WotCon
             }
         }
 
-        /// <summary>A connection to one asset and the number of channels using it.</summary>
-        private sealed class SharedConnection
-        {
-            public SharedConnection(Task<AssetConnection> connect)
-            {
-                Connect = connect;
-            }
-
-            public Task<AssetConnection> Connect { get; }
-
-            public int References;
-        }
-
         public async ValueTask DisposeAsync()
         {
-            List<SharedConnection> connections;
+            List<SharedAssetConnections.Lease> leases;
             lock (_gate)
             {
-                connections = new List<SharedConnection>(_connections.Values);
-                _connections.Clear();
+                leases = new List<SharedAssetConnections.Lease>(_leases);
+                _leases.Clear();
             }
 
-            foreach (SharedConnection shared in connections)
+            foreach (SharedAssetConnections.Lease lease in leases)
             {
-                await DisposeConnectionAsync(shared).ConfigureAwait(false);
+                await lease.ReleaseAsync(DisposeAssetAsync).ConfigureAwait(false);
             }
         }
     }
