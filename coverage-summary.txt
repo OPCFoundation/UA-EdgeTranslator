@@ -1,23 +1,23 @@
 Summary
-  Generated on: 12/18/2026 - 04:10:42
-  Coverage date: 12/18/2026 - 04:10:39
+  Generated on: 12/19/2026 - 15:41:50
+  Coverage date: 12/19/2026 - 15:41:47
   Parser: Cobertura
-  Assemblies: 17
-  Classes: 200
-  Files: 143
+  Assemblies: 18
+  Classes: 214
+  Files: 148
   Line coverage: 85.8%
-  Covered lines: 20206
-  Uncovered lines: 3334
-  Coverable lines: 23540
-  Total lines: 57907
-  Branch coverage: 76.6% (12884 of 16813)
-  Covered branches: 12884
-  Total branches: 16813
-  Method coverage: 93.4% (2161 of 2313)
-  Full method coverage: 67.1% (1553 of 2313)
-  Covered methods: 2161
-  Fully covered methods: 1553
-  Total methods: 2313
+  Covered lines: 20967
+  Uncovered lines: 3443
+  Coverable lines: 24410
+  Total lines: 60006
+  Branch coverage: 76.4% (13470 of 17625)
+  Covered branches: 13470
+  Total branches: 17625
+  Method coverage: 93.5% (2247 of 2402)
+  Full method coverage: 66.6% (1602 of 2402)
+  Covered methods: 2247
+  Fully covered methods: 1602
+  Total methods: 2402
 
 BACNetDriver                                                           87.7%
   Opc.Ua.Edge.Translator.ProtocolDrivers.BACNetAsset                   75.4%
@@ -163,6 +163,22 @@ Siemens                                                                91.2%
   Opc.Ua.Edge.Translator.Models.S7MemoryAreas                          68.7%
   Opc.Ua.Edge.Translator.ProtocolDrivers.SiemensAsset                  94.8%
   Opc.Ua.Edge.Translator.ProtocolDrivers.SiemensProtocolDriver         95.8%
+
+SNMP                                                                   87.4%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.SnmpAction                     100%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.SnmpAsset                     86.3%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.SnmpEndpoint                  91.4%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.SnmpErrorStatusException       100%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.SnmpForm                      91.3%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.SnmpOid                       96.7%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.SnmpProtocolDriver            82.9%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.SnmpSecurityException          100%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.SnmpSettings                  92.9%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.SnmpSyntax                    91.6%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.SnmpTagAddress                88.2%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.SnmpV3Client                  95.8%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.SnmpValueCodec                75.7%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.SnmpVariableException         87.5%
 
 UAEdgeTranslator                                                       82.2%
   Opc.Ua.Cloud.ConsoleTelemetry                                        98.7%
