@@ -133,7 +133,7 @@ namespace Opc.Ua.Edge.Translator.Diagnostics
     public sealed record StructureFieldValue(string Name, string DataType, string Value);
 
     /// <summary>
-    /// What the Projections page needs to map a WoT property onto a node dropped from the
+    /// What the OPC UA Mappings page needs to map a WoT property onto a node dropped from the
     /// type tree: the type to write into uav:mapToType and, for structures and
     /// ObjectTypes, the fields selectable as uav:mapByFieldPath.
     /// </summary>

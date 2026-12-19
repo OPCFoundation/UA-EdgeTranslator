@@ -13,7 +13,7 @@ namespace Opc.Ua.Edge.Translator.Tests.Integration
     using Xunit;
 
     /// <summary>
-    /// The server-side half of the Projections page: browsing the Types folder, reading
+    /// The server-side half of the OPC UA Mappings page: browsing the Types folder, reading
     /// what a dropped type node maps to, and loading companion models into the running
     /// server through the WoT registry host.
     /// </summary>

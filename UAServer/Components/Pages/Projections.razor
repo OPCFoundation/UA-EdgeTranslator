@@ -1,3 +1,4 @@
+@page "/mappings"
 @page "/projections"
 @using System.IO
 @using System.Text
@@ -9,9 +10,9 @@
 @inject AddressSpaceService AddressSpace
 @inject DiagnosticsService Diagnostics
 
-<PageTitle>Projections &middot; UA Edge Translator</PageTitle>
+<PageTitle>OPC UA Mappings &middot; UA Edge Translator</PageTitle>
 
-<PageHeader Title="Projections" Subtitle="Map WoT properties onto OPC UA types" OnRefresh="ReloadAsync">
+<PageHeader Title="OPC UA Mappings" Subtitle="Map WoT properties onto OPC UA types" OnRefresh="ReloadAsync">
     <Actions>
         <div class="ns-filter">
             <label for="wot-file-select">WoT file</label>
@@ -70,7 +71,7 @@ else
                     <div class="projection-actions">
                         <button type="button" class="btn-refresh" disabled="@(_busy || !_document.Properties.Any(p => !p.IsMapped))" @onclick="SuggestProjectionAsync"
                                 title="Work out what kind of asset this is and map its unmapped properties onto suitable OPC UA types, loading companion models from the nodesets folder or the UA Cloud Library when needed">
-                            @(_suggesting ? "Suggesting\u2026" : "Suggest projection")
+                            @(_suggesting ? "Suggesting\u2026" : "Suggest mapping")
                         </button>
                         @if (_document.IsThingModel)
                         {
@@ -78,7 +79,7 @@ else
                         }
                         else
                         {
-                            <button type="button" class="btn-trust" disabled="@_busy" @onclick="SaveAndApplyAsync" title="Save the Thing Description to the settings folder and onboard its asset with these projections">
+                            <button type="button" class="btn-trust" disabled="@_busy" @onclick="SaveAndApplyAsync" title="Save the Thing Description to the settings folder and onboard its asset with these mappings">
                                 @(_busy ? "Applying\u2026" : "Save & Apply")
                             </button>
                         }
@@ -361,7 +362,7 @@ else
     private string _companionUri;
     private IReadOnlyList<string> _availableModels = [];
 
-    // The projections the last suggestion applied, by property, to mark them for review.
+    // The mappings the last suggestion applied, by property, to mark them for review.
     private readonly Dictionary<string, PropertySuggestion> _suggestions = new(StringComparer.Ordinal);
     private bool _suggesting;
     private string _suggestProgress;
@@ -810,7 +811,7 @@ else
             _sourceSettingsFile = settingsFile;
             _selectedFile = settingsFile;
             _dirty = false;
-            _message = $"Saved '{settingsFile}' and onboarded the asset '{name}' with {_document.Properties.Count(p => p.IsMapped)} projection(s).";
+            _message = $"Saved '{settingsFile}' and onboarded the asset '{name}' with {_document.Properties.Count(p => p.IsMapped)} mapping(s).";
         }
         catch (Exception ex)
         {
@@ -985,7 +986,7 @@ else
         }
     }
 
-    // ---------- Suggesting projections ----------
+    // ---------- Suggesting mappings ----------
 
     /// <summary>
     /// Works out what kind of asset the document describes and maps its unmapped properties
@@ -1063,7 +1064,7 @@ else
         }
         catch (Exception ex)
         {
-            _error = "Suggesting projections failed: " + ex.Message;
+            _error = "Suggesting mappings failed: " + ex.Message;
         }
         finally
         {
@@ -1082,7 +1083,7 @@ else
 
         if (applied > 0)
         {
-            text.Append($"{(result.UsedCopilot ? "GitHub Copilot" + (string.IsNullOrEmpty(result.CopilotModel) ? string.Empty : $" ({result.CopilotModel})") : "The heuristic")} suggested projections for {applied} of {result.UnmappedCount} unmapped propert{(result.UnmappedCount == 1 ? "y" : "ies")}");
+            text.Append($"{(result.UsedCopilot ? "GitHub Copilot" + (string.IsNullOrEmpty(result.CopilotModel) ? string.Empty : $" ({result.CopilotModel})") : "The heuristic")} suggested mappings for {applied} of {result.UnmappedCount} unmapped propert{(result.UnmappedCount == 1 ? "y" : "ies")}");
         }
         else
         {
@@ -1092,7 +1093,7 @@ else
         text.Append(result.LoadedModels.Count > 0 ? $", after loading {string.Join(", ", result.LoadedModels)}. " : ". ");
         if (applied > 0)
         {
-            text.Append("Review the projections marked Suggested, then press Save & Apply. ");
+            text.Append("Review the mappings marked Suggested, then press Save & Apply. ");
         }
 
         foreach (string note in result.Notes)

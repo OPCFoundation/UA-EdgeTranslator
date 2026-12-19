@@ -31,7 +31,7 @@
             {
                 <button class="btn" @onclick="SuggestProjectionAsync" disabled="@(_suggesting || _loadingNodeset || !_thingModel.Properties.Any(p => !p.IsMapped))"
                         title="Suggest OPC UA companion specification types for the unmapped properties, loading a fitting model from the picked NodeSet2 files or the UA Cloud Library if needed">
-                    @(_suggesting ? "Suggesting\u2026" : "Suggest projection")
+                    @(_suggesting ? "Suggesting\u2026" : "Suggest mapping")
                 </button>
                 @if (_thingModel.IsThingModel)
                 {
@@ -312,7 +312,7 @@
     private LocalNodesetFiles _localNodesets { get => State.LocalNodesets; set => State.LocalNodesets = value; }
     private const int MaxPickedNodesets = 100;
 
-    // "Suggest projection"
+    // "Suggest mapping"
     private Dictionary<string, PropertySuggestion> _suggestions => State.Suggestions;
     private bool _suggesting;
     private string? _suggestProgress;
@@ -798,11 +798,11 @@
         _selectedFieldPath = null;
     }
 
-    // ---------- Suggest projection ----------
+    // ---------- Suggest mapping ----------
 
     /// <summary>
     /// Suggests OPC UA companion-specification types for the unmapped properties with the
-    /// engine UA Edge Translator's Projections page uses: from the loaded nodesets, or a model
+    /// engine UA Edge Translator's OPC UA Mappings page uses: from the loaded nodesets, or a model
     /// loaded from the picked NodeSet2 files or the UA Cloud Library when none fit; with a
     /// GitHub Copilot agent when one is configured, with the built-in heuristic otherwise.
     /// The result is left for review.
@@ -876,7 +876,7 @@
         }
         catch (Exception ex)
         {
-            _suggestMessage = "Suggesting projections failed: " + ex.Message;
+            _suggestMessage = "Suggesting mappings failed: " + ex.Message;
             _suggestFailed = true;
         }
         finally
@@ -895,7 +895,7 @@
 
         if (applied > 0)
         {
-            text.Append($"{(result.UsedCopilot ? "GitHub Copilot" + (string.IsNullOrEmpty(result.CopilotModel) ? string.Empty : $" ({result.CopilotModel})") : "The heuristic")} suggested projections for {applied} of {result.UnmappedCount} unmapped propert{(result.UnmappedCount == 1 ? "y" : "ies")}");
+            text.Append($"{(result.UsedCopilot ? "GitHub Copilot" + (string.IsNullOrEmpty(result.CopilotModel) ? string.Empty : $" ({result.CopilotModel})") : "The heuristic")} suggested mappings for {applied} of {result.UnmappedCount} unmapped propert{(result.UnmappedCount == 1 ? "y" : "ies")}");
         }
         else
         {
@@ -905,7 +905,7 @@
         text.Append(result.LoadedModels.Count > 0 ? $", after loading {string.Join(", ", result.LoadedModels)}. " : ". ");
         if (applied > 0)
         {
-            text.Append("Review the projections marked Suggested, then save the mapped model. ");
+            text.Append("Review the mappings marked Suggested, then save the mapped model. ");
         }
 
         foreach (string note in result.Notes)

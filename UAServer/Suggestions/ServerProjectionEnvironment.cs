@@ -11,7 +11,7 @@ namespace Opc.Ua.Edge.Translator.Suggestions
     /// <summary>
     /// The running translator as an <see cref="IProjectionEnvironment"/>: types come from the
     /// live address space, companion models from the nodesets folder and the UA Cloud Library
-    /// and are loaded the way the Projections page loads them, by the WoT Connectivity
+    /// and are loaded the way the OPC UA Mappings page loads them, by the WoT Connectivity
     /// registry when it is enabled and by the node manager otherwise.
     /// </summary>
     public sealed class ServerProjectionEnvironment : IProjectionEnvironment

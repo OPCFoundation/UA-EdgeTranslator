@@ -34,7 +34,7 @@ namespace Opc.Ua.Edge.Translator.Generation
         /// Sets the name, id and base of <paramref name="td"/> for <paramref name="request"/>, makes it a
         /// Thing Description rather than a Thing Model, adds the binding prefixes of
         /// <paramref name="example"/> to its @context and defaults its title and security.
-        /// Projection terms are removed: projections are made later, on the Projections page.
+        /// Projection terms are removed: projections are made later, on the OPC UA Mappings page.
         /// Returns the normalized document, with its header terms first.
         /// </summary>
         public static JObject Normalize(JObject td, ThingDescriptionRequest request, JObject example)

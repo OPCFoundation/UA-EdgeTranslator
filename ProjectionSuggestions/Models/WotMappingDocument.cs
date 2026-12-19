@@ -94,7 +94,7 @@ namespace Opc.Ua.Edge.Translator.Models
     /// <summary>
     /// Parses, edits and serializes a W3C WoT Thing Model or Thing Description, preserving
     /// all of its content while OPC UA projections are added to its properties. Ported from
-    /// the UA-WoTMapper tool for the dashboard's Projections page.
+    /// the UA-WoTMapper tool for the dashboard's OPC UA Mappings page.
     /// </summary>
     public sealed class WotMappingDocument
     {

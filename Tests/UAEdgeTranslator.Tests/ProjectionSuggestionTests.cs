@@ -13,7 +13,7 @@ namespace Opc.Ua.Edge.Translator.Tests
     using Xunit;
 
     /// <summary>
-    /// Covers "Suggest projection" on the Projections page: the vocabulary, reading companion
+    /// Covers "Suggest mapping" on the OPC UA Mappings page: the vocabulary, reading companion
     /// models offline, classifying a Thing, proposing projections, finding and loading the
     /// companion model that fits, the Copilot agent's tools and the fallback to the heuristic.
     /// </summary>
@@ -843,7 +843,7 @@ namespace Opc.Ua.Edge.Translator.Tests
             Assert.StartsWith("The GitHub Copilot agent failed (agent down)", failed.Notes[0], StringComparison.Ordinal);
 
             ProjectionSuggestionResult empty = await new ProjectionSuggestionService(environment, new FakeAgent()).SuggestAsync(UnmappedPac4200());
-            Assert.StartsWith("The GitHub Copilot agent (fake-model) found no projection", empty.Notes[0], StringComparison.Ordinal);
+            Assert.StartsWith("The GitHub Copilot agent (fake-model) found no mapping", empty.Notes[0], StringComparison.Ordinal);
 
             FakeAgent unavailable = new() { Unavailable = "Set the token." };
             ProjectionSuggestionResult heuristic = await new ProjectionSuggestionService(environment, unavailable).SuggestAsync(UnmappedPac4200());

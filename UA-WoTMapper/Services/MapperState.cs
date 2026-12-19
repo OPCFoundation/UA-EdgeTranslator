@@ -32,7 +32,7 @@ namespace WotOpcUaMapper.Services
         /// <summary>The NodeSet2 files picked with the loaded nodeset, where its dependencies are looked up first.</summary>
         public LocalNodesetFiles LocalNodesets { get; set; } = new();
 
-        /// <summary>The projections "Suggest projection" made, by WoT property name, until they are changed.</summary>
+        /// <summary>The mappings "Suggest mapping" made, by WoT property name, until they are changed.</summary>
         public Dictionary<string, PropertySuggestion> Suggestions { get; } = new(StringComparer.Ordinal);
 
         /// <summary>

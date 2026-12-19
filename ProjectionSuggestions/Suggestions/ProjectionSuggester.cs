@@ -203,7 +203,7 @@ namespace Opc.Ua.Edge.Translator.Suggestions
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    Log.Logger.Warning(ex, "Loading the companion model {NamespaceUri} for a projection suggestion failed.", best.NamespaceUri);
+                    Log.Logger.Warning(ex, "Loading the companion model {NamespaceUri} for a mapping suggestion failed.", best.NamespaceUri);
                     loaded = false;
                 }
 
@@ -537,7 +537,7 @@ namespace Opc.Ua.Edge.Translator.Suggestions
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                Log.Logger.Warning(ex, "Searching the UA Cloud Library for a projection suggestion failed.");
+                Log.Logger.Warning(ex, "Searching the UA Cloud Library for a mapping suggestion failed.");
                 return new Dictionary<string, CloudLibraryModelInfo>(StringComparer.Ordinal);
             }
         }
@@ -570,7 +570,7 @@ namespace Opc.Ua.Edge.Translator.Suggestions
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                Log.Logger.Warning(ex, "Listing the companion models for a projection suggestion failed.");
+                Log.Logger.Warning(ex, "Listing the companion models for a mapping suggestion failed.");
                 result.Notes.Add("The available companion models could not be listed.");
                 return null;
             }
@@ -609,7 +609,7 @@ namespace Opc.Ua.Edge.Translator.Suggestions
                     }
                     catch (Exception ex) when (ex is not OperationCanceledException)
                     {
-                        Log.Logger.Warning(ex, "Downloading the companion model {NamespaceUri} for a projection suggestion failed.", candidate.NamespaceUri);
+                        Log.Logger.Warning(ex, "Downloading the companion model {NamespaceUri} for a mapping suggestion failed.", candidate.NamespaceUri);
                         nodeSet = null;
                     }
 

@@ -142,7 +142,7 @@ namespace WotOpcUaMapper.Models
 
         /// <summary>
         /// Declares the companion-model namespace of a mapped type in the JSON-LD @context, the
-        /// same way UA Edge Translator's Projections page does, so the translator loads its
+        /// same way UA Edge Translator's OPC UA Mappings page does, so the translator loads its
         /// NodeSet: the first one under the "uav" prefix, further ones as "nsN", each in its own
         /// @context object. A namespace already declared is left alone.
         /// </summary>

@@ -17,7 +17,7 @@ namespace Opc.Ua.Edge.Translator.Tests.Components
     using Xunit;
 
     /// <summary>
-    /// Interaction tests for the Projections page: opening a WoT document, mapping its
+    /// Interaction tests for the OPC UA Mappings page: opening a WoT document, mapping its
     /// properties onto OPC UA types from the Types tree (by drag and drop and by the
     /// "Map selected type" button), creating a Thing Description from a Thing Model and
     /// saving and applying the result through the real <see cref="UANodeManager"/>.
@@ -305,7 +305,7 @@ namespace Opc.Ua.Edge.Translator.Tests.Components
             await ClickAsync(page, () => ActionButton(page, "Save & Apply"));
 
             page.WaitForAssertion(
-                () => Assert.Contains("Saved 'projected.jsonld' and onboarded the asset 'projected' with 1 projection(s).", page.Find(".banner-success").TextContent, StringComparison.Ordinal),
+                () => Assert.Contains("Saved 'projected.jsonld' and onboarded the asset 'projected' with 1 mapping(s).", page.Find(".banner-success").TextContent, StringComparison.Ordinal),
                 TimeSpan.FromSeconds(10));
             Assert.DoesNotContain("Unsaved changes", page.Find(".projection-file").TextContent, StringComparison.Ordinal);
 
@@ -320,7 +320,7 @@ namespace Opc.Ua.Edge.Translator.Tests.Components
             await ClickAsync(page, () => ActionButton(page, "Save & Apply"));
 
             page.WaitForAssertion(
-                () => Assert.Contains("with 0 projection(s).", page.Find(".banner-success").TextContent, StringComparison.Ordinal),
+                () => Assert.Contains("with 0 mapping(s).", page.Find(".banner-success").TextContent, StringComparison.Ordinal),
                 TimeSpan.FromSeconds(10));
             saved = JsonNode.Parse(File.ReadAllText(settingsFile)).AsObject();
             Assert.Null(saved["properties"]["temperature"]["uav:mapToType"]);

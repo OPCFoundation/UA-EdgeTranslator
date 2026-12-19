@@ -23,7 +23,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The "Suggest projection" engine shared with UA Edge Translator's dashboard. -->
+    <!-- The "Suggest mapping" engine shared with UA Edge Translator's dashboard. -->
     <ProjectReference Include="..\ProjectionSuggestions\ProjectionSuggestions.csproj" />
   </ItemGroup>
 

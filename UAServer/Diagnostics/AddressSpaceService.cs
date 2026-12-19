@@ -477,7 +477,7 @@ namespace Opc.Ua.Edge.Translator.Diagnostics
         }
 
         /// <summary>
-        /// Returns the Types folder as the root of the Projections page's type tree, so it
+        /// Returns the Types folder as the root of the OPC UA Mappings page's type tree, so it
         /// shows the OPC UA types (core and every loaded companion model) a WoT property can
         /// be mapped onto, without the instance hierarchy.
         /// </summary>
@@ -572,14 +572,14 @@ namespace Opc.Ua.Edge.Translator.Diagnostics
             }
             catch (Exception ex)
             {
-                Log.Logger.Debug(ex, "Failed to resolve the mapping of {NodeId} for the Projections page.", nodeId);
+                Log.Logger.Debug(ex, "Failed to resolve the mapping of {NodeId} for the OPC UA Mappings page.", nodeId);
 
                 return new NodeMappingInfo { NodeId = nodeId, Error = "The node could not be read: " + ex.Message };
             }
         }
 
         /// <summary>
-        /// Every type a WoT property could be mapped onto, for suggesting projections: the
+        /// Every type a WoT property could be mapped onto, for suggesting mappings: the
         /// ObjectTypes (except events) with their variables and the structure DataTypes with
         /// their fields, of the namespaces <paramref name="includeNamespace"/> accepts. The
         /// OPC UA core and the WoT Connectivity namespaces are never included.
@@ -665,7 +665,7 @@ namespace Opc.Ua.Edge.Translator.Diagnostics
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                Log.Logger.Warning(ex, "Enumerating the mappable OPC UA types for a projection suggestion failed.");
+                Log.Logger.Warning(ex, "Enumerating the mappable OPC UA types for a mapping suggestion failed.");
             }
 
             return types;

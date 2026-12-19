@@ -8,7 +8,7 @@ namespace Opc.Ua.Edge.Translator.Tests
     using Xunit;
 
     /// <summary>
-    /// Covers the document model behind the Projections page: reading WoT properties,
+    /// Covers the document model behind the OPC UA Mappings page: reading WoT properties,
     /// writing the uav:mapToNodeId / uav:mapToType / uav:mapByFieldPath projections,
     /// declaring companion namespaces and turning a Thing Model into a Thing Description.
     /// </summary>

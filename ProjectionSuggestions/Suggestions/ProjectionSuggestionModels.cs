@@ -50,7 +50,7 @@ namespace Opc.Ua.Edge.Translator.Suggestions
     /// <summary>A companion model ranked by how well it suits a WoT document.</summary>
     public sealed record ModelCandidate(string NamespaceUri, double Score);
 
-    /// <summary>The outcome of suggesting projections for a WoT document.</summary>
+    /// <summary>The outcome of suggesting mappings for a WoT document.</summary>
     public sealed class ProjectionSuggestionResult
     {
         /// <summary>What the asset was classified as, e.g. "energy meter"; null when unclear.</summary>

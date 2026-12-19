@@ -60,7 +60,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The "Suggest projection" engine, shared with UA WoT Mapper. Private, so it doesn't flow
+    <!-- The "Suggest mapping" engine, shared with UA WoT Mapper. Private, so it doesn't flow
          into the protocol drivers that reference this project: the driver loader would try to
          load it from every driver folder. -->
     <ProjectReference Include="..\ProjectionSuggestions\ProjectionSuggestions.csproj" PrivateAssets="all" />

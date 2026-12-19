@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- The "Suggest projection" engine (WoT Thing Model -> OPC UA companion spec types),
+  <!-- The "Suggest mapping" engine (WoT Thing Model -> OPC UA companion spec types),
        shared by UA Edge Translator's dashboard and UA WoT Mapper. -->
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>

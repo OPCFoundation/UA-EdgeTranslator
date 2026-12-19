@@ -5,8 +5,8 @@
 # this to Release via --build-arg in .github/workflows/docker-publish.yml.
 ARG BUILD_CONFIGURATION=Debug
 
-# GitHub Copilot CLI for the optional agentic "Suggest projection" on the dashboard's
-# Projections page (enabled by setting COPILOT_GITHUB_TOKEN at runtime). The CLI is a
+# GitHub Copilot CLI for the optional agentic "Suggest mapping" on the dashboard's
+# OPC UA Mappings page (enabled by setting COPILOT_GITHUB_TOKEN at runtime). The CLI is a
 # single self-contained binary published to npm per platform; it is downloaded for the
 # target architecture and verified against the pinned SHA-512 of that npm package
 # (`npm view @github/copilot-linux-<x64|arm64>@<version> dist.integrity`, base64 -> hex).

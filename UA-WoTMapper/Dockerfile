@@ -1,4 +1,4 @@
-# GitHub Copilot CLI for the optional agentic "Suggest projection" (enabled by setting
+# GitHub Copilot CLI for the optional agentic "Suggest mapping" (enabled by setting
 # COPILOT_GITHUB_TOKEN at runtime), pinned and verified exactly like in UAServer/Dockerfile:
 # downloaded from npm for the target architecture and checked against the SHA-512 of that
 # package. When bumping COPILOT_CLI_VERSION, update both checksums (in both Dockerfiles).

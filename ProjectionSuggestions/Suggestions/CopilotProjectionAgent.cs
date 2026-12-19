@@ -55,7 +55,7 @@ namespace Opc.Ua.Edge.Translator.Suggestions
         {
             if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(TokenVariable)))
             {
-                reason = $"Set {TokenVariable} to let a GitHub Copilot agent suggest projections.";
+                reason = $"Set {TokenVariable} to let a GitHub Copilot agent suggest mappings.";
                 return false;
             }
 
@@ -234,7 +234,7 @@ namespace Opc.Ua.Edge.Translator.Suggestions
                             return agentResult;
                         }
 
-                        agentNote = "The GitHub Copilot agent" + (string.IsNullOrEmpty(agentResult?.CopilotModel) ? string.Empty : $" ({agentResult.CopilotModel})") + " found no projection, so the heuristic was used.";
+                        agentNote = "The GitHub Copilot agent" + (string.IsNullOrEmpty(agentResult?.CopilotModel) ? string.Empty : $" ({agentResult.CopilotModel})") + " found no mapping, so the heuristic was used.";
                         if (agentResult != null && agentResult.LoadedModels.Count > 0)
                         {
                             agentNote += $" It loaded {string.Join(", ", agentResult.LoadedModels)}.";
@@ -242,7 +242,7 @@ namespace Opc.Ua.Edge.Translator.Suggestions
                     }
                     catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
                     {
-                        Log.Logger.Warning(ex, "The GitHub Copilot agent could not suggest projections; using the heuristic.");
+                        Log.Logger.Warning(ex, "The GitHub Copilot agent could not suggest mappings; using the heuristic.");
                         agentNote = "The GitHub Copilot agent failed (" + ex.Message + "), so the heuristic was used.";
                     }
                 }
@@ -275,7 +275,7 @@ namespace Opc.Ua.Edge.Translator.Suggestions
             List<PropertySuggestion> combined = [.. result.Suggestions.Select(s => s with { NodeId = null }), .. extra.Select(s => s with { NodeId = null })];
             result.Suggestions.Clear();
             result.Suggestions.AddRange(ProjectionSuggester.AssignTargetNodeIds(document, combined));
-            result.Notes.Add($"The heuristic added {extra.Count} projection(s) the agent left open.");
+            result.Notes.Add($"The heuristic added {extra.Count} mapping(s) the agent left open.");
         }
     }
 }
