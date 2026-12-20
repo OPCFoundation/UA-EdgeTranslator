@@ -394,6 +394,7 @@ All environment variables of UA Edge Translator itself can also be viewed and ch
 * `OPCUA_CLIENT_ALLOW_UNSECURE` - Set to `1` to let the OPC UA driver connect to an OPC UA asset that offers no secured endpoint, using `SecurityPolicy#None`. A secured endpoint is always preferred when the asset offers one. Unset by default, meaning connections to assets without a secured endpoint are rejected with `BadSecurityPolicyRejected`. Only use this on trusted networks, as the connection is then neither signed nor encrypted. `OPCUA_CLIENT_USERNAME`/`OPCUA_CLIENT_PASSWORD` are still only sent if the asset's user token policy encrypts them; they are never sent in plain text, and the connection fails instead.
 * `DISABLE_ASSET_CONNECTION_TEST` - Set to `1` to disable the connection test when mapping an asset to OPC UA.
 * `DELETE_WOT_FILE_ON_ASSET_DELETE` - Set to `1` to also delete an asset's Thing Description file (`settings/<asset name>.jsonld`) when the asset is deleted, through the OPC UA `DeleteAsset` method or the **Delete** button on the dashboard's [Connected Devices](#connected-devices-devices) page. Disabled by default: deleting an asset then only offboards it (removes its OPC UA nodes, disconnects the driver and prunes its tags) and keeps the file, so the asset is onboarded again on the next restart. Thing Description files are deleted from the [WoT Files](#wot-files-wot) page.
+* `MIN_POLLING_INTERVAL_MS` - Shortest interval, in milliseconds, at which a tag is polled. Every tag is polled at its own `pollingTime` (1000 ms when not set), sub-second intervals and intervals that are not a multiple of a second included, and tags of an asset that are due at the same time are still read together (see `IBatchAsset`). A shorter `pollingTime` is raised to this minimum, which guards the device and the translator against a busy loop. Defaults to `10`. Read when an asset is onboarded. Drivers that push value changes (see `IObservableAsset`, e.g. BACnet COV) update their variables as the change arrives, independent of `pollingTime`.
 * `IGNORE_PROVISIONING_MODE` - Set to `1` to ignore provisioning mode and allow access to WoT-Connectivity-related OPC UA nodes in the address space. This also takes manual control of client-certificate trust: while the issuer store is empty, untrusted client certificates are **rejected** (not auto-accepted) and must be trusted manually. See [Provisioning mode, `IGNORE_PROVISIONING_MODE` and client-certificate trust](#provisioning-mode-ignore_provisioning_mode-and-client-certificate-trust).
 * `OPC_UA_GDS_ENDPOINT_URL` - The endpoint URL of an OPC UA Global Discovery Server on the network, which will then be used during network discovery.
 * `DISABLE_TLS` - Set to `1` to turn off TLS for OCPP and LoRaWAN connections.
@@ -681,6 +682,7 @@ If your protocol cannot list the data points of an asset, throw `NotImplementedE
 | Interface | Implemented on | What UA Edge Translator does with it | In-tree implementers |
 | --- | --- | --- | --- |
 | `IBatchAsset` | asset | Reads all tags of an asset that are due in the same poll cycle with one call, and hands all writes to one asset from one OPC UA Write request over in one call | Beckhoff, Siemens, Rockwell, Mitsubishi, Modbus TCP, Modbus RTU, KNX, SNMP |
+| `IObservableAsset` | asset | Applies the tag values the driver pushes (e.g. change-of-value notifications) to the OPC UA variables as they arrive instead of at the next poll, and forwards them to WoT Connectivity `observeproperty` subscriptions | BACnet |
 | `IEventingAsset` | asset | Adds an `Alarms` event notifier under the asset and raises the driver's alarms as OPC UA events | BACnet, OPC AE |
 | `IConditionAsset` | asset | Like `IEventingAsset`, and also maps the OPC UA Acknowledge, Enable/Disable and ConditionRefresh methods onto the driver | BACnet, OPC AE |
 | `IHistoricalAsset` | asset | Serves OPC UA HistoryRead and HistoryUpdate for the asset's variables | PI, OPC HDA |
@@ -701,6 +703,18 @@ Implement this when the protocol can read or write several items in one request,
 * Return exactly one `AssetTagResult` per tag, in the order of `tags`. Use `AssetTagResult.Success(value)` (`Success()` for writes) or `AssetTagResult.Failure(exception)`. A failed tag only gets a bad status on its own variable.
 * Throw only when the whole request failed, e.g. the connection dropped. The host then marks all tags of the batch bad and reconnects the asset, exactly as for a failing `ReadAsync`.
 * The driver is responsible for splitting a batch into protocol-sized chunks (PDU size, item limits) and may fall back to single requests for items that do not fit.
+
+#### IObservableAsset
+
+```csharp
+event EventHandler<AssetTagValueChangedEventArgs> TagValueChanged;
+```
+
+Implement this when the device pushes value changes, e.g. BACnet change-of-value (COV) notifications.
+
+* Raise `TagValueChanged` with the same `AssetTag` instance the host passed to `ReadAsync`, and the value as `ReadAsync` would return it (an `AssetValue` carries a quality and source timestamp). Remember which tags read a subscribed item when `ReadAsync` is called for them.
+* UA Edge Translator subscribes when the asset is created and applies a pushed value to the tag's variable at once. Values pushed for tags of other users of a [shared connection](#wot-connectivity-11-registry-preview) are ignored by assets they do not belong to. Polling continues at the tag's `pollingTime` as the fallback and refresh, so the event may be raised from any thread, but must not block.
+* WoT Connectivity `observeproperty` subscriptions of the tag get a notification for each pushed value too.
 
 #### IEventingAsset
 

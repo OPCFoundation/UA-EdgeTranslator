@@ -118,6 +118,7 @@ namespace Opc.Ua.Edge.Translator
             new("DELETE_WOT_FILE_ON_ASSET_DELETE", "Asset management", "Set to 1 to also delete an asset's Thing Description file when the asset is deleted."),
             new("WOTCON_MANAGEMENT_ROLE", "Asset management", "NodeId of the role required to call the asset-management methods.", "i=15716 (ConfigureAdmin)"),
             new("DISABLE_WOTCON_REGISTRY", "Asset management", "Set to 1 to turn off the WoT Connectivity 1.1 registry (preview).", RequiresRestart: true),
+            new(TagPollScheduler.MinPollingIntervalVariable, "Asset management", "Shortest interval in milliseconds a tag is polled at; a shorter pollingTime is raised to it. Applies to assets onboarded afterwards.", "10"),
 
             // UA Cloud Library
             new("UACLURL", "UA Cloud Library", "UA Cloud Library URL, e.g. https://uacloudlibrary.opcfoundation.org.", RequiresRestart: true),

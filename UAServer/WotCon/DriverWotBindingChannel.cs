@@ -69,30 +69,7 @@ namespace Opc.Ua.Edge.Translator.WotCon
                 }
 
                 WotAssetReconnector.Reset(_asset);
-
-                // OPC DA and HDA report a quality and source timestamp with each value.
-                value = AssetValue.Unwrap(value, out uint? quality, out DateTime? sourceTimestamp);
-                if (quality is uint badQuality && StatusCode.IsBad(badQuality))
-                {
-                    return new WotReadResult(badQuality, new DataValue(Variant.Null, badQuality, sourceTimestamp ?? DateTime.UtcNow));
-                }
-
-                // A structure tag (such as a Rockwell UDT) comes back as its decoded fields.
-                // A Variant cannot hold a dictionary, so it is encoded as the structure
-                // the property is mapped to; without that the read fails silently.
-                if (UANodeManager.IsStructureArray(value))
-                {
-                    return ReadStructureArray((System.Collections.IEnumerable)value);
-                }
-
-                if (value is IDictionary<string, object> fields)
-                {
-                    return ReadStructure(fields);
-                }
-
-                return WithServerContext(new WotReadResult(
-                    quality ?? StatusCodes.Good,
-                    new DataValue(ToVariant(value), quality ?? StatusCodes.Good, sourceTimestamp ?? DateTime.UtcNow)));
+                return ToReadResult(value);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -101,6 +78,34 @@ namespace Opc.Ua.Edge.Translator.WotCon
                 await WotAssetReconnector.TryReconnectAsync(_asset, _assetName, cancellationToken).ConfigureAwait(false);
                 return new WotReadResult(StatusCodes.BadDataUnavailable, DataValue.FromStatusCode(StatusCodes.BadDataUnavailable));
             }
+        }
+
+        // Converts a value the driver read or pushed to the OPC UA value model.
+        private WotReadResult ToReadResult(object value)
+        {
+            // OPC DA and HDA report a quality and source timestamp with each value.
+            value = AssetValue.Unwrap(value, out uint? quality, out DateTime? sourceTimestamp);
+            if (quality is uint badQuality && StatusCode.IsBad(badQuality))
+            {
+                return new WotReadResult(badQuality, new DataValue(Variant.Null, badQuality, sourceTimestamp ?? DateTime.UtcNow));
+            }
+
+            // A structure tag (such as a Rockwell UDT) comes back as its decoded fields.
+            // A Variant cannot hold a dictionary, so it is encoded as the structure
+            // the property is mapped to; without that the read fails silently.
+            if (UANodeManager.IsStructureArray(value))
+            {
+                return ReadStructureArray((System.Collections.IEnumerable)value);
+            }
+
+            if (value is IDictionary<string, object> fields)
+            {
+                return ReadStructure(fields);
+            }
+
+            return WithServerContext(new WotReadResult(
+                quality ?? StatusCodes.Good,
+                new DataValue(ToVariant(value), quality ?? StatusCodes.Good, sourceTimestamp ?? DateTime.UtcNow)));
         }
 
         public async ValueTask<WotWriteResult> WriteAsync(DataValue value, CancellationToken cancellationToken = default)
@@ -216,17 +221,81 @@ namespace Opc.Ua.Edge.Translator.WotCon
         {
             ArgumentNullException.ThrowIfNull(onNotification);
 
-            int pollingInterval = _tag?.PollingInterval ?? 0;
-            TimeSpan interval = TimeSpan.FromMilliseconds(pollingInterval <= 0 ? 1000 : pollingInterval);
+            int pollingInterval = TagPollScheduler.EffectiveIntervalMs(_tag?.PollingInterval ?? 0, TagPollScheduler.MinPollingIntervalFromEnvironment());
+            TimeSpan interval = TimeSpan.FromMilliseconds(pollingInterval);
+
+            // Polled and pushed notifications arrive on different threads; deliver them one at a time.
+            Lock notificationGate = new();
+            void Notify(WotReadResult result)
+            {
+                WotNotification notification = new(result.Value);
+                lock (notificationGate)
+                {
+                    onNotification(result.Context == null ? notification : notification.WithContext(result.Context));
+                }
+            }
+
             IWotSubscription subscription = new PollingWotSubscription(Form, async token =>
             {
                 WotReadResult result = await ReadAsync(token).ConfigureAwait(false);
-                WotNotification notification = new(result.Value);
-                onNotification(result.Context == null ? notification : notification.WithContext(result.Context));
+                Notify(result);
                 return result.Success;
             }, interval);
 
+            // A driver that pushes value changes (such as BACnet change of value) notifies at once;
+            // polling stays as the fallback and refresh.
+            if (_asset is IObservableAsset observableAsset && _tag != null)
+            {
+                subscription = new PushedWotSubscription(subscription, observableAsset, (_, e) =>
+                {
+                    if (!ReferenceEquals(e?.Tag, _tag) || _isAssetAccessBlocked() || !_asset.IsConnected)
+                    {
+                        return;
+                    }
+
+                    try
+                    {
+                        Notify(ToReadResult(e.Value));
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Logger.Warning(ex, "Failed to forward a pushed value of tag {TagName}, Asset: {AssetId}", _tag.Name, _assetName);
+                    }
+                });
+            }
+
             return new ValueTask<IWotSubscription>(subscription);
+        }
+
+        /// <summary>A polling subscription that also forwards the values the asset pushes.</summary>
+        private sealed class PushedWotSubscription : IWotSubscription
+        {
+            private readonly IWotSubscription _polling;
+
+            private readonly IObservableAsset _asset;
+
+            private EventHandler<AssetTagValueChangedEventArgs> _handler;
+
+            public PushedWotSubscription(IWotSubscription polling, IObservableAsset asset, EventHandler<AssetTagValueChangedEventArgs> handler)
+            {
+                _polling = polling;
+                _asset = asset;
+                _handler = handler;
+                _asset.TagValueChanged += handler;
+            }
+
+            public WotCompiledForm Form => _polling.Form;
+
+            public ValueTask DisposeAsync()
+            {
+                EventHandler<AssetTagValueChangedEventArgs> handler = Interlocked.Exchange(ref _handler, null);
+                if (handler != null)
+                {
+                    _asset.TagValueChanged -= handler;
+                }
+
+                return _polling.DisposeAsync();
+            }
         }
 
         public ValueTask<IWotSubscription> SubscribeEventAsync(Action<WotNotification> onEvent, CancellationToken cancellationToken = default)

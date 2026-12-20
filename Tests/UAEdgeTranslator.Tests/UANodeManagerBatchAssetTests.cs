@@ -115,7 +115,7 @@ namespace Opc.Ua.Edge.Translator.Tests
         {
             EnsureProgramTelemetry();
             UANodeManager nm = (UANodeManager)RuntimeHelpers.GetUninitializedObject(_sut);
-            foreach (string name in new[] { "_reconnectStates", "_uaVariables", "_uaProperties", "_assets", "_tags", "_tagIndex" })
+            foreach (string name in new[] { "_reconnectStates", "_uaVariables", "_uaProperties", "_assets", "_tags", "_tagIndex", "_tagUpdateGates" })
             {
                 FieldInfo field = _sut.GetField(name, BindingFlags.NonPublic | BindingFlags.Instance);
                 field.SetValue(nm, Activator.CreateInstance(field.FieldType));

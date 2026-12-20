@@ -20,9 +20,10 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
     /// <summary>
     /// A BACnet/IP device as the BACnet binding describes it: ReadProperty, WriteProperty with a command priority,
     /// Add/RemoveListElement, change-of-value subscriptions, event notifications through the recipient lists of
-    /// Notification Class objects, and the GetEventInformation and AcknowledgeAlarm actions.
+    /// Notification Class objects, and the GetEventInformation and AcknowledgeAlarm actions. Change-of-value
+    /// notifications are pushed to the host (<see cref="IObservableAsset"/>) as they arrive.
     /// </summary>
-    public class BACNetAsset : IAsset
+    public class BACNetAsset : IObservableAsset
     {
         public const uint StatusFlagsProperty = 111;
         public const uint UtcOffsetProperty = 119;
@@ -92,6 +93,8 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         public IPEndPoint LocalEndPoint => _connection?.LocalEndPoint;
 
         public event EventHandler<AlarmEvent> AlarmReceived;
+
+        public event EventHandler<AssetTagValueChangedEventArgs> TagValueChanged;
 
         public string GetRemoteEndpoint() =>
             string.Create(CultureInfo.InvariantCulture, $"{BACnetUri.Scheme}://{(_host.Contains(':', StringComparison.Ordinal) ? "[" + _host + "]" : _host)}:{_port}/{_device}");
@@ -193,6 +196,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                 if (config.Observe != null)
                 {
                     CovSubscription subscription = await EnsureSubscriptionAsync(config.Observe, cancellationToken).ConfigureAwait(false);
+                    subscription.Tags[tag] = config;
                     if (subscription.Active)
                     {
                         CovValue latest = subscription.Latest;
@@ -616,6 +620,36 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             else if (status.HasValue && previous != null)
             {
                 subscription.Latest = new CovValue(previous.Value, status.Value, DateTime.UtcNow);
+            }
+            else
+            {
+                return;
+            }
+
+            PushValue(subscription);
+        }
+
+        // Hands the latest value of a subscription to the host for every tag that reads it.
+        private void PushValue(CovSubscription subscription)
+        {
+            EventHandler<AssetTagValueChangedEventArgs> handler = TagValueChanged;
+            CovValue latest = subscription.Latest;
+            if (handler == null || latest == null)
+            {
+                return;
+            }
+
+            foreach (KeyValuePair<AssetTag, BACnetTagConfig> entry in subscription.Tags)
+            {
+                try
+                {
+                    object value = BACnetCodec.ToHost(latest.Value, entry.Value.Structured);
+                    handler(this, new AssetTagValueChangedEventArgs(entry.Key, new AssetValue(value, latest.Status, latest.Time)));
+                }
+                catch (Exception ex)
+                {
+                    Log.Logger.Warning(ex, "BACnet: pushing the value of {Tag} failed.", entry.Key.Name);
+                }
             }
         }
 
@@ -1070,6 +1104,9 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             public BACnetRequestConfig Config { get; }
 
             public uint ProcessId { get; }
+
+            /// <summary>The tags that read the subscribed property, with their configuration.</summary>
+            public ConcurrentDictionary<AssetTag, BACnetTagConfig> Tags { get; } = new(ReferenceEqualityComparer.Instance);
 
             public BacnetConfirmedServices Service => Config.UsesCovProperty
                 ? BacnetConfirmedServices.SERVICE_CONFIRMED_SUBSCRIBE_COV_PROPERTY

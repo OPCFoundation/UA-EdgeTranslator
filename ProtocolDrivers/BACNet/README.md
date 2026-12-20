@@ -57,7 +57,7 @@ These query parameters may be literals or URI variables, for example `?commandPr
 
 - **Reading:** `readproperty` uses ReadProperty.
 - **Writing:** `writeproperty` uses WriteProperty, or AddListElement/RemoveListElement for list properties.
-- **Observing:** `observeproperty` subscribes with confirmed COV notifications. Subscriptions last 300 s and are renewed every 150 s.
+- **Observing:** `observeproperty` subscribes with confirmed COV notifications. Subscriptions last 300 s and are renewed every 150 s. Each notification updates the OPC UA variable of every tag that reads the property as it arrives, without waiting for the next poll; polling at the tag's `pollingTime` only refreshes the last notified value.
 - **Quality:** the status flags of a value set its OPC UA status:
 
   | Status flag | OPC UA status |

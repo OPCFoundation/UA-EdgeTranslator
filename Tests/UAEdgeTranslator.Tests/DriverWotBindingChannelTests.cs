@@ -67,17 +67,17 @@ namespace Opc.Ua.Edge.Translator.Tests
             public ValueTask DisposeAsync() => default;
         }
 
-        private static IWotBindingChannel NewChannel(IAsset asset, bool blocked = false, Func<ValueTask> release = null)
+        private static IWotBindingChannel NewChannel(IAsset asset, bool blocked = false, Func<ValueTask> release = null, AssetTag tag = null, WotCompiledForm form = null)
         {
             Type channelType = typeof(UANodeManager).Assembly.GetType("Opc.Ua.Edge.Translator.WotCon.DriverWotBindingChannel", throwOnError: true);
-            AssetTag tag = new() { Name = "speed", Address = "40001", PollingInterval = 250 };
+            tag ??= new() { Name = "speed", Address = "40001", PollingInterval = 250 };
             Func<bool> isBlocked = () => blocked;
 
             return (IWotBindingChannel)Activator.CreateInstance(
                 channelType,
                 BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance,
                 binder: null,
-                args: new object[] { null, asset, tag, "plc", isBlocked, release },
+                args: new object[] { form, asset, tag, "plc", isBlocked, release },
                 culture: null);
         }
 
@@ -192,6 +192,73 @@ namespace Opc.Ua.Edge.Translator.Tests
 
             Assert.Equal(StatusCodes.BadNotSupported, ex.StatusCode);
             await Assert.ThrowsAsync<ArgumentNullException>(async () => await channel.ObserveAsync(null));
+        }
+
+        [Fact]
+        public async Task An_observed_tag_is_notified_at_once_when_the_asset_pushes_a_value()
+        {
+            ObservableStubAsset asset = new();
+            AssetTag tag = new() { Name = "speed", Address = "40001", PollingInterval = 60000 };
+            IWotBindingChannel channel = NewChannel(asset, tag: tag, form: (WotCompiledForm)RuntimeHelpers.GetUninitializedObject(typeof(WotCompiledForm)));
+            TaskCompletionSource<DataValue> pushed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            IWotSubscription subscription = await channel.ObserveAsync(notification =>
+            {
+                if (notification.Value.WrappedValue.ClrValue() is 7)
+                {
+                    pushed.TrySetResult(notification.Value);
+                }
+            });
+
+            asset.Push(new AssetTag { Name = "speed" }, 8);
+            asset.Push(tag, new AssetValue(7, StatusCodes.Good.Code, DateTime.UtcNow));
+
+            DataValue value = await pushed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal(StatusCodes.Good, value.StatusCode.Code);
+
+            await subscription.DisposeAsync();
+            Assert.Equal(0, asset.Listeners);
+        }
+
+        private sealed class ObservableStubAsset : IObservableAsset
+        {
+            private EventHandler<AssetTagValueChangedEventArgs> _tagValueChanged;
+
+            public int Listeners { get; private set; }
+
+            public event EventHandler<AssetTagValueChangedEventArgs> TagValueChanged
+            {
+                add
+                {
+                    _tagValueChanged += value;
+                    Listeners++;
+                }
+
+                remove
+                {
+                    _tagValueChanged -= value;
+                    Listeners--;
+                }
+            }
+
+            public void Push(AssetTag tag, object value) => _tagValueChanged?.Invoke(this, new AssetTagValueChangedEventArgs(tag, value));
+
+            public bool IsConnected => true;
+
+            public string GetRemoteEndpoint() => string.Empty;
+
+            public Task ConnectAsync(string ipAddress, int port, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+            public Task DisconnectAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+            public Task<object> ReadAsync(AssetTag tag, CancellationToken cancellationToken = default) => Task.FromResult<object>(1);
+
+            public Task WriteAsync(AssetTag tag, object value, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+            public Task<AssetActionResult> ExecuteActionAsync(MethodState method, IList<object> inputArgs, CancellationToken cancellationToken = default)
+                => throw new NotSupportedException();
+
+            public ValueTask DisposeAsync() => default;
         }
 
         [Fact]

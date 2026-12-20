@@ -1,6 +1,7 @@
 namespace UAEdgeTranslator.Tests
 {
     using System;
+    using System.Collections.Concurrent;
     using System.Collections.Generic;
     using System.Linq;
     using System.Net;
@@ -221,6 +222,45 @@ namespace UAEdgeTranslator.Tests
 
             AssetValue value = await PollAsync(asset, tag, v => v is AssetValue { Value: 19f });
             Assert.Equal(StatusCodes.GoodLocalOverride.Code, value.StatusCode);
+        }
+
+        [Fact]
+        public async Task A_cov_notification_is_pushed_at_once_to_every_tag_that_reads_the_property()
+        {
+            using FakeBACnetDevice device = new();
+            device.Set(0, 1, 85, w => w.Real(21.5f));
+            ThingDescription td = Td(device, Property("temperature", "number", true,
+                Form("./0,1/85", "ReadProperty", RealType, "readproperty"),
+                Form("./0,1/85", "SubscribeCOV", RealType, "observeproperty", "unobserveproperty")));
+
+            await using BACNetAsset asset = await ConnectAsync(device, td);
+            AssetTag first = CreateTag(td, "temperature");
+            AssetTag second = CreateTag(td, "temperature");
+            Assert.Equal(21.5f, await asset.ReadAsync(first));
+            Assert.Equal(21.5f, await asset.ReadAsync(second));
+            uint processId = (uint)new BACnetReader(device.Requests.Single(r => r.Service == SubscribeCovService).Body).ReadContextUnsigned(0);
+
+            ConcurrentDictionary<AssetTag, AssetValue> pushed = new(System.Collections.Generic.ReferenceEqualityComparer.Instance);
+            TaskCompletionSource both = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            asset.TagValueChanged += (sender, e) =>
+            {
+                pushed[e.Tag] = e.Value as AssetValue;
+                if (pushed.Count == 2)
+                {
+                    both.TrySetResult();
+                }
+            };
+
+            await device.SendConfirmedAsync(CovNotificationService, CovNotification(processId, 0, 1, w => w.Real(25.25f), [false, false, false, false]));
+
+            // without polling: the host is told as soon as the notification arrives
+            await both.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            foreach (AssetTag tag in new[] { first, second })
+            {
+                Assert.Equal(25.25f, pushed[tag].Value);
+                Assert.Equal(StatusCodes.Good.Code, pushed[tag].StatusCode);
+                Assert.NotNull(pushed[tag].SourceTimestamp);
+            }
         }
 
         [Fact]

@@ -60,6 +60,12 @@ namespace Opc.Ua.Edge.Translator
 
         private readonly ConcurrentDictionary<string, (IEventingAsset Asset, EventHandler<AlarmEvent> Handler)> _eventSubscriptions = new();
 
+        // Subscriptions to the value changes assets push (IObservableAsset), by asset name.
+        private readonly ConcurrentDictionary<string, (IObservableAsset Asset, EventHandler<AssetTagValueChangedEventArgs> Handler)> _valueSubscriptions = new();
+
+        // Serializes applying polled and pushed values to an asset's nodes, by asset name.
+        private readonly ConcurrentDictionary<string, Lock> _tagUpdateGates = new();
+
         private sealed class AlarmProjectionQueue
         {
             public required Channel<AlarmEvent> Channel { get; init; }
@@ -215,6 +221,14 @@ namespace Opc.Ua.Edge.Translator
                     }
 
                     _eventSubscriptions.Clear();
+                }
+
+                if (_valueSubscriptions != null)
+                {
+                    foreach (string assetId in _valueSubscriptions.Keys.ToArray())
+                    {
+                        DetachObservableAsset(assetId);
+                    }
                 }
 
                 if (_alarmProjectionQueues != null)
@@ -1235,6 +1249,7 @@ namespace Opc.Ua.Edge.Translator
                     }
 
                     StopAlarmProjectionQueue(assetName);
+                    DetachObservableAsset(assetName);
 
                     assetToDisconnect = removedAsset;
                     disconnectedAssetName = assetName;
@@ -1247,6 +1262,7 @@ namespace Opc.Ua.Edge.Translator
                 }
 
                 _reconnectStates.TryRemove(assetName, out _);
+                _tagUpdateGates.TryRemove(assetName, out _);
                 _eventSources.TryRemove(assetName, out _);
                 RemoveAlarmConditions(assetName);
 
@@ -1805,6 +1821,8 @@ namespace Opc.Ua.Edge.Translator
             await AddActionsFromWoTFileAsync(parent, td).ConfigureAwait(false);
 
             await AddNodesForWoTEventsAsync(parent, td, unitId).ConfigureAwait(false);
+
+            AttachObservableAsset(td.Name);
 
             _ = Task.Run(() => ReadAssetTagsAsync(td.Name));
 
@@ -3074,9 +3092,10 @@ namespace Opc.Ua.Edge.Translator
             }
         }
 
-        // Per-asset reconnect state. We back off exponentially on consecutive
-        // failures (1 s -> 2 -> 4 -> 8 -> … -> capped at _reconnectMaxBackoffMs)
-        // and skip the asset's poll cycles until the next attempt is due.
+        // Polls the tags of an asset, each at its own interval. Per-asset reconnect state:
+        // we back off exponentially on consecutive failures (1 s -> 2 -> 4 -> 8 -> … ->
+        // capped at _reconnectMaxBackoffMs) and skip the asset's polls until the next
+        // attempt is due.
         private async Task ReadAssetTagsAsync(object assetNameObject)
         {
             string assetId = (string)assetNameObject;
@@ -3086,23 +3105,10 @@ namespace Opc.Ua.Edge.Translator
             // previous "uint ticks" did (~49 days). All polling decisions are
             // made against elapsed milliseconds since the loop started.
             Stopwatch stopwatch = Stopwatch.StartNew();
-            long lastTickMs = -1;
+            TagPollScheduler scheduler = new(TagPollScheduler.MinPollingIntervalFromEnvironment());
 
             while (!shutdownToken.IsCancellationRequested)
             {
-                // 1 second is the minimum supported polling interval.
-                // Awaiting Task.Delay releases the thread between polls (the loop
-                // used to occupy a dedicated long-running thread) and still exits
-                // promptly when the host is shutting down.
-                try
-                {
-                    await Task.Delay(1000, shutdownToken).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException)
-                {
-                    break;
-                }
-
                 if (string.IsNullOrEmpty(assetId)
                     || !_tags.TryGetValue(assetId, out List<AssetTag> assetTags)
                     || !_assets.TryGetValue(assetId, out IAsset asset))
@@ -3111,86 +3117,151 @@ namespace Opc.Ua.Edge.Translator
                     return;
                 }
 
-                long nowMs = stopwatch.ElapsedMilliseconds;
-                if (nowMs == lastTickMs)
-                {
-                    continue;
-                }
-
-                lastTickMs = nowMs;
-
                 // Snapshot the inner list so that a concurrent AddTag()/DeleteAsset()
                 // cannot mutate the collection mid-enumeration.
-                List<AssetTag> dueTags = new();
-                foreach (AssetTag tag in assetTags.ToArray())
+                List<AssetTag> dueTags = scheduler.TakeDue(assetTags.ToArray(), stopwatch.ElapsedMilliseconds);
+                if (dueTags.Count > 0 && !await PollTagsAsync(assetId, asset, dueTags, shutdownToken).ConfigureAwait(false))
                 {
-                    int effectivePollingIntervalMs = tag.PollingInterval <= 0 ? 1000 : tag.PollingInterval;
-                    if (nowMs % effectivePollingIntervalMs < 1000)
-                    {
-                        // on a poll boundary for this tag this second
-                        dueTags.Add(tag);
-                    }
+                    return;
                 }
 
-                if (dueTags.Count > 1 && asset is IBatchAsset batchAsset)
-                {
-                    if (!await ReadTagBatchAsync(assetId, batchAsset, dueTags, shutdownToken).ConfigureAwait(false))
-                    {
-                        return;
-                    }
-
-                    continue;
-                }
-
-                foreach (AssetTag tag in dueTags)
+                // Sleep until the next tag is due. Awaiting Task.Delay releases the thread
+                // between polls and still exits promptly when the host is shutting down.
+                int delayMs = scheduler.DelayUntilNextDueMs(stopwatch.ElapsedMilliseconds);
+                if (delayMs > 0)
                 {
                     try
                     {
-                        if (!IsReconnectAttemptDue(assetId))
-                        {
-                            // we are inside a backoff window — surface BadDataUnavailable but don't hammer the asset
-                            UpdateUAServerVariable(tag, 0, false);
-                            UpdateUAServerProperty(tag, 0, false);
-                            continue;
-                        }
-
-                        // read the tag once per poll cycle and reuse the value
-                        // for both variable and property updates to halve asset I/O.
-                        Program.Telemetry.TagReads.Add(1);
-                        object value = await asset.ReadAsync(tag, shutdownToken).ConfigureAwait(false);
-                        bool connected = asset.IsConnected;
-                        UpdateUAServerVariable(tag, value, connected);
-                        UpdateUAServerProperty(tag, value, connected);
-
-                        if (connected)
-                        {
-                            // success — clear reconnect backoff
-                            ResetReconnectState(assetId);
-                        }
-                        else
-                        {
-                            // Drivers that report failure by returning null/false
-                            // (rather than throwing) would otherwise leave the
-                            // asset stuck "disconnected forever". Drive the same
-                            // backoff/reconnect cycle the catch block uses.
-                            Program.Telemetry.TagReadErrors.Add(1);
-                            await TryReconnectAsync(assetId, asset, shutdownToken).ConfigureAwait(false);
-                        }
+                        await Task.Delay(delayMs, shutdownToken).ConfigureAwait(false);
                     }
-                    catch (OperationCanceledException) when (shutdownToken.IsCancellationRequested)
+                    catch (OperationCanceledException)
                     {
-                        return;
+                        break;
                     }
-                    catch (Exception ex)
+                }
+            }
+        }
+
+        // Reads the due tags of an asset and applies their values. Returns false when the
+        // host is shutting down.
+        private async Task<bool> PollTagsAsync(string assetId, IAsset asset, List<AssetTag> dueTags, CancellationToken shutdownToken)
+        {
+            if (dueTags.Count > 1 && asset is IBatchAsset batchAsset)
+            {
+                return await ReadTagBatchAsync(assetId, batchAsset, dueTags, shutdownToken).ConfigureAwait(false);
+            }
+
+            foreach (AssetTag tag in dueTags)
+            {
+                try
+                {
+                    if (!IsReconnectAttemptDue(assetId))
                     {
+                        // we are inside a backoff window — surface BadDataUnavailable but don't hammer the asset
+                        ApplyTagValue(assetId, tag, 0, false);
+                        continue;
+                    }
+
+                    // read the tag once per poll and reuse the value
+                    // for both variable and property updates to halve asset I/O.
+                    Program.Telemetry.TagReads.Add(1);
+                    object value = await asset.ReadAsync(tag, shutdownToken).ConfigureAwait(false);
+                    bool connected = asset.IsConnected;
+                    ApplyTagValue(assetId, tag, value, connected);
+
+                    if (connected)
+                    {
+                        // success — clear reconnect backoff
+                        ResetReconnectState(assetId);
+                    }
+                    else
+                    {
+                        // Drivers that report failure by returning null/false
+                        // (rather than throwing) would otherwise leave the
+                        // asset stuck "disconnected forever". Drive the same
+                        // backoff/reconnect cycle the catch block uses.
                         Program.Telemetry.TagReadErrors.Add(1);
-                        UpdateUAServerVariable(tag, 0, false);
-                        UpdateUAServerProperty(tag, 0, false);
-                        Log.Logger.Error(ex, "Failed to read tag: {TagName}, Asset: {AssetId}", tag.Name, assetId);
-
                         await TryReconnectAsync(assetId, asset, shutdownToken).ConfigureAwait(false);
                     }
                 }
+                catch (OperationCanceledException) when (shutdownToken.IsCancellationRequested)
+                {
+                    return false;
+                }
+                catch (Exception ex)
+                {
+                    Program.Telemetry.TagReadErrors.Add(1);
+                    ApplyTagValue(assetId, tag, 0, false);
+                    Log.Logger.Error(ex, "Failed to read tag: {TagName}, Asset: {AssetId}", tag.Name, assetId);
+
+                    await TryReconnectAsync(assetId, asset, shutdownToken).ConfigureAwait(false);
+                }
+            }
+
+            return !shutdownToken.IsCancellationRequested;
+        }
+
+        // Applies a value read or pushed for a tag to its OPC UA variable and property. Polls
+        // and pushed values (IObservableAsset) arrive on different threads; the per-asset gate
+        // keeps them from interleaving, as tags mapped onto fields of one structure variable
+        // read-modify-write the same value.
+        private void ApplyTagValue(string assetId, AssetTag tag, object value, bool connected)
+        {
+            Lock gate = _tagUpdateGates.GetOrAdd(assetId, _ => new Lock());
+            lock (gate)
+            {
+                UpdateUAServerVariable(tag, value, connected);
+                UpdateUAServerProperty(tag, value, connected);
+            }
+        }
+
+        // Applies the values an asset pushes (such as BACnet change-of-value notifications)
+        // as they arrive, rather than at the tag's next poll.
+        private void AttachObservableAsset(string assetId)
+        {
+            if (!_assets.TryGetValue(assetId, out IAsset asset) || asset is not IObservableAsset observableAsset)
+            {
+                return;
+            }
+
+            DetachObservableAsset(assetId);
+            EventHandler<AssetTagValueChangedEventArgs> handler = (_, e) => OnTagValuePushed(assetId, e);
+            observableAsset.TagValueChanged += handler;
+            _valueSubscriptions[assetId] = (observableAsset, handler);
+        }
+
+        private void DetachObservableAsset(string assetId)
+        {
+            if (_valueSubscriptions.TryRemove(assetId, out var subscription))
+            {
+                subscription.Asset.TagValueChanged -= subscription.Handler;
+            }
+        }
+
+        private void OnTagValuePushed(string assetId, AssetTagValueChangedEventArgs e)
+        {
+            if (e?.Tag == null
+                || !_tags.TryGetValue(assetId, out List<AssetTag> assetTags)
+                || !_assets.TryGetValue(assetId, out IAsset asset))
+            {
+                return;
+            }
+
+            // A connection may be shared with other assets and the WoT Connectivity registry:
+            // apply only the tags this asset polls.
+            AssetTag tag = e.Tag;
+            if (!Array.Exists(assetTags.ToArray(), t => ReferenceEquals(t, tag)))
+            {
+                return;
+            }
+
+            try
+            {
+                ApplyTagValue(assetId, tag, e.Value, asset.IsConnected);
+            }
+            catch (Exception ex)
+            {
+                Log.Logger.Warning(ex, "Failed to apply a pushed value of tag {TagName}, Asset: {AssetId}", tag.Name, assetId);
             }
         }
 
@@ -3205,8 +3276,7 @@ namespace Opc.Ua.Edge.Translator
                 // we are inside a backoff window — surface BadDataUnavailable but don't hammer the asset
                 foreach (AssetTag tag in tags)
                 {
-                    UpdateUAServerVariable(tag, 0, false);
-                    UpdateUAServerProperty(tag, 0, false);
+                    ApplyTagValue(assetId, tag, 0, false);
                 }
 
                 return true;
@@ -3231,8 +3301,7 @@ namespace Opc.Ua.Edge.Translator
                 Program.Telemetry.TagReadErrors.Add(tags.Count);
                 foreach (AssetTag tag in tags)
                 {
-                    UpdateUAServerVariable(tag, 0, false);
-                    UpdateUAServerProperty(tag, 0, false);
+                    ApplyTagValue(assetId, tag, 0, false);
                 }
 
                 Log.Logger.Error(ex, "Failed to read {Count} tags of asset {AssetId}", tags.Count, assetId);
@@ -3248,16 +3317,14 @@ namespace Opc.Ua.Edge.Translator
                 if (result?.IsSuccess != true)
                 {
                     Program.Telemetry.TagReadErrors.Add(1);
-                    UpdateUAServerVariable(tag, 0, false);
-                    UpdateUAServerProperty(tag, 0, false);
+                    ApplyTagValue(assetId, tag, 0, false);
                     Log.Logger.Error(result?.Error, "Failed to read tag: {TagName}, Asset: {AssetId}", tag.Name, assetId);
                     continue;
                 }
 
                 try
                 {
-                    UpdateUAServerVariable(tag, result.Value, connected);
-                    UpdateUAServerProperty(tag, result.Value, connected);
+                    ApplyTagValue(assetId, tag, result.Value, connected);
                 }
                 catch (Exception ex)
                 {
