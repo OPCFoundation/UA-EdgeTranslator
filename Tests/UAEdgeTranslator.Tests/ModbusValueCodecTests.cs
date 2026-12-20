@@ -1,5 +1,6 @@
 namespace Opc.Ua.Edge.Translator.Tests
 {
+    using Opc.Ua;
     using Opc.Ua.Edge.Translator.Models;
     using System;
     using Xunit;
@@ -219,6 +220,86 @@ namespace Opc.Ua.Edge.Translator.Tests
             object value = ModbusValueCodec.Decode(Tag("Short", multiplier: 10.0f), wire);
 
             Assert.Equal(50.0f, Assert.IsType<float>(value));
+        }
+
+        // 2^24 + 1: the first count a float cannot hold, so it used to read as 2^24.
+        private const long FirstCountBeyondFloat = 16_777_217;
+
+        [Fact]
+        public void Default_multiplier_returns_32_and_64_bit_counts_exactly_in_their_own_width()
+        {
+            Assert.Equal((int)FirstCountBeyondFloat, Assert.IsType<int>(ModbusValueCodec.Decode(Tag("Integer", multiplier: 1.0f), BitConverter.GetBytes((int)FirstCountBeyondFloat))));
+            Assert.Equal((uint)FirstCountBeyondFloat, Assert.IsType<uint>(ModbusValueCodec.Decode(Tag("UnsignedInt", multiplier: 1.0f), BitConverter.GetBytes((uint)FirstCountBeyondFloat))));
+            Assert.Equal(FirstCountBeyondFloat, Assert.IsType<long>(ModbusValueCodec.Decode(Tag("Long", multiplier: 1.0f), BitConverter.GetBytes(FirstCountBeyondFloat))));
+            Assert.Equal(ulong.MaxValue, Assert.IsType<ulong>(ModbusValueCodec.Decode(Tag("UnsignedLong", multiplier: 1.0f), BitConverter.GetBytes(ulong.MaxValue))));
+        }
+
+        [Fact]
+        public void A_default_tag_decodes_with_the_default_multiplier_of_one()
+        {
+            AssetTag tag = new() { Name = "kWh", Type = "UnsignedLong" };
+
+            Assert.Equal(1.0f, tag.Multiplier);
+            Assert.Equal(9_876_543_210_123UL, Assert.IsType<ulong>(ModbusValueCodec.Decode(tag, BitConverter.GetBytes(9_876_543_210_123UL))));
+        }
+
+        [Theory]
+        [InlineData("Integer")]
+        [InlineData("UnsignedInt")]
+        [InlineData("Long")]
+        [InlineData("UnsignedLong")]
+        public void Scaled_counts_above_2_pow_24_keep_every_count(string type)
+        {
+            byte[] count = type switch
+            {
+                "Integer" => BitConverter.GetBytes((int)FirstCountBeyondFloat),
+                "UnsignedInt" => BitConverter.GetBytes((uint)FirstCountBeyondFloat),
+                "Long" => BitConverter.GetBytes(FirstCountBeyondFloat),
+                _ => BitConverter.GetBytes((ulong)FirstCountBeyondFloat)
+            };
+
+            object value = ModbusValueCodec.Decode(Tag(type, multiplier: 0.001f), count);
+
+            Assert.Equal(16_777.217, Assert.IsType<double>(value), 9);
+        }
+
+        [Fact]
+        public void A_kWh_counter_scaled_by_a_tenth_keeps_its_last_digit()
+        {
+            // 1,234,567,890,123 counts of 0.1 kWh; a float would round this to 123,456,790,528.
+            object value = ModbusValueCodec.Decode(Tag("UnsignedLong", multiplier: 0.1f), BitConverter.GetBytes(1_234_567_890_123UL));
+
+            Assert.Equal(123_456_789_012.3, Assert.IsType<double>(value), 4);
+        }
+
+        [Fact]
+        public void A_double_is_scaled_by_the_decimal_value_of_the_multiplier()
+        {
+            // 0.1f widens to 0.100000001490116, which would read 1234.5000184.
+            object value = ModbusValueCodec.Decode(Tag("Double", multiplier: 0.1f), BitConverter.GetBytes(12_345.0));
+
+            Assert.Equal(1_234.5, Assert.IsType<double>(value));
+        }
+
+        [Fact]
+        public void A_scaled_64_bit_count_up_to_2_pow_53_is_good()
+        {
+            object value = ModbusValueCodec.Decode(Tag("UnsignedLong", multiplier: 10.0f), BitConverter.GetBytes(1UL << 53));
+
+            Assert.Equal(90_071_992_547_409_920.0, Assert.IsType<double>(value));
+        }
+
+        [Theory]
+        [InlineData("UnsignedLong", (1UL << 53) + 1)]
+        [InlineData("Long", (1UL << 53) + 1)]
+        [InlineData("Long", unchecked((ulong)(-(1L << 53) - 1)))]
+        public void A_scaled_64_bit_count_beyond_2_pow_53_is_uncertain(string type, ulong bits)
+        {
+            object value = ModbusValueCodec.Decode(Tag(type, multiplier: 10.0f), BitConverter.GetBytes(bits));
+
+            AssetValue result = Assert.IsType<AssetValue>(value);
+            Assert.Equal(StatusCodes.Uncertain.Code, result.StatusCode);
+            Assert.IsType<double>(result.Value);
         }
 
         [Fact]

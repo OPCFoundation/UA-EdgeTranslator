@@ -302,9 +302,12 @@ namespace Opc.Ua.Edge.Translator
             return utf8;
         }
 
-        // The multiplier is applied exactly as the historical decode did: when configured
-        // (non-zero) the raw reading is scaled and returned as a float; otherwise the
-        // natural width is preserved. Double scales in double to keep its precision.
+        // The largest magnitude up to which a double holds every integer count (2^53).
+        private const long MaxExactDoubleInteger = 1L << 53;
+
+        // 8-, 16-bit and Float readings fit a float exactly, so a configured (non-zero)
+        // multiplier scales them and returns a float, which the default multiplier of 1
+        // projects onto the Float-typed node; otherwise the natural width is preserved.
         private static object Scale(AssetTag tag, byte raw)
         {
             return tag.Multiplier != 0.0f ? (object)((float)raw * tag.Multiplier) : raw;
@@ -320,24 +323,37 @@ namespace Opc.Ua.Edge.Translator
             return tag.Multiplier != 0.0f ? (object)((float)raw * tag.Multiplier) : raw;
         }
 
+        // A float holds integers exactly only up to 2^24, so 32- and 64-bit integers keep
+        // their natural width when not scaled (multiplier 0 or 1) and are scaled in double
+        // otherwise, which holds every 32-bit count and 64-bit counts up to 2^53 exactly.
         private static object Scale(AssetTag tag, int raw)
         {
-            return tag.Multiplier != 0.0f ? (object)((float)raw * tag.Multiplier) : raw;
+            return IsIdentity(tag) ? raw : (object)(raw * DecimalMultiplier(tag));
         }
 
         private static object Scale(AssetTag tag, uint raw)
         {
-            return tag.Multiplier != 0.0f ? (object)((float)raw * tag.Multiplier) : raw;
+            return IsIdentity(tag) ? raw : (object)(raw * DecimalMultiplier(tag));
         }
 
         private static object Scale(AssetTag tag, long raw)
         {
-            return tag.Multiplier != 0.0f ? (object)((float)raw * tag.Multiplier) : raw;
+            if (IsIdentity(tag))
+            {
+                return raw;
+            }
+
+            return ScaledInteger(raw * DecimalMultiplier(tag), raw > MaxExactDoubleInteger || raw < -MaxExactDoubleInteger);
         }
 
         private static object Scale(AssetTag tag, ulong raw)
         {
-            return tag.Multiplier != 0.0f ? (object)((float)raw * tag.Multiplier) : raw;
+            if (IsIdentity(tag))
+            {
+                return raw;
+            }
+
+            return ScaledInteger(raw * DecimalMultiplier(tag), raw > (ulong)MaxExactDoubleInteger);
         }
 
         private static object Scale(AssetTag tag, float raw)
@@ -347,7 +363,27 @@ namespace Opc.Ua.Edge.Translator
 
         private static object Scale(AssetTag tag, double raw)
         {
-            return tag.Multiplier != 0.0f ? (object)(raw * tag.Multiplier) : raw;
+            return IsIdentity(tag) ? raw : raw * DecimalMultiplier(tag);
+        }
+
+        private static bool IsIdentity(AssetTag tag)
+        {
+            return tag.Multiplier is 0.0f or 1.0f;
+        }
+
+        // The multiplier as the decimal number the Thing Description states (0.1, not the
+        // 0.100000001490116 a float widens to), so scaling in double does not add the
+        // float's representation error.
+        private static double DecimalMultiplier(AssetTag tag)
+        {
+            return double.Parse(tag.Multiplier.ToString("R", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+        }
+
+        // A 64-bit count beyond 2^53 cannot be scaled without dropping its low-order counts,
+        // so the scaled value is reported as Uncertain rather than Good.
+        private static object ScaledInteger(double scaled, bool lostCounts)
+        {
+            return lostCounts ? new AssetValue(scaled, StatusCodes.Uncertain.Code) : scaled;
         }
 
         private static void RequireWireLength(AssetTag tag, byte[] wireBytes, int expected)
