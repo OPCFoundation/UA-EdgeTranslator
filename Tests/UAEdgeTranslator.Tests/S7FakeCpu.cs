@@ -55,6 +55,9 @@ namespace Opc.Ua.Edge.Translator.Tests
         /// <summary>The order code the SZL 0x0011 read returns; null refuses the SZL read.</summary>
         public string OrderCode { get; init; }
 
+        /// <summary>When set, the SZL 0x0011 read also returns the basic hardware and firmware records, this the firmware version.</summary>
+        public byte[] FirmwareVersion { get; init; }
+
         /// <summary>Returns the order code with an SZL header claiming no data.</summary>
         public bool TruncatedOrderCode { get; init; }
 
@@ -250,19 +253,34 @@ namespace Opc.Ua.Edge.Translator.Tests
             }
             else
             {
-                // An SZL 0x0011 record: index, 20 characters of order code, module type and versions.
-                byte[] record = new byte[28];
-                record[1] = 0x01;
-                Encoding.ASCII.GetBytes(OrderCode.PadRight(20).Substring(0, 20)).CopyTo(record, 2);
-                int length = 8 + record.Length;
-                reply.AddRange([0x00, 0x00, 0xFF, 0x09, (byte)(length >> 8), (byte)length, 0x00, 0x11, 0x00, 0x00, 0x00, TruncatedOrderCode ? (byte)0 : (byte)record.Length, 0x00, 0x01]);
-                reply.AddRange(record);
+                // SZL 0x0011 records of 28 bytes: index, 20 characters of order code, module type and versions; a
+                // real CPU adds the basic hardware (index 6) and basic firmware (index 7, 'V' major minor patch).
+                List<byte> records = [.. Record(0x01, OrderCode, [0x00, 0x00, 0x00, 0x05])];
+                if (FirmwareVersion != null)
+                {
+                    records.AddRange(Record(0x06, OrderCode, [0x00, 0x00, 0x00, 0x03]));
+                    records.AddRange(Record(0x07, string.Empty, [0x00, 0x00, (byte)'V', FirmwareVersion[0], FirmwareVersion[1], FirmwareVersion[2]]));
+                }
+
+                int count = records.Count / 28;
+                int length = 8 + records.Count;
+                reply.AddRange([0x00, 0x00, 0xFF, 0x09, (byte)(length >> 8), (byte)length, 0x00, 0x11, 0x00, 0x00, 0x00, TruncatedOrderCode ? (byte)0 : (byte)28, 0x00, (byte)count]);
+                reply.AddRange(records);
             }
 
             int dataLength = reply.Count - 29;
             reply[15] = (byte)(dataLength >> 8);
             reply[16] = (byte)dataLength;
             return Frame(reply);
+        }
+
+        private static byte[] Record(byte index, string orderCode, byte[] tail)
+        {
+            byte[] record = new byte[28];
+            record[1] = index;
+            Encoding.ASCII.GetBytes(orderCode.PadRight(20).Substring(0, 20)).CopyTo(record, 2);
+            tail.CopyTo(record, record.Length - tail.Length);
+            return record;
         }
 
         private static byte[] Frame(List<byte> reply)

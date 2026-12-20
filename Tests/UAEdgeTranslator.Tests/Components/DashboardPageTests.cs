@@ -5,8 +5,10 @@ namespace Opc.Ua.Edge.Translator.Tests.Components
     using Opc.Ua.Edge.Translator.Components.Pages;
     using Opc.Ua.Edge.Translator.Components.Shared;
     using Opc.Ua.Edge.Translator.Diagnostics;
+    using Opc.Ua.Edge.Translator.Models;
     using Opc.Ua.Edge.Translator.Tests.Integration;
     using Opc.Ua.Edge.Translator.Tests.TestDrivers;
+    using System.Threading;
     using System.Threading.Tasks;
     using Xunit;
 
@@ -155,9 +157,9 @@ namespace Opc.Ua.Edge.Translator.Tests.Components
             }, System.TimeSpan.FromSeconds(10));
         }
 
-        private IRenderedComponent<Devices> AddUnbrowsableAsset(FakeThingDescriptionGenerator generator)
+        private IRenderedComponent<Devices> AddUnbrowsableAsset(FakeThingDescriptionGenerator generator, NoBrowseProtocolDriver driver = null)
         {
-            Program.Drivers.Register(new NoBrowseProtocolDriver());
+            Program.Drivers.Register(driver ?? new NoBrowseProtocolDriver());
             Services.GetRequiredService<DiagnosticsService>().ThingDescriptionGenerator = generator;
 
             IRenderedComponent<Devices> page = Render<Devices>();
@@ -252,6 +254,62 @@ namespace Opc.Ua.Edge.Translator.Tests.Components
             page.FindAll("form.dialog button[type='button']")[0].Click();
             Assert.Single(page.FindAll("form.dialog .browse-not-supported"));
             Assert.Equal("Acme", page.FindAll("form.dialog input")[0].GetAttribute("value"));
+        }
+
+        [Fact]
+        public void Devices_add_dialog_prefills_the_make_and_model_the_asset_reports()
+        {
+            NoBrowseProtocolDriver driver = new() { Identity = (_, _) => Task.FromResult(new AssetIdentity("Acme", "Sensor 9000", "1.2.3")) };
+            IRenderedComponent<Devices> page = AddUnbrowsableAsset(new FakeThingDescriptionGenerator(), driver);
+
+            page.WaitForAssertion(() => Assert.Equal("Acme", page.FindAll("form.dialog input")[0].GetAttribute("value")), System.TimeSpan.FromSeconds(10));
+            Assert.Equal("Sensor 9000", page.FindAll("form.dialog input")[1].GetAttribute("value"));
+            Assert.Equal("1.2.3", page.FindAll("form.dialog input")[2].GetAttribute("value"));
+            Assert.Contains("The asset reported its make and model", page.Find("form.dialog .asset-identity").TextContent, System.StringComparison.Ordinal);
+            Assert.False(page.Find("form.dialog button[type='submit']").HasAttribute("disabled"));
+        }
+
+        [Fact]
+        public void Devices_add_dialog_keeps_what_the_user_typed_while_the_asset_is_queried()
+        {
+            TaskCompletionSource<AssetIdentity> answer = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            NoBrowseProtocolDriver driver = new() { Identity = (_, _) => answer.Task };
+            IRenderedComponent<Devices> page = AddUnbrowsableAsset(new FakeThingDescriptionGenerator(), driver);
+
+            Assert.Contains("Reading the make and model", page.Find("form.dialog .dialog-progress.asset-identity").TextContent, System.StringComparison.Ordinal);
+            page.FindAll("form.dialog input")[0].Input("My Vendor");
+
+            answer.SetResult(new AssetIdentity("Acme", "Sensor 9000", null));
+
+            page.WaitForAssertion(() => Assert.Equal("Sensor 9000", page.FindAll("form.dialog input")[1].GetAttribute("value")), System.TimeSpan.FromSeconds(10));
+            Assert.Equal("My Vendor", page.FindAll("form.dialog input")[0].GetAttribute("value"));
+            Assert.Empty(page.FindAll("form.dialog .dialog-progress.asset-identity"));
+        }
+
+        [Fact]
+        public void Devices_add_dialog_says_when_the_asset_does_not_report_its_make_and_model()
+        {
+            NoBrowseProtocolDriver driver = new() { Identity = (_, _) => Task.FromException<AssetIdentity>(new System.IO.IOException("Connection refused.")) };
+            IRenderedComponent<Devices> page = AddUnbrowsableAsset(new FakeThingDescriptionGenerator(), driver);
+
+            page.WaitForAssertion(() => Assert.Contains("did not report its make and model", page.Find("form.dialog .asset-identity").TextContent, System.StringComparison.Ordinal), System.TimeSpan.FromSeconds(10));
+            Assert.Null(page.FindAll("form.dialog input")[0].GetAttribute("value"));
+            Assert.True(page.Find("form.dialog button[type='submit']").HasAttribute("disabled"));
+        }
+
+        [Fact]
+        public void Devices_add_dialog_cancels_the_identity_query_when_it_is_closed()
+        {
+            TaskCompletionSource<AssetIdentity> answer = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            CancellationToken observed = default;
+            NoBrowseProtocolDriver driver = new() { Identity = (_, ct) => { observed = ct; return answer.Task; } };
+            IRenderedComponent<Devices> page = AddUnbrowsableAsset(new FakeThingDescriptionGenerator(), driver);
+
+            page.Find("form.dialog button[type='button']").Click();
+
+            Assert.Empty(page.FindAll("form.dialog"));
+            Assert.True(observed.IsCancellationRequested);
+            answer.SetResult(new AssetIdentity("Acme", "Sensor 9000", null));
         }
 
         [Fact]

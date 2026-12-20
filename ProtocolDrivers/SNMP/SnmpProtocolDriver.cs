@@ -188,6 +188,96 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             return GenerateThingDescription(assetName, endpoint, settings, variables);
         }
 
+        /// <summary>The entPhysicalEntry of the ENTITY-MIB (RFC 6933).</summary>
+        public const string EntPhysicalEntryOid = "1.3.6.1.2.1.47.1.1.1.1";
+
+        /// <summary>The upsIdent group of the UPS-MIB (RFC 1628).</summary>
+        public const string UpsIdentOid = "1.3.6.1.2.1.33.1.1";
+
+        private const int EntPhysicalClassChassis = 3;
+        private const int EntityScanLimit = 64;
+
+        /// <summary>
+        /// Reports the manufacturer, model and software (or firmware) revision of the first chassis in the
+        /// ENTITY-MIB of the agent, or of the UPS in its UPS-MIB. The credentials are taken from the environment.
+        /// </summary>
+        public async Task<AssetIdentity> GetAssetIdentityAsync(string assetEndpoint, CancellationToken cancellationToken = default)
+        {
+            SnmpEndpoint endpoint = ParseEndpoint(assetEndpoint);
+            SnmpSettings settings = SnmpSettings.FromEnvironment();
+
+            IPAddress address = IPAddress.TryParse(endpoint.Host, out IPAddress ip)
+                ? ip
+                : (await Dns.GetHostAddressesAsync(endpoint.Host, cancellationToken).ConfigureAwait(false))
+                    .OrderBy(a => a.AddressFamily == AddressFamily.InterNetwork ? 0 : 1).First();
+
+            using SnmpV3Client client = new(new IPEndPoint(address, endpoint.Port), settings);
+            await client.DiscoverAsync(cancellationToken).ConfigureAwait(false);
+
+            IList<Variable> classes = await client.WalkAsync(new ObjectIdentifier(EntPhysicalEntryOid + ".5"), EntityScanLimit, cancellationToken).ConfigureAwait(false);
+            uint? entity = SelectEntity(classes);
+            if (entity.HasValue)
+            {
+                IList<Variable> values = await client.GetAsync(EntityIdentityOids(entity.Value), cancellationToken).ConfigureAwait(false);
+                AssetIdentity identity = IdentityFrom(values);
+                if (identity != null)
+                {
+                    return identity;
+                }
+            }
+
+            try
+            {
+                return IdentityFrom(await client.GetAsync(UpsIdentityOids(), cancellationToken).ConfigureAwait(false));
+            }
+            catch (SnmpErrorStatusException)
+            {
+                // an SNMPv1-style agent answers noSuchName for a MIB it does not implement
+                return null;
+            }
+        }
+
+        /// <summary>The index of the first chassis in the entPhysicalClass column, else of the first entity.</summary>
+        public static uint? SelectEntity(IList<Variable> entPhysicalClasses)
+        {
+            if (entPhysicalClasses == null || entPhysicalClasses.Count == 0)
+            {
+                return null;
+            }
+
+            Variable chassis = entPhysicalClasses.FirstOrDefault(v => v.Data is Integer32 value && value.ToInt32() == EntPhysicalClassChassis);
+            return (chassis ?? entPhysicalClasses[0]).Id.ToNumerical()[^1];
+        }
+
+        /// <summary>entPhysicalMfgName, entPhysicalModelName, entPhysicalSoftwareRev and entPhysicalFirmwareRev of an entity.</summary>
+        public static ObjectIdentifier[] EntityIdentityOids(uint entity) =>
+        [
+            new ObjectIdentifier(EntPhysicalEntryOid + ".12." + entity),
+            new ObjectIdentifier(EntPhysicalEntryOid + ".13." + entity),
+            new ObjectIdentifier(EntPhysicalEntryOid + ".10." + entity),
+            new ObjectIdentifier(EntPhysicalEntryOid + ".9." + entity)
+        ];
+
+        /// <summary>upsIdentManufacturer, upsIdentModel, upsIdentUPSSoftwareVersion and upsIdentAgentSoftwareVersion.</summary>
+        public static ObjectIdentifier[] UpsIdentityOids() =>
+        [
+            new ObjectIdentifier(UpsIdentOid + ".1.0"),
+            new ObjectIdentifier(UpsIdentOid + ".2.0"),
+            new ObjectIdentifier(UpsIdentOid + ".3.0"),
+            new ObjectIdentifier(UpsIdentOid + ".4.0")
+        ];
+
+        /// <summary>The identity from the values of manufacturer, model, software and firmware version, in this order.</summary>
+        public static AssetIdentity IdentityFrom(IList<Variable> values)
+        {
+            string Text(int index) => (values != null && values.Count > index && values[index].Data is OctetString text)
+                ? text.ToString().Trim('\0', ' ')
+                : null;
+
+            string software = Text(2);
+            return AssetIdentity.Create(Text(0), Text(1), string.IsNullOrEmpty(software) ? Text(3) : software);
+        }
+
         /// <summary>Generates a Thing Description with a property per variable.</summary>
         public static ThingDescription GenerateThingDescription(string assetName, SnmpEndpoint endpoint, SnmpSettings settings, IEnumerable<Variable> variables)
         {

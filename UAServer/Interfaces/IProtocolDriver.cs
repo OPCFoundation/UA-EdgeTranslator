@@ -31,6 +31,17 @@
         /// <returns>The connected asset together with its protocol unit id.</returns>
         public Task<AssetConnection> CreateAndConnectAssetAsync(ThingDescription td, CancellationToken cancellationToken = default);
 
+        /// <summary>
+        /// Asks the asset at <paramref name="assetEndpoint"/> for its manufacturer, model and firmware or software
+        /// version, e.g. with Modbus Read Device Identification. The dashboard uses the answer to prefill the
+        /// Generate Thing Description dialog. Returns null when the protocol has no such query or the asset
+        /// reports nothing, and throws when the asset cannot be reached. The default implementation returns null.
+        /// </summary>
+        public Task<AssetIdentity> GetAssetIdentityAsync(string assetEndpoint, CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult<AssetIdentity>(null);
+        }
+
         public AssetTag CreateTag(
             ThingDescription td,
             object form,

@@ -5,6 +5,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
     using Opc.Ua.Edge.Translator.Models;
     using System;
     using System.Collections.Generic;
+    using System.Net.Sockets;
     using System.Threading;
     using System.Threading.Tasks;
 
@@ -39,6 +40,21 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             asset.SetActionTags(BuildActionTags(td, unitId));
 
             return new AssetConnection(asset, unitId);
+        }
+
+        /// <summary>Reads the vendor name, model and revision of the device with Read Device Identification (function code 43 / 14).</summary>
+        public async Task<AssetIdentity> GetAssetIdentityAsync(string assetEndpoint, CancellationToken cancellationToken = default)
+        {
+            (string host, int port, byte unitId) = ParseBase(assetEndpoint);
+
+            using TcpClient client = new() { NoDelay = true };
+            await client.ConnectAsync(host, port, cancellationToken).ConfigureAwait(false);
+            using NetworkStream stream = client.GetStream();
+
+            ushort transactionId = 0;
+            return await ModbusDeviceIdentification.ReadAsync(
+                (pdu, token) => ModbusDeviceIdentification.TransactTcpAsync(stream, ++transactionId, unitId, pdu, token),
+                cancellationToken).ConfigureAwait(false);
         }
 
         /// <summary>The Modbus TCP port used when the base URI has none.</summary>

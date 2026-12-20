@@ -34,6 +34,9 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         /// <summary>Random Write: separate devices, used in bit units to set or reset single bits.</summary>
         public const ushort RandomWrite = 0x1402;
 
+        /// <summary>Read CPU model name: the model name and model code of the controller.</summary>
+        public const ushort ReadCpuModel = 0x0101;
+
         /// <summary>The blocks of one Multiple Block Batch Read or Write.</summary>
         public const int MaxBlocks = 120;
 
@@ -52,6 +55,9 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
 
     /// <summary>A single bit device and the state a Random Write sets it to.</summary>
     public readonly record struct McBitPoint(McDevice Device, uint Number, bool Value);
+
+    /// <summary>The answer to Read CPU model name: the model name, such as R04ENCPU, and the model code.</summary>
+    public readonly record struct McCpuModel(string Name, ushort Code);
 
     /// <summary>A request the controller answered with an end code other than zero.</summary>
     public sealed class McProtocolException : Exception
@@ -231,6 +237,42 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             WriteBinaryBlocks(body, wordBlocks, wordData);
             WriteBinaryBlocks(body, bitBlocks, bitData);
             return BinaryFrame(settings, route, serial, timer, body);
+        }
+
+        /// <summary>Builds a Read CPU model name request, which has no request data.</summary>
+        public static byte[] BuildCpuModelRead(McSettings settings, McEndpoint route, ushort serial, ushort timer)
+        {
+            ArgumentNullException.ThrowIfNull(settings);
+            ArgumentNullException.ThrowIfNull(route);
+
+            if (settings.DataCode == McDataCode.Ascii)
+            {
+                StringBuilder text = new();
+                text.Append(Hex(McCommands.ReadCpuModel, 4)).Append(Hex(0, 4));
+                return AsciiFrame(settings, route, serial, timer, text);
+            }
+
+            using MemoryStream body = new();
+            WriteUInt16(body, McCommands.ReadCpuModel);
+            WriteUInt16(body, 0);
+            return BinaryFrame(settings, route, serial, timer, body);
+        }
+
+        /// <summary>Decodes the response data of Read CPU model name: 16 characters of model name, then the model code.</summary>
+        public static McCpuModel DecodeCpuModel(McSettings settings, ReadOnlySpan<byte> data)
+        {
+            ArgumentNullException.ThrowIfNull(settings);
+            int codeLength = settings.DataCode == McDataCode.Ascii ? 4 : 2;
+            if (data.Length != 16 + codeLength)
+            {
+                throw new InvalidDataException($"The controller answered Read CPU model name with {data.Length} bytes instead of {16 + codeLength}.");
+            }
+
+            string name = Encoding.ASCII.GetString(data.Slice(0, 16)).Trim('\0', ' ');
+            ushort code = settings.DataCode == McDataCode.Ascii
+                ? (ushort)ParseHex(Encoding.ASCII.GetString(data.Slice(16, 4)).AsSpan())
+                : (ushort)(data[16] | (data[17] << 8));
+            return new McCpuModel(name, code);
         }
 
         private static void WriteBinaryBlocks(MemoryStream body, IReadOnlyList<McBlock> blocks, IReadOnlyList<ushort[]> data)
@@ -703,6 +745,18 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                 timeout,
                 cancellationToken).ConfigureAwait(false);
             ExpectNoData(data);
+        }
+
+        /// <summary>Reads the model name and model code of the controller with Read CPU model name.</summary>
+        public async Task<McCpuModel> ReadCpuModelAsync(ushort timer, TimeSpan timeout, CancellationToken cancellationToken = default)
+        {
+            byte[] data = await SendAsync(
+                serial => McFrames.BuildCpuModelRead(Settings, Endpoint, serial, timer),
+                "the CPU model name",
+                "read",
+                timeout,
+                cancellationToken).ConfigureAwait(false);
+            return McFrames.DecodeCpuModel(Settings, data);
         }
 
         private static void ExpectNoData(byte[] data)

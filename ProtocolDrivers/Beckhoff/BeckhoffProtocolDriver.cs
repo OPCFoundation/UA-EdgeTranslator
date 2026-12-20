@@ -55,6 +55,29 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             }
         }
 
+        /// <summary>Reports the ADS device name and TwinCAT version the PLC returns for ADS Read Device Info.</summary>
+        public async Task<AssetIdentity> GetAssetIdentityAsync(string assetEndpoint, CancellationToken cancellationToken = default)
+        {
+            AdsEndpoint endpoint = ParseEndpoint(assetEndpoint);
+
+            BeckhoffAsset asset = new();
+            try
+            {
+                await asset.ConnectAsync(endpoint, cancellationToken).ConfigureAwait(false);
+                if (!asset.IsConnected || asset.DeviceInfo == null)
+                {
+                    throw new Exception($"Could not connect to the Beckhoff PLC at {assetEndpoint}: {asset.LastConnectError ?? "Check that an AMS route to this translator exists on the PLC."}");
+                }
+
+                AdsDeviceInfo info = asset.DeviceInfo;
+                return AssetIdentity.Create("Beckhoff Automation", info.DeviceName, FormattableString.Invariant($"{info.MajorVersion}.{info.MinorVersion}.{info.VersionBuild}"));
+            }
+            finally
+            {
+                await asset.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+
         /// <summary>
         /// Generates a Thing Description from the symbol and data type tables of a connected PLC: every symbol of an
         /// elementary ADS type (or an alias or enumeration of one), every structure and every one-dimensional array of

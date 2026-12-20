@@ -37,6 +37,14 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
 
         private const uint ProtocolServicesSupportedProperty = 97;
 
+        private const uint VendorNameProperty = 121;
+
+        private const uint ModelNameProperty = 70;
+
+        private const uint FirmwareRevisionProperty = 44;
+
+        private const uint ApplicationSoftwareVersionProperty = 12;
+
         private const int MaxObjects = 10000;
 
         private const int PollingInterval = 1000;
@@ -168,6 +176,31 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             return td;
         }
 
+        /// <summary>
+        /// Reports the vendor-name, model-name and firmware-revision (or application-software-version) of the
+        /// Device object.
+        /// </summary>
+        public async Task<AssetIdentity> GetAssetIdentityAsync(string assetEndpoint, CancellationToken cancellationToken = default)
+        {
+            string problem = BACnetUri.TryParseBase(assetEndpoint, out string host, out int port, out uint device);
+            if (problem != null)
+            {
+                throw new ArgumentException(problem, nameof(assetEndpoint));
+            }
+
+            IPAddress address = await ResolveAsync(host, cancellationToken).ConfigureAwait(false);
+            using BACnetConnection connection = new(new IPEndPoint(address, port), BACNetAsset.GetLocalIpForTarget(address), null);
+            string vendor = await ReadCharacterStringAsync(connection, BACnetUri.DeviceObjectType, device, VendorNameProperty, cancellationToken).ConfigureAwait(false);
+            string model = await ReadCharacterStringAsync(connection, BACnetUri.DeviceObjectType, device, ModelNameProperty, cancellationToken).ConfigureAwait(false);
+            string version = await ReadCharacterStringAsync(connection, BACnetUri.DeviceObjectType, device, FirmwareRevisionProperty, cancellationToken).ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(version))
+            {
+                version = await ReadCharacterStringAsync(connection, BACnetUri.DeviceObjectType, device, ApplicationSoftwareVersionProperty, cancellationToken).ConfigureAwait(false);
+            }
+
+            return AssetIdentity.Create(vendor, model, version);
+        }
+
         public async Task<AssetConnection> CreateAndConnectAssetAsync(ThingDescription td, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(td);
@@ -283,10 +316,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
 
         private static async Task BrowseAsync(ThingDescription td, string host, int port, uint device, CancellationToken cancellationToken)
         {
-            IPAddress address = IPAddress.TryParse(host.Trim('[', ']'), out IPAddress parsed)
-                ? parsed
-                : (await Dns.GetHostAddressesAsync(host, cancellationToken).ConfigureAwait(false)).FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork)
-                    ?? throw new SocketException((int)SocketError.HostNotFound);
+            IPAddress address = await ResolveAsync(host, cancellationToken).ConfigureAwait(false);
 
             using BACnetConnection connection = new(new IPEndPoint(address, port), BACNetAsset.GetLocalIpForTarget(address), null);
             bool[] services = await ReadServicesSupportedAsync(connection, device, cancellationToken).ConfigureAwait(false);
@@ -639,11 +669,21 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             return BACnetCodec.DecodeObjectId(content);
         }
 
-        private static async Task<string> ReadNameAsync(BACnetConnection connection, uint objectType, uint instance, CancellationToken cancellationToken)
+        private static async Task<IPAddress> ResolveAsync(string host, CancellationToken cancellationToken) =>
+            IPAddress.TryParse(host.Trim('[', ']'), out IPAddress parsed)
+                ? parsed
+                : (await Dns.GetHostAddressesAsync(host, cancellationToken).ConfigureAwait(false)).FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork)
+                    ?? throw new SocketException((int)SocketError.HostNotFound);
+
+        private static Task<string> ReadNameAsync(BACnetConnection connection, uint objectType, uint instance, CancellationToken cancellationToken)
+            => ReadCharacterStringAsync(connection, objectType, instance, ObjectNameProperty, cancellationToken);
+
+        /// <summary>A CharacterString property, or null when the object does not have it.</summary>
+        private static async Task<string> ReadCharacterStringAsync(BACnetConnection connection, uint objectType, uint instance, uint propertyId, CancellationToken cancellationToken)
         {
             try
             {
-                byte[] data = await ReadAsync(connection, objectType, instance, ObjectNameProperty, null, cancellationToken).ConfigureAwait(false);
+                byte[] data = await ReadAsync(connection, objectType, instance, propertyId, null, cancellationToken).ConfigureAwait(false);
                 byte[] content = new BACnetReader(data).ReadApplication(out BACnetTag tag);
                 return tag.Number == BACnetApplicationTag.CharacterString ? BACnetCodec.DecodeCharacterString(content) : null;
             }

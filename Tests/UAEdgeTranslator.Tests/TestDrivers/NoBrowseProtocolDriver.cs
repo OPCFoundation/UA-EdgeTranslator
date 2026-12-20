@@ -31,6 +31,12 @@ namespace Opc.Ua.Edge.Translator.Tests.TestDrivers
         public Task<ThingDescription> BrowseAndGenerateTDAsync(string assetName, string assetEndpoint, CancellationToken cancellationToken = default)
             => Task.FromException<ThingDescription>(new NotImplementedException(Reason));
 
+        /// <summary>Answers <see cref="GetAssetIdentityAsync"/>; when null, the asset reports nothing.</summary>
+        public Func<string, CancellationToken, Task<AssetIdentity>> Identity { get; init; }
+
+        public Task<AssetIdentity> GetAssetIdentityAsync(string assetEndpoint, CancellationToken cancellationToken = default)
+            => Identity?.Invoke(assetEndpoint, cancellationToken) ?? Task.FromResult<AssetIdentity>(null);
+
         public async Task<AssetConnection> CreateAndConnectAssetAsync(ThingDescription td, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(td);

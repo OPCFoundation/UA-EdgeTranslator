@@ -74,6 +74,18 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         public Task<ThingDescription> BrowseAndGenerateTDAsync(string assetName, string assetEndpoint, CancellationToken cancellationToken = default)
             => Task.FromResult(BrowseAndGenerateTD(assetName, assetEndpoint));
 
+        /// <summary>Reports the vendor, product name and revision the device returns for ListIdentity.</summary>
+        public async Task<AssetIdentity> GetAssetIdentityAsync(string assetEndpoint, CancellationToken cancellationToken = default)
+        {
+            if (!EipEndpoint.TryParse(assetEndpoint, out EipEndpoint endpoint))
+            {
+                throw new ArgumentException($"Expected Rockwell PLC address in the format eip://host[:port][/route-path]/, not '{assetEndpoint}'.", nameof(assetEndpoint));
+            }
+
+            EipIdentity identity = await EipListIdentity.QueryAsync(endpoint.Host, endpoint.Port, cancellationToken).ConfigureAwait(false);
+            return identity?.ToAssetIdentity();
+        }
+
         private List<string> Discover()
         {
             List<string> assets = new();

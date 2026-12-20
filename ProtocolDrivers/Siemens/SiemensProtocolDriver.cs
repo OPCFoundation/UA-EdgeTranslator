@@ -112,6 +112,95 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             return td;
         }
 
+        /// <summary>
+        /// Reports the CPU module type and order code (SZL 0x001C) and the firmware version (SZL 0x0011)
+        /// the PLC returns.
+        /// </summary>
+        public async Task<AssetIdentity> GetAssetIdentityAsync(string assetEndpoint, CancellationToken cancellationToken = default)
+        {
+            S7Endpoint endpoint = ParseEndpoint(assetEndpoint);
+
+            SiemensAsset asset = new();
+            try
+            {
+                // The S7 client library is synchronous.
+                await Task.Run(() => asset.Connect(endpoint, new S7ConnectionTerms()), cancellationToken).ConfigureAwait(false);
+                if (!asset.IsConnected || asset.S7 == null)
+                {
+                    throw new Exception($"Could not connect to the S7 PLC at {assetEndpoint}.");
+                }
+
+                return await Task.Run(() => ReadIdentity(asset.S7), cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                await asset.DisconnectAsync().ConfigureAwait(false);
+            }
+        }
+
+        internal static AssetIdentity ReadIdentity(S7Client s7)
+        {
+            string orderNumber = null;
+            string version = null;
+
+            // Sharp7's GetOrderCode takes the version from a fixed offset that is not the firmware record, so the
+            // module identification records are read and picked by their index instead.
+            S7Client.S7SZL szl = new() { Data = new byte[1024] };
+            int size = szl.Data.Length;
+            if (s7.ReadSZL(ModuleIdentificationSzl, 0, ref szl, ref size) == 0)
+            {
+                (orderNumber, version) = ParseModuleIdentification(szl.Data, szl.Header.N_DR);
+            }
+
+            string moduleType = null;
+            S7Client.S7CpuInfo cpuInfo = new();
+            if (s7.GetCpuInfo(ref cpuInfo) == 0)
+            {
+                moduleType = cpuInfo.ModuleTypeName?.Trim('\0', ' ');
+            }
+
+            string model = (string.IsNullOrEmpty(moduleType), string.IsNullOrEmpty(orderNumber)) switch
+            {
+                (false, false) => $"{moduleType} ({orderNumber})",
+                (false, true) => moduleType,
+                _ => orderNumber
+            };
+
+            return model == null ? null : AssetIdentity.Create("Siemens", model, version);
+        }
+
+        private const int ModuleIdentificationSzl = 0x0011;
+        private const int ModuleIdentificationRecordLength = 28;
+        private const ushort ModuleRecord = 0x0001;
+        private const ushort FirmwareRecord = 0x0007;
+
+        /// <summary>
+        /// The order number of the module (record index 1) and the firmware version (record index 7) from the data
+        /// records of SZL 0x0011. A record holds the index, 20 characters of order number, the module type and, for the
+        /// firmware record, 'V' followed by the major, minor and patch version.
+        /// </summary>
+        internal static (string OrderNumber, string Version) ParseModuleIdentification(ReadOnlySpan<byte> data, int records)
+        {
+            string orderNumber = null;
+            string version = null;
+            for (int i = 0; i < records && (i + 1) * ModuleIdentificationRecordLength <= data.Length; i++)
+            {
+                ReadOnlySpan<byte> record = data.Slice(i * ModuleIdentificationRecordLength, ModuleIdentificationRecordLength);
+                ushort index = (ushort)((record[0] << 8) | record[1]);
+                if (index == ModuleRecord)
+                {
+                    string code = System.Text.Encoding.ASCII.GetString(record.Slice(2, 20)).Trim('\0', ' ');
+                    orderNumber = code.Length > 0 ? code : null;
+                }
+                else if (index == FirmwareRecord)
+                {
+                    version = string.Create(CultureInfo.InvariantCulture, $"V{record[25]}.{record[26]}.{record[27]}");
+                }
+            }
+
+            return (orderNumber, version);
+        }
+
         public Task<AssetConnection> CreateAndConnectAssetAsync(ThingDescription td, CancellationToken cancellationToken = default)
         {
             byte unitId = 1; // S7 does not use unit IDs

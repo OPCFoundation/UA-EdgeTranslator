@@ -71,6 +71,26 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         }
 
         /// <summary>
+        /// Reads the model name of the controller with Read CPU model name, in the default message format of the
+        /// binding (3E frame, binary code). MELSEC controllers do not report their firmware version over the MC protocol.
+        /// </summary>
+        public async Task<AssetIdentity> GetAssetIdentityAsync(string assetEndpoint, CancellationToken cancellationToken = default)
+        {
+            McEndpoint endpoint = ParseEndpoint(assetEndpoint);
+
+            McClient client = new(new McSettings(), endpoint, McClient.TcpConnector(endpoint.Host, endpoint.Port));
+            await using (client.ConfigureAwait(false))
+            {
+                McCpuModel model = await client.ReadCpuModelAsync(
+                    (ushort)(McForm.DefaultTimeout / McForm.MonitoringTimerUnit),
+                    TimeSpan.FromMilliseconds(McForm.DefaultTimeout),
+                    cancellationToken).ConfigureAwait(false);
+
+                return AssetIdentity.Create("Mitsubishi Electric", model.Name, null);
+            }
+        }
+
+        /// <summary>
         /// Checks a form against the binding and creates its tag. The tag address holds the normalized form as JSON:
         /// the href is reduced to the device address in the notation of the controller series, and legacy terms are
         /// replaced by the binding terms. Forms that break a rule of the binding are rejected with an <see cref="ArgumentException"/>.

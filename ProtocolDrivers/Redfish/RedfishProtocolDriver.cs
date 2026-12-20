@@ -152,6 +152,40 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             return td;
         }
 
+        /// <summary>
+        /// Reports the Manufacturer and Model of the first computer system and the firmware version of the
+        /// first manager (the BMC), or the BIOS version of the system when there is no manager.
+        /// </summary>
+        public async Task<AssetIdentity> GetAssetIdentityAsync(string assetEndpoint, CancellationToken cancellationToken = default)
+        {
+            using var client = new HttpClient
+            {
+                BaseAddress = new Uri(NormalizeBase(assetEndpoint).TrimEnd('/') + "/")
+            };
+
+            new RedfishAsset().ApplyAuthFromEnvironment(client);
+
+            JObject serviceRoot = await SafeGetJsonAsync(client, "redfish/v1/", cancellationToken).ConfigureAwait(false);
+            if (serviceRoot == null)
+            {
+                return null;
+            }
+
+            JObject system = await GetFirstMemberAsync(client, serviceRoot["Systems"]?["@odata.id"]?.ToString(), cancellationToken).ConfigureAwait(false);
+            JObject manager = await GetFirstMemberAsync(client, serviceRoot["Managers"]?["@odata.id"]?.ToString(), cancellationToken).ConfigureAwait(false);
+
+            return AssetIdentity.Create(
+                system?["Manufacturer"]?.ToString(),
+                system?["Model"]?.ToString(),
+                manager?["FirmwareVersion"]?.ToString() ?? system?["BiosVersion"]?.ToString());
+        }
+
+        private static async Task<JObject> GetFirstMemberAsync(HttpClient client, string collectionHref, CancellationToken cancellationToken)
+        {
+            string memberHref = await ResolveFirstMemberHrefAsync(client, collectionHref, cancellationToken).ConfigureAwait(false);
+            return string.IsNullOrWhiteSpace(memberHref) ? null : await SafeGetJsonAsync(client, memberHref.TrimStart('/'), cancellationToken).ConfigureAwait(false);
+        }
+
         public async Task<AssetConnection> CreateAndConnectAssetAsync(ThingDescription td, CancellationToken cancellationToken = default)
         {
             byte unitId = 1; // not used for Redfish

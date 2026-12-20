@@ -31,6 +31,39 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         public Task<ThingDescription> BrowseAndGenerateTDAsync(string assetName, string assetEndpoint, CancellationToken cancellationToken = default)
             => Task.Run(() => BrowseAndGenerateTD(assetName, assetEndpoint, cancellationToken), cancellationToken);
 
+        /// <summary>Reads the vendor name, model name and revision of the server with the MMS Identify service.</summary>
+        public Task<AssetIdentity> GetAssetIdentityAsync(string assetEndpoint, CancellationToken cancellationToken = default)
+            => Task.Run(() => GetAssetIdentity(assetEndpoint), cancellationToken);
+
+        private static AssetIdentity GetAssetIdentity(string assetEndpoint)
+        {
+            if (!IEC61850Endpoint.TryParse(assetEndpoint, out string host, out int port))
+            {
+                throw new ArgumentException($"Expected an IEC 61850 server address in the format iec61850://host[:port], not '{assetEndpoint}'.", nameof(assetEndpoint));
+            }
+
+            IedConnection client = IEC61850NativeLibrary.CreateConnection();
+            try
+            {
+                client.Connect(host, port);
+                MmsServerIdentity identity = client.GetMmsConnection().GetServerIdentity();
+                return AssetIdentity.Create(identity.vendorName, identity.modelName, identity.revision);
+            }
+            finally
+            {
+                try
+                {
+                    client.Abort();
+                }
+                catch (IedConnectionException)
+                {
+                    // never connected or already closed
+                }
+
+                client.Dispose();
+            }
+        }
+
         private static ThingDescription BrowseAndGenerateTD(string assetName, string assetEndpoint, CancellationToken cancellationToken)
         {
             if (!IEC61850Endpoint.TryParse(assetEndpoint, out string host, out int port))

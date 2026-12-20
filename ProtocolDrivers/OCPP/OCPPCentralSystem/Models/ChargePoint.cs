@@ -4,6 +4,7 @@ Copyright 2021 Microsoft Corporation
 
 namespace OCPPCentralSystem.Models
 {
+    using Opc.Ua.Edge.Translator.Models;
     using System;
     using System.Collections.Concurrent;
     using System.Collections.Generic;
@@ -11,6 +12,9 @@ namespace OCPPCentralSystem.Models
     public class ChargePoint
     {
         public string ID { get; set; } = string.Empty;
+
+        /// <summary>The vendor, model and firmware version from the last BootNotification of the charge point.</summary>
+        public AssetIdentity Identity { get; set; }
 
         public ConcurrentDictionary<int, Connector> Connectors { get; set; } = new();
     }

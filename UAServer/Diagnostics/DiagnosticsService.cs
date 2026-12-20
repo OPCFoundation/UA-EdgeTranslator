@@ -258,6 +258,44 @@ using System.Threading.Tasks;
         /// </summary>
         public IThingDescriptionGenerator ThingDescriptionGenerator { get; set; } = new CopilotThingDescriptionGenerator();
 
+        /// <summary>How long <see cref="QueryAssetIdentityAsync"/> waits for the asset to answer.</summary>
+        public TimeSpan AssetIdentityTimeout { get; set; } = TimeSpan.FromSeconds(10);
+
+        /// <summary>
+        /// Asks the driver of <paramref name="endpoint"/> for the make, model and version of the asset
+        /// (<see cref="IProtocolDriver.GetAssetIdentityAsync"/>). Returns null when the endpoint policy rejects the
+        /// endpoint, no driver handles it, the driver has no such query, the asset reports nothing, does not answer
+        /// within <see cref="AssetIdentityTimeout"/> or the query fails; failures are logged. Cancellation is thrown.
+        /// </summary>
+        public async Task<AssetIdentity> QueryAssetIdentityAsync(string endpoint, CancellationToken cancellationToken)
+        {
+            if (string.IsNullOrWhiteSpace(endpoint) || (Program.Drivers == null)
+                || ServiceResult.IsBad(WotCon.AssetEndpointPolicy.Validate(endpoint, Program.Drivers))
+                || !Program.Drivers.TryGetByUri(endpoint, out IProtocolDriver driver))
+            {
+                return null;
+            }
+
+            using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(AssetIdentityTimeout);
+            try
+            {
+                // WaitAsync also ends the wait for a driver that does not observe the token
+                AssetIdentity identity = await driver.GetAssetIdentityAsync(endpoint, timeout.Token).WaitAsync(timeout.Token).ConfigureAwait(false);
+                return identity?.IsEmpty == false ? identity : null;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                string error = ex is OperationCanceledException ? $"no answer within {AssetIdentityTimeout.TotalSeconds} s" : ex.Message;
+                Log.Logger.Warning("Reading the make and model of the asset at {Endpoint} failed: {Error}", endpoint, error);
+                return null;
+            }
+        }
+
         /// <summary>True when <see cref="ThingDescriptionGenerator"/> can run; otherwise <paramref name="reason"/> says why not.</summary>
         public bool CanGenerateThingDescription(out string reason)
         {

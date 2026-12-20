@@ -83,6 +83,11 @@
                             OCPPCentralSystemAsset.ChargePoints[cpId].ID = cpId;
                         }
 
+                        OCPPCentralSystemAsset.ChargePoints[cpId].Identity = Opc.Ua.Edge.Translator.Models.AssetIdentity.Create(
+                            bootNotificationRequest?.ChargePointVendor,
+                            bootNotificationRequest?.ChargePointModel,
+                            bootNotificationRequest?.FirmwareVersion);
+
                         responsePayload = JsonConvert.SerializeObject(new BootNotificationResponse()
                         {
                             Status = RegistrationStatus.Accepted,

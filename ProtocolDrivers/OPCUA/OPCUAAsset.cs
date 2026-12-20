@@ -62,6 +62,37 @@ using Opc.Ua;
 
         public bool IsConnected => _session != null && _session.Connected;
 
+        /// <summary>Whether connecting loads the data types of the server, which reading and writing structures need.</summary>
+        public bool LoadComplexTypes { get; init; } = true;
+
+        /// <summary>The manufacturer, product name and software version in the BuildInfo of the connected server.</summary>
+        public async Task<AssetIdentity> ReadBuildInfoAsync(CancellationToken cancellationToken = default)
+        {
+            if (_session == null)
+            {
+                return null;
+            }
+
+            string manufacturer = await ReadStringAsync(VariableIds.Server_ServerStatus_BuildInfo_ManufacturerName, cancellationToken).ConfigureAwait(false);
+            string product = await ReadStringAsync(VariableIds.Server_ServerStatus_BuildInfo_ProductName, cancellationToken).ConfigureAwait(false);
+            string version = await ReadStringAsync(VariableIds.Server_ServerStatus_BuildInfo_SoftwareVersion, cancellationToken).ConfigureAwait(false);
+            return AssetIdentity.Create(manufacturer, product, version);
+        }
+
+        private async Task<string> ReadStringAsync(NodeId nodeId, CancellationToken cancellationToken)
+        {
+            try
+            {
+                DataValue value = await _session.ReadValueAsync(nodeId, cancellationToken).ConfigureAwait(false);
+                return VariantConversion.ToClrValue(value.WrappedValue) as string;
+            }
+            catch (ServiceResultException ex)
+            {
+                Log.Logger.Debug(ex, "Could not read {NodeId} from the OPC UA server {Endpoint}.", nodeId, _endpoint);
+                return null;
+            }
+        }
+
         public async Task ConnectAsync(string ipAddress, int port, CancellationToken cancellationToken = default)
         {
             _endpoint = ipAddress + ":" + port;
@@ -425,6 +456,10 @@ using Opc.Ua;
             _session.DeleteSubscriptionsOnClose = false;
             _session.TransferSubscriptionsOnReconnect = true;
 
+            if (!LoadComplexTypes)
+            {
+                return;
+            }
 
             // load complex type system
             try

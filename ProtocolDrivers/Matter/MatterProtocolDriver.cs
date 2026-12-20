@@ -56,6 +56,22 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             return new AssetConnection(_matterController, unitId);
         }
 
+        /// <summary>
+        /// Reads the vendor name, product name and software version from the Basic Information cluster of a node that
+        /// is commissioned into the controller's fabric; returns null for a device that is not commissioned yet.
+        /// </summary>
+        public Task<AssetIdentity> GetAssetIdentityAsync(string assetEndpoint, CancellationToken cancellationToken = default)
+        {
+            string identity = NodeIdentity(assetEndpoint);
+            if (identity == null)
+            {
+                return Task.FromException<AssetIdentity>(new ArgumentException("Expected a Matter node URI in the format matter://{CompressedFabricId}-{NodeId}/ or a Matter device address in the format matter://DeviceName/ThreadNetworkDataset/MatterDeviceCommissioningQRCode!"));
+            }
+
+            // the Matter controller's requests are synchronous
+            return Task.Run(() => _matterController.ReadIdentity(identity), cancellationToken);
+        }
+
         public AssetTag CreateTag(
             ThingDescription td,
             object form,

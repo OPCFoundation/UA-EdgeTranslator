@@ -441,6 +441,23 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             return Task.CompletedTask;
         }
 
+        /// <summary>
+        /// Reads the vendor name, model and revision of a unit with Read Device Identification (function code 43 / 14),
+        /// which NModbus does not implement, directly on the serial port.
+        /// </summary>
+        public Task<AssetIdentity> ReadDeviceIdentificationAsync(byte unitId, CancellationToken cancellationToken = default)
+        {
+            SerialPort port;
+            lock (_lock)
+            {
+                port = _serialPort ?? throw new InvalidOperationException("The serial port is not open.");
+            }
+
+            return ModbusDeviceIdentification.ReadAsync(
+                (pdu, token) => ModbusDeviceIdentification.TransactRtuAsync(port.BaseStream, unitId, pdu, token),
+                cancellationToken);
+        }
+
         public ValueTask DisposeAsync()
         {
             DisconnectCore();

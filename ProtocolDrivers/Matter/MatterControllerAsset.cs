@@ -185,6 +185,47 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             return node;
         }
 
+        private const ushort RootEndpoint = 0;
+        private const uint BasicInformationCluster = 0x0028;
+        private const uint VendorNameAttribute = 0x0001;
+        private const uint ProductNameAttribute = 0x0003;
+        private const uint SoftwareVersionStringAttribute = 0x000A;
+
+        /// <summary>
+        /// Reads the vendor name, product name and software version from the Basic Information cluster of a node of
+        /// the fabric; null when the node is not commissioned yet, since reading it must not start commissioning.
+        /// </summary>
+        public AssetIdentity ReadIdentity(string identity)
+        {
+            Matter.Core.Node node = FindNode(identity);
+            if (node == null)
+            {
+                return null;
+            }
+
+            if (!node.Connect(_fabric))
+            {
+                throw new Exception($"Failed to connect to Node {identity}");
+            }
+
+            return AssetIdentity.Create(
+                ReadBasicInformation(node, VendorNameAttribute),
+                ReadBasicInformation(node, ProductNameAttribute),
+                ReadBasicInformation(node, SoftwareVersionStringAttribute));
+        }
+
+        private string ReadBasicInformation(Matter.Core.Node node, uint attributeId)
+        {
+            try
+            {
+                return node.ReadAttributeValue(_fabric, RootEndpoint, BasicInformationCluster, attributeId, false) as string;
+            }
+            catch (InvalidOperationException)
+            {
+                return null;
+            }
+        }
+
         private object ReadBindingAttribute(MatterAssetTag tag)
         {
             Matter.Core.Node node = ConnectNode(tag.Entity ?? tag.Name);

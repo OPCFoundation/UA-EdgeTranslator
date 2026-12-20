@@ -148,6 +148,9 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         /// <summary>Why the last connect failed, or null when it succeeded.</summary>
         public string LastConnectError { get; private set; }
 
+        /// <summary>The device name and TwinCAT version the device reported on the last successful connect.</summary>
+        public AdsDeviceInfo DeviceInfo { get; private set; }
+
         static BeckhoffAsset()
         {
             Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
@@ -241,6 +244,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                 await client.Ams.ConnectAsync(timeout.Token).ConfigureAwait(false);
                 tcpConnected = true;
                 AdsDeviceInfo info = await client.ReadDeviceInfoAsync(timeout.Token).ConfigureAwait(false);
+                DeviceInfo = info;
 
                 _adsClient = client;
                 client = null;

@@ -8,6 +8,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
     using Serilog;
     using System;
     using System.Collections.Generic;
+    using System.Globalization;
     using System.Threading;
     using System.Threading.Tasks;
 
@@ -132,6 +133,27 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             }
 
             return td;
+        }
+
+        /// <summary>Reports the manufacturer, product name and software version in the BuildInfo of the server.</summary>
+        public async Task<AssetIdentity> GetAssetIdentityAsync(string assetEndpoint, CancellationToken cancellationToken = default)
+        {
+            string[] address = assetEndpoint.Split([':', '/']);
+            if ((address.Length != 5) || (address[0] != "opc.tcp") || !int.TryParse(address[4], NumberStyles.None, CultureInfo.InvariantCulture, out int port))
+            {
+                throw new ArgumentException("Expected OPC UA server address in the format opc.tcp://ipaddress:port!", nameof(assetEndpoint));
+            }
+
+            OPCUAAsset asset = new() { LoadComplexTypes = false };
+            try
+            {
+                await asset.ConnectAsync(address[3], port, cancellationToken).ConfigureAwait(false);
+                return await asset.ReadBuildInfoAsync(cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                await asset.DisconnectAsync(CancellationToken.None).ConfigureAwait(false);
+            }
         }
 
         public async Task<AssetConnection> CreateAndConnectAssetAsync(ThingDescription td, CancellationToken cancellationToken = default)

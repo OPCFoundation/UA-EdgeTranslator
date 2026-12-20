@@ -47,6 +47,21 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         public Task<ThingDescription> BrowseAndGenerateTDAsync(string assetName, string assetEndpoint, CancellationToken cancellationToken = default)
             => Task.FromResult(BrowseAndGenerateTD(assetName, assetEndpoint));
 
+        /// <summary>
+        /// Reports the vendor, model and firmware version the charge point sent in its last BootNotification,
+        /// or null when it has not booted since the translator started.
+        /// </summary>
+        public Task<AssetIdentity> GetAssetIdentityAsync(string assetEndpoint, CancellationToken cancellationToken = default)
+        {
+            string[] address = assetEndpoint?.Split([':', '/']) ?? [];
+            if ((address.Length != 4) || (address[0] != "ocpp"))
+            {
+                return Task.FromException<AssetIdentity>(new ArgumentException("Expected OCPP Gateway address in the format ocpp://assetname!", nameof(assetEndpoint)));
+            }
+
+            return Task.FromResult(OCPPCentralSystemAsset.ChargePoints.TryGetValue(address[3], out ChargePoint chargePoint) ? chargePoint.Identity : null);
+        }
+
         private static ThingDescription BrowseAndGenerateTD(string assetName, string assetEndpoint)
         {
             string[] endpointParts = assetEndpoint.Split([':', '/']);

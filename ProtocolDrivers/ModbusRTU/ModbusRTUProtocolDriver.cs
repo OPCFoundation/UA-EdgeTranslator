@@ -41,6 +41,19 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             return new AssetConnection(asset, unitId);
         }
 
+        /// <summary>Reads the vendor name, model and revision of the device with Read Device Identification (function code 43 / 14).</summary>
+        public async Task<AssetIdentity> GetAssetIdentityAsync(string assetEndpoint, CancellationToken cancellationToken = default)
+        {
+            byte unitId = ParseUnitId(assetEndpoint);
+
+            ModbusRTUAsset asset = new();
+            await using (asset.ConfigureAwait(false))
+            {
+                await asset.ConnectAsync(assetEndpoint, 0, cancellationToken).ConfigureAwait(false);
+                return await asset.ReadDeviceIdentificationAsync(unitId, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
         private static byte ParseUnitId(string baseAddress)
         {
             // The WoT Modbus binding ends the base with "/" so that relative hrefs resolve to an address after the unit ID.

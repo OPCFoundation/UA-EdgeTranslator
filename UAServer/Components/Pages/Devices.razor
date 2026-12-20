@@ -1,5 +1,6 @@
 @page "/devices"
 @using Opc.Ua.Edge.Translator.Generation
+@using Opc.Ua.Edge.Translator.Models
 @implements IDisposable
 @inject DiagnosticsService Diagnostics
 
@@ -60,6 +61,15 @@
             <div class="banner banner-info browse-not-supported">@_browseMessage</div>
             <p class="dialog-hint">Enter the asset's make and model. A GitHub Copilot agent writes its Thing Description from the vendor's documentation, and you review it before the asset is created.</p>
             <p class="dialog-hint mono">@_addName &middot; @_addEndpoint</p>
+
+            @if (_identifying)
+            {
+                <div class="dialog-progress asset-identity" role="status"><span class="dialog-spinner" aria-hidden="true"></span>Reading the make and model from the asset…</div>
+            }
+            else if (!string.IsNullOrEmpty(_identityText))
+            {
+                <p class="dialog-hint asset-identity">@_identityText</p>
+            }
 
             <label class="dialog-field">
                 <span>Manufacturer</span>
@@ -226,6 +236,9 @@ else
     private string _manufacturer;
     private string _model;
     private string _revision;
+    private bool _identifying;
+    private string _identityText;
+    private CancellationTokenSource _identityCts;
     private bool _generatorAvailable;
     private string _generatorReason;
     private bool _generating;
@@ -371,6 +384,8 @@ else
         _addNameEdited = false;
         _addStep = AddStep.Endpoint;
         _manufacturer = _model = _revision = null;
+        StopIdentityQuery();
+        _identityText = null;
         _generatedJson = _generatedSummary = _generatedProduct = _generatedModel = null;
         _addOpen = true;
     }
@@ -379,6 +394,7 @@ else
     {
         if (!_busy && !_generating)
         {
+            StopIdentityQuery();
             _addOpen = false;
         }
     }
@@ -389,6 +405,62 @@ else
         _generatorAvailable = Diagnostics.CanGenerateThingDescription(out _generatorReason);
         _progressText = null;
         _addStep = AddStep.Generate;
+        _ = PrefillIdentityAsync(_addEndpoint?.Trim());
+    }
+
+    // Asks the asset for its make, model and version and fills the fields the user has not typed into yet.
+    private async Task PrefillIdentityAsync(string endpoint)
+    {
+        StopIdentityQuery();
+        CancellationTokenSource cts = new();
+        _identityCts = cts;
+        _identifying = true;
+        _identityText = null;
+
+        AssetIdentity identity = null;
+        try
+        {
+            identity = await Diagnostics.QueryAssetIdentityAsync(endpoint, cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (Exception ex)
+        {
+            Serilog.Log.Logger.Warning("Reading the make and model of the asset at {Endpoint} failed: {Error}", endpoint, ex.Message);
+        }
+
+        await InvokeAsync(() =>
+        {
+            if (cts.IsCancellationRequested || !ReferenceEquals(_identityCts, cts))
+            {
+                return;
+            }
+
+            _identifying = false;
+            if (identity == null)
+            {
+                _identityText = "The asset did not report its make and model, so enter them below.";
+            }
+            else
+            {
+                _manufacturer = string.IsNullOrWhiteSpace(_manufacturer) ? identity.Manufacturer : _manufacturer;
+                _model = string.IsNullOrWhiteSpace(_model) ? identity.Model : _model;
+                _revision = string.IsNullOrWhiteSpace(_revision) ? identity.Version : _revision;
+                _identityText = "The asset reported its make and model below. Check them and complete what is missing.";
+            }
+
+            StateHasChanged();
+        });
+    }
+
+    private void StopIdentityQuery()
+    {
+        _identityCts?.Cancel();
+        _identityCts?.Dispose();
+        _identityCts = null;
+        _identifying = false;
     }
 
     private void CancelGenerate()
@@ -417,6 +489,7 @@ else
         }
 
         var request = new ThingDescriptionRequest(_addName?.Trim(), _addEndpoint?.Trim(), _manufacturer.Trim(), _model.Trim(), string.IsNullOrWhiteSpace(_revision) ? null : _revision.Trim());
+        StopIdentityQuery();
         _generateCts?.Dispose();
         _generateCts = new CancellationTokenSource();
         _generating = true;
@@ -589,6 +662,7 @@ else
     public void Dispose()
     {
         _timer?.Dispose();
+        StopIdentityQuery();
         _generateCts?.Cancel();
         _generateCts?.Dispose();
     }
