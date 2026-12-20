@@ -1,26 +1,26 @@
 Summary
-  Generated on: 12/20/2026 - 04:18:38
-  Coverage date: 12/20/2026 - 04:18:35
+  Generated on: 12/20/2026 - 04:40:57
+  Coverage date: 12/20/2026 - 04:40:54
   Parser: Cobertura
   Assemblies: 18
-  Classes: 219
-  Files: 151
-  Line coverage: 85.5%
-  Covered lines: 21424
-  Uncovered lines: 3616
-  Coverable lines: 25040
-  Total lines: 61534
-  Branch coverage: 76.1% (13671 of 17947)
-  Covered branches: 13671
-  Total branches: 17947
-  Method coverage: 93% (2306 of 2477)
-  Full method coverage: 66.5% (1648 of 2477)
-  Covered methods: 2306
-  Fully covered methods: 1648
-  Total methods: 2477
+  Classes: 221
+  Files: 153
+  Line coverage: 85.7%
+  Covered lines: 21558
+  Uncovered lines: 3593
+  Coverable lines: 25151
+  Total lines: 61867
+  Branch coverage: 76.3% (13750 of 18007)
+  Covered branches: 13750
+  Total branches: 18007
+  Method coverage: 93.1% (2322 of 2494)
+  Full method coverage: 66.5% (1661 of 2494)
+  Covered methods: 2322
+  Fully covered methods: 1661
+  Total methods: 2494
 
 BACNetDriver                                                           87.3%
-  Opc.Ua.Edge.Translator.ProtocolDrivers.BACNetAsset                   75.4%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.BACNetAsset                   75.5%
   Opc.Ua.Edge.Translator.ProtocolDrivers.BACnetCodec                     99%
   Opc.Ua.Edge.Translator.ProtocolDrivers.BACNetConditionAsset           100%
   Opc.Ua.Edge.Translator.ProtocolDrivers.BACnetConnection              74.6%
@@ -182,7 +182,7 @@ SNMP                                                                   85.9%
   Opc.Ua.Edge.Translator.ProtocolDrivers.SnmpValueCodec                75.7%
   Opc.Ua.Edge.Translator.ProtocolDrivers.SnmpVariableException         87.5%
 
-UAEdgeTranslator                                                       82.4%
+UAEdgeTranslator                                                       82.9%
   Opc.Ua.Cloud.ConsoleTelemetry                                        98.7%
   Opc.Ua.Cloud.Library.Models.Category                                  100%
   Opc.Ua.Cloud.Library.Models.Nodeset                                   100%
@@ -224,6 +224,7 @@ UAEdgeTranslator                                                       82.4%
   Opc.Ua.Edge.Translator.Historian.AssetHistorianProvider              74.2%
   Opc.Ua.Edge.Translator.HostedOpcUaApplication                        71.8%
   Opc.Ua.Edge.Translator.Interfaces.AssetTagResult                      100%
+  Opc.Ua.Edge.Translator.Interfaces.AssetTagValueChangedEventArgs       100%
   Opc.Ua.Edge.Translator.Interfaces.IProtocolDriver                      50%
   Opc.Ua.Edge.Translator.ModbusBatch                                   93.1%
   Opc.Ua.Edge.Translator.ModbusDeviceIdentification                      99%
@@ -237,7 +238,7 @@ UAEdgeTranslator                                                       82.4%
   Opc.Ua.Edge.Translator.Models.AssetHistoryReadResult<T>               100%
   Opc.Ua.Edge.Translator.Models.AssetIdentity                           100%
   Opc.Ua.Edge.Translator.Models.AssetModifiedValue                        0%
-  Opc.Ua.Edge.Translator.Models.AssetValue                               75%
+  Opc.Ua.Edge.Translator.Models.AssetValue                              100%
   Opc.Ua.Edge.Translator.Models.ThingDescriptionId                     88.8%
   Opc.Ua.Edge.Translator.NodeFactory                                    100%
   Opc.Ua.Edge.Translator.NodesetUpload                                   98%
@@ -248,10 +249,11 @@ UAEdgeTranslator                                                       82.4%
   Opc.Ua.Edge.Translator.SettingState                                   100%
   Opc.Ua.Edge.Translator.SharedAssetConnections                        98.7%
   Opc.Ua.Edge.Translator.Suggestions.ServerProjectionEnvironment       51.4%
+  Opc.Ua.Edge.Translator.TagPollScheduler                               100%
   Opc.Ua.Edge.Translator.TlsServerCertificates                         65.3%
   Opc.Ua.Edge.Translator.TranslatorSettings                            87.1%
   Opc.Ua.Edge.Translator.UACloudLibraryClient                          89.8%
-  Opc.Ua.Edge.Translator.UANodeManager                                 76.1%
+  Opc.Ua.Edge.Translator.UANodeManager                                 77.6%
   Opc.Ua.Edge.Translator.UANodeManagerFactory                           100%
   Opc.Ua.Edge.Translator.UAServer                                      97.4%
   Opc.Ua.Edge.Translator.VariantConversion                             93.7%
@@ -262,7 +264,7 @@ UAEdgeTranslator                                                       82.4%
   Opc.Ua.Edge.Translator.WotCon.CreatingTargetVariableResolver         88.4%
   Opc.Ua.Edge.Translator.WotCon.DriverEventSubscription                79.7%
   Opc.Ua.Edge.Translator.WotCon.DriverWotBinder                        83.1%
-  Opc.Ua.Edge.Translator.WotCon.DriverWotBindingChannel                87.3%
+  Opc.Ua.Edge.Translator.WotCon.DriverWotBindingChannel                  89%
   Opc.Ua.Edge.Translator.WotCon.DriverWotBindingExecutor               86.8%
   Opc.Ua.Edge.Translator.WotCon.LeasingWotBlobResourceStore            92.7%
   Opc.Ua.Edge.Translator.WotCon.ObjectTypeMappingRuntimeFactory        90.5%
