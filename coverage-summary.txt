@@ -1,23 +1,23 @@
 Summary
-  Generated on: 12/20/2026 - 04:59:37
-  Coverage date: 12/20/2026 - 04:59:34
+  Generated on: 12/21/2026 - 13:58:31
+  Coverage date: 12/21/2026 - 13:58:28
   Parser: Cobertura
   Assemblies: 18
-  Classes: 221
-  Files: 153
-  Line coverage: 85.7%
-  Covered lines: 21566
-  Uncovered lines: 3592
-  Coverable lines: 25158
-  Total lines: 61903
-  Branch coverage: 76.4% (13763 of 18013)
-  Covered branches: 13763
-  Total branches: 18013
-  Method coverage: 93.1% (2325 of 2497)
-  Full method coverage: 66.6% (1665 of 2497)
-  Covered methods: 2325
-  Fully covered methods: 1665
-  Total methods: 2497
+  Classes: 226
+  Files: 156
+  Line coverage: 85.6%
+  Covered lines: 22262
+  Uncovered lines: 3741
+  Coverable lines: 26003
+  Total lines: 63826
+  Branch coverage: 76.3% (14284 of 18714)
+  Covered branches: 14284
+  Total branches: 18714
+  Method coverage: 93.2% (2391 of 2565)
+  Full method coverage: 66.2% (1700 of 2565)
+  Covered methods: 2391
+  Fully covered methods: 1700
+  Total methods: 2565
 
 BACNetDriver                                                           87.3%
   Opc.Ua.Edge.Translator.ProtocolDrivers.BACNetAsset                   75.5%
@@ -115,13 +115,13 @@ Mitsubishi                                                             81.8%
   Opc.Ua.Edge.Translator.ProtocolDrivers.MitsubishiAsset               88.6%
   Opc.Ua.Edge.Translator.ProtocolDrivers.MitsubishiProtocolDriver      76.7%
 
-ModbusRTU                                                                89%
-  Opc.Ua.Edge.Translator.ProtocolDrivers.ModbusRTUAsset                92.7%
-  Opc.Ua.Edge.Translator.ProtocolDrivers.ModbusRTUProtocolDriver       73.3%
+ModbusRTU                                                              86.5%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.ModbusRTUAsset                89.1%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.ModbusRTUProtocolDriver       75.5%
 
-ModbusTCP                                                              90.6%
-  Opc.Ua.Edge.Translator.ProtocolDrivers.ModbusTCPAsset                89.9%
-  Opc.Ua.Edge.Translator.ProtocolDrivers.ModbusTCPProtocolDriver       92.8%
+ModbusTCP                                                              87.7%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.ModbusTCPAsset                85.3%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.ModbusTCPProtocolDriver         95%
 
 OCPP                                                                   96.3%
   Opc.Ua.Edge.Translator.ProtocolDrivers.OCPPCentralSystemAsset        88.5%
@@ -155,7 +155,7 @@ Rockwell                                                               89.5%
   Opc.Ua.Edge.Translator.ProtocolDrivers.RockwellAsset                   96%
   Opc.Ua.Edge.Translator.ProtocolDrivers.RockwellProtocolDriver        84.6%
 
-Siemens                                                                91.2%
+Siemens                                                                91.1%
   Opc.Ua.Edge.Translator.Models.S7Address                                87%
   Opc.Ua.Edge.Translator.Models.S7ConnectionTerms                      96.5%
   Opc.Ua.Edge.Translator.Models.S7Controllers                          93.1%
@@ -164,7 +164,7 @@ Siemens                                                                91.2%
   Opc.Ua.Edge.Translator.Models.S7Form                                 91.6%
   Opc.Ua.Edge.Translator.Models.S7MemoryAreas                          68.7%
   Opc.Ua.Edge.Translator.ProtocolDrivers.SiemensAsset                  94.8%
-  Opc.Ua.Edge.Translator.ProtocolDrivers.SiemensProtocolDriver         94.8%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.SiemensProtocolDriver         94.2%
 
 SNMP                                                                   85.9%
   Opc.Ua.Edge.Translator.ProtocolDrivers.SnmpAction                     100%
@@ -182,7 +182,7 @@ SNMP                                                                   85.9%
   Opc.Ua.Edge.Translator.ProtocolDrivers.SnmpValueCodec                75.7%
   Opc.Ua.Edge.Translator.ProtocolDrivers.SnmpVariableException         87.5%
 
-UAEdgeTranslator                                                       82.9%
+UAEdgeTranslator                                                         83%
   Opc.Ua.Cloud.ConsoleTelemetry                                        98.7%
   Opc.Ua.Cloud.Library.Models.Category                                  100%
   Opc.Ua.Cloud.Library.Models.Nodeset                                   100%
@@ -207,7 +207,7 @@ UAEdgeTranslator                                                       82.9%
   Opc.Ua.Edge.Translator.Components.Shared.PageHeader                   100%
   Opc.Ua.Edge.Translator.Components.Shared.StatusPill                   100%
   Opc.Ua.Edge.Translator.Diagnostics.AddressSpaceNode                     0%
-  Opc.Ua.Edge.Translator.Diagnostics.AddressSpaceService               86.6%
+  Opc.Ua.Edge.Translator.Diagnostics.AddressSpaceService               86.5%
   Opc.Ua.Edge.Translator.Diagnostics.CreateAssetOutcome                 100%
   Opc.Ua.Edge.Translator.Diagnostics.DiagnosticsService                  82%
   Opc.Ua.Edge.Translator.Diagnostics.DiagnosticsWebHost                95.6%
@@ -227,10 +227,12 @@ UAEdgeTranslator                                                       82.9%
   Opc.Ua.Edge.Translator.Interfaces.AssetTagValueChangedEventArgs       100%
   Opc.Ua.Edge.Translator.Interfaces.IProtocolDriver                      50%
   Opc.Ua.Edge.Translator.ModbusBatch                                   93.1%
-  Opc.Ua.Edge.Translator.ModbusDeviceIdentification                      99%
+  Opc.Ua.Edge.Translator.ModbusDeviceIdentification                    99.1%
   Opc.Ua.Edge.Translator.ModbusExceptionResponseException               100%
   Opc.Ua.Edge.Translator.ModbusReadBlock                                100%
-  Opc.Ua.Edge.Translator.ModbusValueCodec                              99.1%
+  Opc.Ua.Edge.Translator.ModbusStructureCodec                          78.3%
+  Opc.Ua.Edge.Translator.ModbusStructureTypes                          90.5%
+  Opc.Ua.Edge.Translator.ModbusValueCodec                              98.4%
   Opc.Ua.Edge.Translator.ModbusWriteBlock                               100%
   Opc.Ua.Edge.Translator.Models.AssetActionResult                       100%
   Opc.Ua.Edge.Translator.Models.AssetConnection                         100%
@@ -239,6 +241,9 @@ UAEdgeTranslator                                                       82.9%
   Opc.Ua.Edge.Translator.Models.AssetIdentity                           100%
   Opc.Ua.Edge.Translator.Models.AssetModifiedValue                        0%
   Opc.Ua.Edge.Translator.Models.AssetValue                              100%
+  Opc.Ua.Edge.Translator.Models.ModbusFieldDefinition                  64.4%
+  Opc.Ua.Edge.Translator.Models.ModbusFieldTypes                       96.4%
+  Opc.Ua.Edge.Translator.Models.ModbusStructureDefinition              71.6%
   Opc.Ua.Edge.Translator.Models.ThingDescriptionId                     88.8%
   Opc.Ua.Edge.Translator.NodeFactory                                    100%
   Opc.Ua.Edge.Translator.NodesetUpload                                   98%
@@ -253,7 +258,7 @@ UAEdgeTranslator                                                       82.9%
   Opc.Ua.Edge.Translator.TlsServerCertificates                         65.3%
   Opc.Ua.Edge.Translator.TranslatorSettings                            87.1%
   Opc.Ua.Edge.Translator.UACloudLibraryClient                          89.8%
-  Opc.Ua.Edge.Translator.UANodeManager                                 77.6%
+  Opc.Ua.Edge.Translator.UANodeManager                                 77.8%
   Opc.Ua.Edge.Translator.UANodeManagerFactory                           100%
   Opc.Ua.Edge.Translator.UAServer                                      97.4%
   Opc.Ua.Edge.Translator.VariantConversion                             93.7%
@@ -264,14 +269,14 @@ UAEdgeTranslator                                                       82.9%
   Opc.Ua.Edge.Translator.WotCon.CreatingTargetVariableResolver         88.4%
   Opc.Ua.Edge.Translator.WotCon.DriverEventSubscription                79.7%
   Opc.Ua.Edge.Translator.WotCon.DriverWotBinder                        83.1%
-  Opc.Ua.Edge.Translator.WotCon.DriverWotBindingChannel                  89%
+  Opc.Ua.Edge.Translator.WotCon.DriverWotBindingChannel                90.9%
   Opc.Ua.Edge.Translator.WotCon.DriverWotBindingExecutor               86.8%
   Opc.Ua.Edge.Translator.WotCon.LeasingWotBlobResourceStore            92.7%
-  Opc.Ua.Edge.Translator.WotCon.ObjectTypeMappingRuntimeFactory        90.5%
+  Opc.Ua.Edge.Translator.WotCon.ObjectTypeMappingRuntimeFactory        91.7%
   Opc.Ua.Edge.Translator.WotCon.ProvisioningGate                        100%
   Opc.Ua.Edge.Translator.WotCon.ThingDescriptionCache                    96%
   Opc.Ua.Edge.Translator.WotCon.WotAssetReconnector                      79%
-  Opc.Ua.Edge.Translator.WotCon.WotImportNormalizer                    99.2%
+  Opc.Ua.Edge.Translator.WotCon.WotImportNormalizer                    99.3%
   Opc.Ua.Edge.Translator.WotCon.WotMappingTypeModel                    58.7%
-  Opc.Ua.Edge.Translator.WotCon.WotRegistryHost                        87.3%
+  Opc.Ua.Edge.Translator.WotCon.WotRegistryHost                        88.3%
   Opc.Ua.Edge.Translator.WotRegistryHostedService                         0%
