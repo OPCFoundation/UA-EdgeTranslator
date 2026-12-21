@@ -32,6 +32,14 @@ namespace Opc.Ua.Edge.Translator.Models
 
         [JsonProperty("modv:multiplier")]
         public float? Multiplier { get; set; }
+
+        // Not part of the W3C binding: the value is a one-dimensional array of this many elements
+        [JsonProperty("modv:elementCount")]
+        public int? ElementCount { get; set; }
+
+        // Not part of the W3C binding: the value is a structure with this memory layout
+        [JsonProperty("modv:structureDefinition")]
+        public ModbusStructureDefinition StructureDefinition { get; set; }
     }
 
     [JsonConverter(typeof(Newtonsoft.Json.Converters.StringEnumConverter))]

@@ -73,14 +73,15 @@
 
   <ItemGroup>
     <!-- Form layout examples for the GitHub Copilot agent that generates the Thing Description of
-         an asset whose driver cannot browse it (Generation/BindingExamples.cs), one per scheme. -->
-    <EmbeddedResource Include="..\Samples\pac4200.td.jsonld" LogicalName="BindingExamples.modbus+tcp.td.jsonld" />
-    <EmbeddedResource Include="..\Samples\modbus-pac4200-sn123rtu.td.jsonld" LogicalName="BindingExamples.modbus+rtu.td.jsonld" />
-    <EmbeddedResource Include="..\Samples\HTTPClient.td.jsonld" LogicalName="BindingExamples.http.td.jsonld" />
-    <EmbeddedResource Include="..\Samples\AqaraSensorP2.td.jsonld" LogicalName="BindingExamples.matter.td.jsonld" />
-    <EmbeddedResource Include="..\Samples\DraginoLHT65N.td.jsonld" LogicalName="BindingExamples.lorawan.td.jsonld" />
-    <EmbeddedResource Include="..\Samples\KNX_Building.td.jsonld" LogicalName="BindingExamples.knx.td.jsonld" />
-    <EmbeddedResource Include="..\Samples\Mitsubishi_MC_PLC.td.jsonld" LogicalName="BindingExamples.mc.td.jsonld" />
+         an asset whose driver cannot browse it (Generation/BindingExamples.cs), one per scheme.
+         They are linked from the repository's Samples folder and shown under CopilotSamples. -->
+    <EmbeddedResource Include="..\Samples\pac4200.td.jsonld" Link="CopilotSamples\pac4200.td.jsonld" LogicalName="BindingExamples.modbus+tcp.td.jsonld" />
+    <EmbeddedResource Include="..\Samples\modbus-pac4200-sn123rtu.td.jsonld" Link="CopilotSamples\modbus-pac4200-sn123rtu.td.jsonld" LogicalName="BindingExamples.modbus+rtu.td.jsonld" />
+    <EmbeddedResource Include="..\Samples\HTTPClient.td.jsonld" Link="CopilotSamples\HTTPClient.td.jsonld" LogicalName="BindingExamples.http.td.jsonld" />
+    <EmbeddedResource Include="..\Samples\AqaraSensorP2.td.jsonld" Link="CopilotSamples\AqaraSensorP2.td.jsonld" LogicalName="BindingExamples.matter.td.jsonld" />
+    <EmbeddedResource Include="..\Samples\DraginoLHT65N.td.jsonld" Link="CopilotSamples\DraginoLHT65N.td.jsonld" LogicalName="BindingExamples.lorawan.td.jsonld" />
+    <EmbeddedResource Include="..\Samples\KNX_Building.td.jsonld" Link="CopilotSamples\KNX_Building.td.jsonld" LogicalName="BindingExamples.knx.td.jsonld" />
+    <EmbeddedResource Include="..\Samples\Mitsubishi_MC_PLC.td.jsonld" Link="CopilotSamples\Mitsubishi_MC_PLC.td.jsonld" LogicalName="BindingExamples.mc.td.jsonld" />
   </ItemGroup>
 
 </Project>

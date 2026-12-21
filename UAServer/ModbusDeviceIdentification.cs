@@ -3,6 +3,7 @@ namespace Opc.Ua.Edge.Translator
     using Opc.Ua.Edge.Translator.Models;
     using System;
     using System.Collections.Generic;
+    using System.Globalization;
     using System.IO;
     using System.Text;
     using System.Threading;
@@ -90,11 +91,50 @@ namespace Opc.Ua.Edge.Translator
                     throw new InvalidDataException($"Object {id} of the Read Device Identification response is longer than the response.");
                 }
 
-                objects[id] = Encoding.Latin1.GetString(pdu.Slice(position, length));
+                objects[id] = DecodeObject(pdu.Slice(position, length));
                 position += length;
             }
 
             return new ModbusDeviceIdentificationResponse(pdu[2], pdu[3], pdu[4] == 0xFF, pdu[5], objects);
+        }
+
+        /// <summary>
+        /// Decodes an identification object as Latin-1 text. Some devices embed binary numbers in the text, e.g. the
+        /// Siemens SENTRON PAC4200 sends its revision as <c>"FW V" 02 03 04 " / BL V" 02 00 00 ...</c>: a run of
+        /// control bytes is rendered as dotted decimals (<c>FW V2.3.4 / BL V2.0.0</c>), and a run of only NULs is
+        /// padding and dropped.
+        /// </summary>
+        public static string DecodeObject(ReadOnlySpan<byte> value)
+        {
+            StringBuilder text = new(value.Length);
+            int i = 0;
+            while (i < value.Length)
+            {
+                if (!IsBinary(value[i]))
+                {
+                    text.Append((char)value[i++]);
+                    continue;
+                }
+
+                int start = i;
+                while ((i < value.Length) && IsBinary(value[i]))
+                {
+                    i++;
+                }
+
+                ReadOnlySpan<byte> run = value[start..i];
+                if (run.ContainsAnyExcept((byte)0))
+                {
+                    for (int j = 0; j < run.Length; j++)
+                    {
+                        text.Append(j == 0 ? string.Empty : ".").Append(run[j].ToString(CultureInfo.InvariantCulture));
+                    }
+                }
+            }
+
+            return text.ToString();
+
+            static bool IsBinary(byte b) => (b < 0x20) && (b is not ((byte)'\t' or (byte)'\r' or (byte)'\n'));
         }
 
         /// <summary>

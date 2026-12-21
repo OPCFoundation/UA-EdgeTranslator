@@ -265,7 +265,9 @@ namespace Opc.Ua.Edge.Translator
                     _ => null
                 };
 
-                if ((isCoil == null) || !TryParseStart(tag.Address, out int start))
+                // Structures merge into the current registers and arrays span several coils,
+                // so both are written with the driver's single-tag write.
+                if ((isCoil == null) || ModbusStructureCodec.IsComposite(tag) || !TryParseStart(tag.Address, out int start))
                 {
                     unbatched.Add(i);
                     continue;

@@ -1,0 +1,973 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Reference PLCopen XML export of the M251 driver test (E_AxisState.st, ST_Axis.st, ST_Cell.st, GVL_EdgeTranslator.st,
+  SR_Main_Declaration.st and SR_Main_Implementation.st), with the structure EcoStruxure Machine Expert writes for Project, Export PLCopenXML. Your own export of the project
+  contains the same variables and addresses, so UA-WoTGenerator turns either into the same Thing Model.
+-->
+<project xmlns="http://www.plcopen.org/xml/tc6_0200">
+  <fileHeader companyName="Schneider Electric" productName="EcoStruxure Machine Expert" productVersion="V2.3" creationDateTime="2026-01-01T00:00:00.000000" />
+  <contentHeader name="M251_EdgeTranslator.project" modificationDateTime="2026-01-01T00:00:00.000000">
+    <coordinateInfo>
+      <fbd>
+        <scaling x="1" y="1" />
+      </fbd>
+      <ld>
+        <scaling x="1" y="1" />
+      </ld>
+      <sfc>
+        <scaling x="1" y="1" />
+      </sfc>
+    </coordinateInfo>
+  </contentHeader>
+  <types>
+    <dataTypes>
+      <dataType name="E_AxisState">
+        <baseType>
+          <enum>
+            <values>
+              <value name="Idle" value="0" />
+              <value name="Running" value="1" />
+              <value name="Fault" value="2" />
+            </values>
+            <baseType>
+              <INT />
+            </baseType>
+          </enum>
+        </baseType>
+      <addData>
+        <data name="http://www.3s-software.com/plcopenxml/attributes" handleUnknown="implementation">
+          <Attributes>
+            <Attribute Name="qualified_only" Value="" />
+            <Attribute Name="strict" Value="" />
+          </Attributes>
+        </data>
+      </addData>
+      </dataType>
+      <dataType name="ST_Axis">
+        <baseType>
+          <struct>
+            <variable name="Position">
+              <type>
+                <REAL />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> Position in mm (byte 0)</xhtml>
+              </documentation>
+            </variable>
+            <variable name="Velocity">
+              <type>
+                <REAL />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> Velocity in mm/s (byte 4)</xhtml>
+              </documentation>
+            </variable>
+            <variable name="Torque">
+              <type>
+                <INT />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> Torque in 0.1 % of the rated torque (byte 8)</xhtml>
+              </documentation>
+            </variable>
+            <variable name="Enabled">
+              <type>
+                <BOOL />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> TRUE while the axis is enabled (byte 10)</xhtml>
+              </documentation>
+            </variable>
+            <variable name="State">
+              <type>
+                <derived name="E_AxisState" />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> 0 Idle, 1 Running, 2 Fault (byte 12)</xhtml>
+              </documentation>
+            </variable>
+            <variable name="Moves">
+              <type>
+                <UDINT />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> Number of times the axis was enabled (byte 16)</xhtml>
+              </documentation>
+            </variable>
+            <variable name="Name">
+              <type>
+                <string length="11" />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> Name of the axis (bytes 20..31)</xhtml>
+              </documentation>
+            </variable>
+          </struct>
+        </baseType>
+      </dataType>
+      <dataType name="ST_Cell">
+        <baseType>
+          <struct>
+            <variable name="Alarm">
+              <type>
+                <BOOL />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> TRUE while Random_REAL is above 0.95 (byte 0)</xhtml>
+              </documentation>
+            </variable>
+            <variable name="Energy_kWh">
+              <type>
+                <LREAL />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> Sine_REAL in kW integrated over time (byte 8)</xhtml>
+              </documentation>
+            </variable>
+            <variable name="Axis">
+              <type>
+                <derived name="ST_Axis" />
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> Copy of Axis_Live (bytes 16..47)</xhtml>
+              </documentation>
+            </variable>
+            <variable name="Temperatures">
+              <type>
+                <array>
+                  <dimension lower="0" upper="3" />
+                  <baseType>
+                    <INT />
+                  </baseType>
+                </array>
+              </type>
+              <documentation>
+                <xhtml xmlns="http://www.w3.org/1999/xhtml"> Zone temperatures in 0.1 degrees Celsius, 90 degrees apart (bytes 48..55)</xhtml>
+              </documentation>
+            </variable>
+          </struct>
+        </baseType>
+      </dataType>
+    </dataTypes>
+    <pous>
+      <pou name="SR_Main" pouType="program">
+        <interface>
+          <localVars constant="true">
+              <variable name="LR_PI">
+                <type>
+                  <LREAL />
+                </type>
+                <initialValue>
+                  <simpleValue value="3.14159265358979" />
+                </initialValue>
+              </variable>
+              <variable name="aWavePeriods">
+                <type>
+                  <array>
+                    <dimension lower="0" upper="3" />
+                    <baseType>
+                      <UDINT />
+                    </baseType>
+                  </array>
+                </type>
+                <initialValue>
+                  <arrayValue>
+                    <value>
+                      <simpleValue value="1000" />
+                    </value>
+                    <value>
+                      <simpleValue value="2000" />
+                    </value>
+                    <value>
+                      <simpleValue value="4000" />
+                    </value>
+                    <value>
+                      <simpleValue value="8000" />
+                    </value>
+                  </arrayValue>
+                </initialValue>
+                <documentation>
+                  <xhtml xmlns="http://www.w3.org/1999/xhtml"> Periods of Wave_REAL, in ms</xhtml>
+                </documentation>
+              </variable>
+          </localVars>
+          <localVars>
+              <variable name="tNow">
+                <type>
+                  <TIME />
+                </type>
+                <documentation>
+                  <xhtml xmlns="http://www.w3.org/1999/xhtml"> TIME() since the controller started</xhtml>
+                </documentation>
+              </variable>
+              <variable name="udiNowMs">
+                <type>
+                  <UDINT />
+                </type>
+                <documentation>
+                  <xhtml xmlns="http://www.w3.org/1999/xhtml"> tNow in ms</xhtml>
+                </documentation>
+              </variable>
+              <variable name="udiLastMs">
+                <type>
+                  <UDINT />
+                </type>
+                <documentation>
+                  <xhtml xmlns="http://www.w3.org/1999/xhtml"> udiNowMs of the previous cycle</xhtml>
+                </documentation>
+              </variable>
+              <variable name="udiWaveMs">
+                <type>
+                  <UDINT />
+                </type>
+                <documentation>
+                  <xhtml xmlns="http://www.w3.org/1999/xhtml"> Pattern time in ms; stops while Control_Word.0 is set</xhtml>
+                </documentation>
+              </variable>
+              <variable name="udiDeltaMs">
+                <type>
+                  <UDINT />
+                </type>
+                <documentation>
+                  <xhtml xmlns="http://www.w3.org/1999/xhtml"> Pattern time since the previous cycle, in ms</xhtml>
+                </documentation>
+              </variable>
+              <variable name="xInitialized">
+                <type>
+                  <BOOL />
+                </type>
+              </variable>
+              <variable name="udiPeriod">
+                <type>
+                  <UDINT />
+                </type>
+                <documentation>
+                  <xhtml xmlns="http://www.w3.org/1999/xhtml"> Sine_Period_ms, at least 100 ms</xhtml>
+                </documentation>
+              </variable>
+              <variable name="lrPhase">
+                <type>
+                  <LREAL />
+                </type>
+                <documentation>
+                  <xhtml xmlns="http://www.w3.org/1999/xhtml"> 0..2 pi with period udiPeriod</xhtml>
+                </documentation>
+              </variable>
+              <variable name="lrSine">
+                <type>
+                  <LREAL />
+                </type>
+                <documentation>
+                  <xhtml xmlns="http://www.w3.org/1999/xhtml"> -1..1 with period udiPeriod</xhtml>
+                </documentation>
+              </variable>
+              <variable name="lrSaw">
+                <type>
+                  <LREAL />
+                </type>
+                <documentation>
+                  <xhtml xmlns="http://www.w3.org/1999/xhtml"> 0..1 in 5 s</xhtml>
+                </documentation>
+              </variable>
+              <variable name="lrTriangle">
+                <type>
+                  <LREAL />
+                </type>
+                <documentation>
+                  <xhtml xmlns="http://www.w3.org/1999/xhtml"> -1..1 in 6 s</xhtml>
+                </documentation>
+              </variable>
+              <variable name="lrT">
+                <type>
+                  <LREAL />
+                </type>
+              </variable>
+              <variable name="lrAxisPhase">
+                <type>
+                  <LREAL />
+                </type>
+                <documentation>
+                  <xhtml xmlns="http://www.w3.org/1999/xhtml"> Phase of Axes[i], 120 degrees apart</xhtml>
+                </documentation>
+              </variable>
+              <variable name="xSquare">
+                <type>
+                  <BOOL />
+                </type>
+              </variable>
+              <variable name="xSinePositive">
+                <type>
+                  <BOOL />
+                </type>
+              </variable>
+              <variable name="xHeartbeat">
+                <type>
+                  <BOOL />
+                </type>
+              </variable>
+              <variable name="xFrozen">
+                <type>
+                  <BOOL />
+                </type>
+              </variable>
+              <variable name="xClockSet">
+                <type>
+                  <BOOL />
+                </type>
+                <documentation>
+                  <xhtml xmlns="http://www.w3.org/1999/xhtml"> TRUE for 5 s after Clock_Set_DT was written</xhtml>
+                </documentation>
+              </variable>
+              <variable name="byByte">
+                <type>
+                  <BYTE />
+                </type>
+              </variable>
+              <variable name="siSInt">
+                <type>
+                  <SINT />
+                </type>
+              </variable>
+              <variable name="usiUSInt">
+                <type>
+                  <USINT />
+                </type>
+              </variable>
+              <variable name="sText">
+                <type>
+                  <string length="40" />
+                </type>
+                <initialValue>
+                  <simpleValue value="&#x27;UA EDGE TRANSLATOR ON MODICON M251 *** &#x27;" />
+                </initialValue>
+              </variable>
+              <variable name="dwRandom">
+                <type>
+                  <DWORD />
+                </type>
+                <initialValue>
+                  <simpleValue value="16#2545F491" />
+                </initialValue>
+                <documentation>
+                  <xhtml xmlns="http://www.w3.org/1999/xhtml"> xorshift32 state; must never be 0</xhtml>
+                </documentation>
+              </variable>
+              <variable name="dtLastClockSet">
+                <type>
+                  <DT />
+                </type>
+              </variable>
+              <variable name="udiClockBaseMs">
+                <type>
+                  <UDINT />
+                </type>
+                <documentation>
+                  <xhtml xmlns="http://www.w3.org/1999/xhtml"> udiNowMs when Clock_Set_DT was last written</xhtml>
+                </documentation>
+              </variable>
+              <variable name="udiClockMs">
+                <type>
+                  <UDINT />
+                </type>
+                <documentation>
+                  <xhtml xmlns="http://www.w3.org/1999/xhtml"> ms since Clock_Set_DT was last written</xhtml>
+                </documentation>
+              </variable>
+              <variable name="iLen">
+                <type>
+                  <INT />
+                </type>
+              </variable>
+              <variable name="iScroll">
+                <type>
+                  <INT />
+                </type>
+              </variable>
+              <variable name="i">
+                <type>
+                  <INT />
+                </type>
+              </variable>
+              <variable name="j">
+                <type>
+                  <INT />
+                </type>
+              </variable>
+          </localVars>
+        </interface>
+        <body>
+          <ST>
+            <xhtml xmlns="http://www.w3.org/1999/xhtml">// ---- Time base ----------------------------------------------------------------------------------------------
+tNow := TIME();
+udiNowMs := TIME_TO_UDINT(tNow);
+IF NOT xInitialized THEN
+	udiLastMs := udiNowMs;
+	dtLastClockSet := Clock_Set_DT;
+	udiClockBaseMs := udiNowMs;
+	xInitialized := TRUE;
+END_IF
+
+xFrozen := Control_Word.0;
+udiDeltaMs := 0;
+IF NOT xFrozen THEN
+	// UDINT arithmetic also handles the wrap of TIME() after 49.7 days.
+	udiDeltaMs := udiNowMs - udiLastMs;
+	udiWaveMs := udiWaveMs + udiDeltaMs;
+END_IF
+udiLastMs := udiNowMs;
+
+IF Control_Word.1 THEN
+	Cycle_Count := 0;
+	Counter_ULINT := 0;
+	Cell.Energy_kWh := 0.0;
+	Axis_Live.Moves := 0;
+	Control_Word.1 := FALSE;
+END_IF
+
+// ---- Wave shapes --------------------------------------------------------------------------------------------
+udiPeriod := MAX(UINT_TO_UDINT(Sine_Period_ms), 100);
+lrPhase := 2.0 * LR_PI * UDINT_TO_LREAL(udiWaveMs MOD udiPeriod) / UDINT_TO_LREAL(udiPeriod);
+lrSine := SIN(lrPhase);
+lrSaw := UDINT_TO_LREAL(udiWaveMs MOD 5000) / 5000.0;
+lrT := UDINT_TO_LREAL(udiWaveMs MOD 6000) / 6000.0;
+lrTriangle := 1.0 - 4.0 * ABS(lrT - 0.5);
+xSquare := ((udiWaveMs MOD 2000) &lt; 1000) XOR Control_Word.2;
+xSinePositive := lrSine &gt; 0.0;
+xHeartbeat := (udiNowMs MOD 1000) &lt; 500;
+
+// ---- 16-bit values ------------------------------------------------------------------------------------------
+Sine_INT := LREAL_TO_INT(lrSine * INT_TO_LREAL(Amplitude));
+Saw_UINT := LREAL_TO_UINT(lrSaw * 65535.0);
+Square_WORD := SEL(xSquare, WORD#16#FF00, WORD#16#00FF);
+Triangle_INT := LREAL_TO_INT(lrTriangle * INT_TO_LREAL(Amplitude));
+Walking_Bit := SHL(WORD#1, UDINT_TO_INT((udiWaveMs / 100) MOD 16));
+
+byByte := LREAL_TO_BYTE(lrSaw * 255.0);
+siSInt := LREAL_TO_SINT(lrSine * 127.0);
+usiUSInt := LREAL_TO_USINT((lrTriangle + 1.0) * 127.5);
+Byte_Saw := BYTE_TO_INT(byByte);
+SInt_Sine := SINT_TO_INT(siSInt);
+USInt_Triangle := USINT_TO_INT(usiUSInt);
+
+Echo_Out := -Echo_In;
+
+Flags_WORD.0 := xSquare;
+Flags_WORD.1 := xSinePositive;
+Flags_WORD.2 := xHeartbeat;
+Flags_WORD.3 := xFrozen;
+Flags_WORD.4 := xClockSet;
+
+// A STRING keeps its first character in the low byte of a word, which the Modbus binding reads the other way
+// round, so the marquee is published one character code per word.
+iLen := LEN(sText);
+iScroll := UDINT_TO_INT((udiWaveMs / 250) MOD INT_TO_UDINT(iLen));
+FOR i := 0 TO 7 DO
+	Text_Chars[i] := BYTE_TO_INT(sText[(iScroll + i) MOD iLen]);
+END_FOR
+
+FOR i := 0 TO 7 DO
+	Wave_INT[i] := LREAL_TO_INT(SIN(lrPhase + INT_TO_LREAL(i) * LR_PI / 4.0) * INT_TO_LREAL(Amplitude));
+END_FOR
+
+// ---- 32-bit values ------------------------------------------------------------------------------------------
+FOR i := 0 TO 3 DO
+	Wave_REAL[i] := LREAL_TO_REAL(SIN(2.0 * LR_PI * UDINT_TO_LREAL(udiWaveMs MOD aWavePeriods[i]) / UDINT_TO_LREAL(aWavePeriods[i])));
+END_FOR
+
+Sine_DINT := LREAL_TO_DINT(lrSine * 1.0E6) + Offset_DINT;
+Saw_UDINT := LREAL_TO_UDINT(lrSaw * 4.0E9);
+
+dwRandom := dwRandom XOR SHL(dwRandom, 13);
+dwRandom := dwRandom XOR SHR(dwRandom, 17);
+dwRandom := dwRandom XOR SHL(dwRandom, 5);
+Random_DWORD := dwRandom;
+Random_REAL := LREAL_TO_REAL(DWORD_TO_LREAL(dwRandom) / 4294967295.0);
+
+Sine_REAL := LREAL_TO_REAL(lrSine * 100.0 * REAL_TO_LREAL(Gain_REAL));
+Uptime_TIME := tNow;
+
+// The simulated clock restarts from Clock_Set_DT whenever a client writes it.
+IF Clock_Set_DT &lt;&gt; dtLastClockSet THEN
+	dtLastClockSet := Clock_Set_DT;
+	udiClockBaseMs := udiNowMs;
+END_IF
+udiClockMs := udiNowMs - udiClockBaseMs;
+xClockSet := udiClockMs &lt; 5000;
+Clock_DT := UDINT_TO_DT(DT_TO_UDINT(Clock_Set_DT) + udiClockMs / 1000);
+Clock_DATE := DT_TO_DATE(Clock_DT);
+Clock_TOD := UDINT_TO_TOD(TOD_TO_UDINT(DT_TO_TOD(Clock_DT)) + udiClockMs MOD 1000);
+
+Cycle_Count := Cycle_Count + 1;
+
+// ---- 64-bit values ------------------------------------------------------------------------------------------
+Sine_LREAL := lrSine * REAL_TO_LREAL(Gain_REAL);
+Saw_LINT := LREAL_TO_LINT((lrSaw * 2.0 - 1.0) * 1.0E15);
+Counter_ULINT := Counter_ULINT + ULINT#16#1_0000_0001;
+Pattern_LWORD := ROL(LWORD#16#8000_0000_0000_0001, UDINT_TO_INT((udiWaveMs / 100) MOD 64));
+Uptime_LTIME := TIME_TO_LTIME(tNow);
+Echo_LREAL := Setpoint_LREAL * 2.0;
+
+// ---- Structures and arrays ----------------------------------------------------------------------------------
+// Axis_Live follows Axis_Command, which UA Edge Translator writes as a whole structure.
+IF Axis_Command.Enabled AND NOT Axis_Live.Enabled THEN
+	Axis_Live.Moves := Axis_Live.Moves + 1;
+END_IF
+Axis_Live.Enabled := Axis_Command.Enabled;
+IF Axis_Live.Enabled THEN
+	Axis_Live.Velocity := Axis_Command.Velocity;
+	Axis_Live.Position := Axis_Live.Position + Axis_Live.Velocity * UDINT_TO_REAL(udiDeltaMs) / 1000.0;
+	Axis_Live.Torque := LREAL_TO_INT(lrSine * 1000.0);
+ELSE
+	Axis_Live.Velocity := 0.0;
+	Axis_Live.Torque := 0;
+END_IF
+IF ABS(Axis_Command.Velocity) &gt; 1000.0 THEN
+	Axis_Live.State := E_AxisState.Fault;
+ELSIF Axis_Live.Enabled THEN
+	Axis_Live.State := E_AxisState.Running;
+ELSE
+	Axis_Live.State := E_AxisState.Idle;
+END_IF
+Axis_Live.Name := Axis_Command.Name;
+
+FOR i := 0 TO 2 DO
+	lrAxisPhase := lrPhase + INT_TO_LREAL(i) * 2.0 * LR_PI / 3.0;
+	Axes[i].Position := LREAL_TO_REAL(SIN(lrAxisPhase) * 100.0 * INT_TO_LREAL(i + 1));
+	Axes[i].Velocity := LREAL_TO_REAL(COS(lrAxisPhase) * 100.0 * INT_TO_LREAL(i + 1));
+	Axes[i].Torque := LREAL_TO_INT(lrTriangle * 1000.0) * (i + 1);
+	Axes[i].Enabled := xSquare XOR (i MOD 2 = 1);
+	CASE (udiWaveMs / 2000 + INT_TO_UDINT(i)) MOD 3 OF
+		0: Axes[i].State := E_AxisState.Idle;
+		1: Axes[i].State := E_AxisState.Running;
+	ELSE
+		Axes[i].State := E_AxisState.Fault;
+	END_CASE
+	Axes[i].Moves := Cycle_Count / 100 + INT_TO_UDINT(i);
+	Axes[i].Name := CONCAT('AXIS_', INT_TO_STRING(i));
+END_FOR
+
+Cell.Alarm := Random_REAL &gt; 0.95;
+Cell.Energy_kWh := Cell.Energy_kWh + ABS(REAL_TO_LREAL(Sine_REAL)) * UDINT_TO_LREAL(udiDeltaMs) / 3.6E6;
+Cell.Axis := Axis_Live;
+FOR j := 0 TO 3 DO
+	Cell.Temperatures[j] := 2000 + LREAL_TO_INT(500.0 * SIN(lrPhase + INT_TO_LREAL(j) * LR_PI / 2.0));
+END_FOR
+
+// The tens digit is the column and the hundreds digit the row, so the row-by-row order of the elements shows.
+FOR i := 0 TO 2 DO
+	FOR j := 0 TO 3 DO
+		Matrix_INT[i, j] := i * 100 + j * 10 + UDINT_TO_INT((udiWaveMs / 1000) MOD 10);
+	END_FOR
+END_FOR
+</xhtml>
+          </ST>
+        </body>
+      </pou>
+    </pous>
+  </types>
+  <instances>
+    <configurations />
+  </instances>
+  <addData>
+    <data name="http://www.3s-software.com/plcopenxml/globalvars" handleUnknown="implementation">
+      <globalVars name="GVL_EdgeTranslator">
+          <variable name="Amplitude" address="%MW0">
+            <type>
+              <INT />
+            </type>
+            <initialValue>
+              <simpleValue value="1000" />
+            </initialValue>
+            <documentation>
+              <xhtml xmlns="http://www.w3.org/1999/xhtml"> Amplitude of Sine_INT, Triangle_INT and Wave_INT</xhtml>
+            </documentation>
+          </variable>
+          <variable name="Sine_Period_ms" address="%MW1">
+            <type>
+              <UINT />
+            </type>
+            <initialValue>
+              <simpleValue value="4000" />
+            </initialValue>
+            <documentation>
+              <xhtml xmlns="http://www.w3.org/1999/xhtml"> Period of the sine waves, in ms (at least 100)</xhtml>
+            </documentation>
+          </variable>
+          <variable name="Control_Word" address="%MW2">
+            <type>
+              <WORD />
+            </type>
+            <initialValue>
+              <simpleValue value="0" />
+            </initialValue>
+            <documentation>
+              <xhtml xmlns="http://www.w3.org/1999/xhtml"> Bit 0 freezes the waves, bit 1 resets the counters (self-clearing), bit 2 inverts the square wave</xhtml>
+            </documentation>
+          </variable>
+          <variable name="Echo_In" address="%MW3">
+            <type>
+              <INT />
+            </type>
+            <initialValue>
+              <simpleValue value="0" />
+            </initialValue>
+            <documentation>
+              <xhtml xmlns="http://www.w3.org/1999/xhtml"> Echoed negated into Echo_Out</xhtml>
+            </documentation>
+          </variable>
+          <variable name="Offset_DINT" address="%MD2">
+            <type>
+              <DINT />
+            </type>
+            <initialValue>
+              <simpleValue value="0" />
+            </initialValue>
+            <documentation>
+              <xhtml xmlns="http://www.w3.org/1999/xhtml"> Added to Sine_DINT (%MW4..%MW5)</xhtml>
+            </documentation>
+          </variable>
+          <variable name="Gain_REAL" address="%MD3">
+            <type>
+              <REAL />
+            </type>
+            <initialValue>
+              <simpleValue value="1.0" />
+            </initialValue>
+            <documentation>
+              <xhtml xmlns="http://www.w3.org/1999/xhtml"> Scales Sine_REAL and Sine_LREAL (%MW6..%MW7)</xhtml>
+            </documentation>
+          </variable>
+          <variable name="Setpoint_LREAL" address="%ML2">
+            <type>
+              <LREAL />
+            </type>
+            <initialValue>
+              <simpleValue value="0.0" />
+            </initialValue>
+            <documentation>
+              <xhtml xmlns="http://www.w3.org/1999/xhtml"> Echoed doubled into Echo_LREAL (%MW8..%MW11)</xhtml>
+            </documentation>
+          </variable>
+          <variable name="Clock_Set_DT" address="%ML3">
+            <type>
+              <DT />
+            </type>
+            <initialValue>
+              <simpleValue value="DT#2026-01-01-00:00:00" />
+            </initialValue>
+            <documentation>
+              <xhtml xmlns="http://www.w3.org/1999/xhtml"> Start of the simulated clock; write the current date and time to set it (%MW12..%MW13)</xhtml>
+            </documentation>
+          </variable>
+          <variable name="Axis_Command" address="%ML4">
+            <type>
+              <derived name="ST_Axis" />
+            </type>
+            <initialValue>
+              <structValue>
+                <value member="Velocity">
+                  <simpleValue value="10.0" />
+                </value>
+                <value member="Name">
+                  <simpleValue value="&#x27;Axis X&#x27;" />
+                </value>
+              </structValue>
+            </initialValue>
+            <documentation>
+              <xhtml xmlns="http://www.w3.org/1999/xhtml"> Axis_Live follows Enabled, Velocity and Name; Fault above 1000 mm/s (%MW16..%MW31)</xhtml>
+            </documentation>
+          </variable>
+          <variable name="Sine_INT" address="%MW1000">
+            <type>
+              <INT />
+            </type>
+            <documentation>
+              <xhtml xmlns="http://www.w3.org/1999/xhtml"> Sine wave, +/- Amplitude</xhtml>
+            </documentation>
+          </variable>
+          <variable name="Saw_UINT" address="%MW1001">
+            <type>
+              <UINT />
+            </type>
+            <documentation>
+              <xhtml xmlns="http://www.w3.org/1999/xhtml"> Sawtooth, 0..65535 in 5 s</xhtml>
+            </documentation>
+          </variable>
+          <variable name="Square_WORD" address="%MW1002">
+            <type>
+              <WORD />
+            </type>
+            <documentation>
+              <xhtml xmlns="http://www.w3.org/1999/xhtml"> Square wave, 16#00FF and 16#FF00 every second; shows the byte order</xhtml>
+            </documentation>
+          </variable>
+          <variable name="Triangle_INT" address="%MW1003">
+            <type>
+              <INT />
+            </type>
+            <documentation>
+              <xhtml xmlns="http://www.w3.org/1999/xhtml"> Triangle wave, +/- Amplitude in 6 s</xhtml>
+            </documentation>
+          </variable>
+          <variable name="Flags_WORD" address="%MW1004">
+            <type>
+              <WORD />
+            </type>
+            <documentation>
+              <xhtml xmlns="http://www.w3.org/1999/xhtml"> BOOLs packed into a word: bit 0 square, bit 1 sine positive, bit 2 heartbeat 1 Hz, bit 3 frozen, bit 4 clock set in the last 5 s</xhtml>
+            </documentation>
+          </variable>
+          <variable name="Walking_Bit" address="%MW1005">
+            <type>
+              <WORD />
+            </type>
+            <documentation>
+              <xhtml xmlns="http://www.w3.org/1999/xhtml"> One bit walks from bit 0 to bit 15, 100 ms per step</xhtml>
+            </documentation>
+          </variable>
+          <variable name="Byte_Saw" address="%MW1006">
+            <type>
+              <INT />
+            </type>
+            <documentation>
+              <xhtml xmlns="http://www.w3.org/1999/xhtml"> BYTE sawtooth 0..255, mirrored into a word</xhtml>
+            </documentation>
+          </variable>
+          <variable name="SInt_Sine" address="%MW1007">
+            <type>
+              <INT />
+            </type>
+            <documentation>
+              <xhtml xmlns="http://www.w3.org/1999/xhtml"> SINT sine wave -127..127, mirrored into a word</xhtml>
+            </documentation>
+          </variable>
+          <variable name="USInt_Triangle" address="%MW1008">
+            <type>
+              <INT />
+            </type>
+            <documentation>
+              <xhtml xmlns="http://www.w3.org/1999/xhtml"> USINT triangle wave 0..255, mirrored into a word</xhtml>
+            </documentation>
+          </variable>
+          <variable name="Echo_Out" address="%MW1009">
+            <type>
+              <INT />
+            </type>
+            <documentation>
+              <xhtml xmlns="http://www.w3.org/1999/xhtml"> Negated Echo_In</xhtml>
+            </documentation>
+          </variable>
+          <variable name="Text_Chars" address="%MW1010">
+            <type>
+              <array>
+                <dimension lower="0" upper="7" />
+                <baseType>
+                  <INT />
+                </baseType>
+              </array>
+            </type>
+            <documentation>
+              <xhtml xmlns="http://www.w3.org/1999/xhtml"> Character codes of a STRING marquee, one character per word, scrolling every 250 ms</xhtml>
+            </documentation>
+          </variable>
+          <variable name="Wave_INT" address="%MW1020">
+            <type>
+              <array>
+                <dimension lower="0" upper="7" />
+                <baseType>
+                  <INT />
+                </baseType>
+              </array>
+            </type>
+            <documentation>
+              <xhtml xmlns="http://www.w3.org/1999/xhtml"> Sine waves phase-shifted by 45 degrees each, +/- Amplitude</xhtml>
+            </documentation>
+          </variable>
+          <variable name="Wave_REAL" address="%MD514">
+            <type>
+              <array>
+                <dimension lower="0" upper="3" />
+                <baseType>
+                  <REAL />
+                </baseType>
+              </array>
+            </type>
+            <documentation>
+              <xhtml xmlns="http://www.w3.org/1999/xhtml"> Sine waves with periods of 1, 2, 4 and 8 s, +/- 1.0 (%MW1028..%MW1035)</xhtml>
+            </documentation>
+          </variable>
+          <variable name="Sine_DINT" address="%MD518">
+            <type>
+              <DINT />
+            </type>
+            <documentation>
+              <xhtml xmlns="http://www.w3.org/1999/xhtml"> Sine wave, +/- 1000000, plus Offset_DINT (%MW1036..%MW1037)</xhtml>
+            </documentation>
+          </variable>
+          <variable name="Saw_UDINT" address="%MD519">
+            <type>
+              <UDINT />
+            </type>
+            <documentation>
+              <xhtml xmlns="http://www.w3.org/1999/xhtml"> Sawtooth, 0..4000000000 in 5 s (%MW1038..%MW1039)</xhtml>
+            </documentation>
+          </variable>
+          <variable name="Random_DWORD" address="%MD520">
+            <type>
+              <DWORD />
+            </type>
+            <documentation>
+              <xhtml xmlns="http://www.w3.org/1999/xhtml"> xorshift32 pseudo-random number, new every cycle (%MW1040..%MW1041)</xhtml>
+            </documentation>
+          </variable>
+          <variable name="Sine_REAL" address="%MD521">
+            <type>
+              <REAL />
+            </type>
+            <documentation>
+              <xhtml xmlns="http://www.w3.org/1999/xhtml"> Sine wave, +/- 100.0 times Gain_REAL (%MW1042..%MW1043)</xhtml>
+            </documentation>
+          </variable>
+          <variable name="Random_REAL" address="%MD522">
+            <type>
+              <REAL />
+            </type>
+            <documentation>
+              <xhtml xmlns="http://www.w3.org/1999/xhtml"> Random_DWORD scaled to 0.0..1.0 (%MW1044..%MW1045)</xhtml>
+            </documentation>
+          </variable>
+          <variable name="Uptime_TIME" address="%MD523">
+            <type>
+              <TIME />
+            </type>
+            <documentation>
+              <xhtml xmlns="http://www.w3.org/1999/xhtml"> TIME() since the controller started (%MW1046..%MW1047)</xhtml>
+            </documentation>
+          </variable>
+          <variable name="Cycle_Count" address="%MD524">
+            <type>
+              <UDINT />
+            </type>
+            <documentation>
+              <xhtml xmlns="http://www.w3.org/1999/xhtml"> MAST cycles since the last reset (%MW1048..%MW1049)</xhtml>
+            </documentation>
+          </variable>
+          <variable name="Sine_LREAL" address="%ML264">
+            <type>
+              <LREAL />
+            </type>
+            <documentation>
+              <xhtml xmlns="http://www.w3.org/1999/xhtml"> Sine wave, +/- 1.0 times Gain_REAL (%MW1056..%MW1059)</xhtml>
+            </documentation>
+          </variable>
+          <variable name="Saw_LINT" address="%ML265">
+            <type>
+              <LINT />
+            </type>
+            <documentation>
+              <xhtml xmlns="http://www.w3.org/1999/xhtml"> Sawtooth, -1E15..+1E15 in 5 s (%MW1060..%MW1063)</xhtml>
+            </documentation>
+          </variable>
+          <variable name="Counter_ULINT" address="%ML266">
+            <type>
+              <ULINT />
+            </type>
+            <documentation>
+              <xhtml xmlns="http://www.w3.org/1999/xhtml"> Adds 16#1_0000_0001 every cycle, so both 32-bit halves count (%MW1064..%MW1067)</xhtml>
+            </documentation>
+          </variable>
+          <variable name="Pattern_LWORD" address="%ML267">
+            <type>
+              <LWORD />
+            </type>
+            <documentation>
+              <xhtml xmlns="http://www.w3.org/1999/xhtml"> 16#8000_0000_0000_0001 rotated left by one bit every 100 ms (%MW1068..%MW1071)</xhtml>
+            </documentation>
+          </variable>
+          <variable name="Uptime_LTIME" address="%ML268">
+            <type>
+              <LTIME />
+            </type>
+            <documentation>
+              <xhtml xmlns="http://www.w3.org/1999/xhtml"> Uptime_TIME as LTIME, in ns (%MW1072..%MW1075)</xhtml>
+            </documentation>
+          </variable>
+          <variable name="Echo_LREAL" address="%ML269">
+            <type>
+              <LREAL />
+            </type>
+            <documentation>
+              <xhtml xmlns="http://www.w3.org/1999/xhtml"> Setpoint_LREAL times 2 (%MW1076..%MW1079)</xhtml>
+            </documentation>
+          </variable>
+          <variable name="Axis_Live" address="%ML270">
+            <type>
+              <derived name="ST_Axis" />
+            </type>
+            <documentation>
+              <xhtml xmlns="http://www.w3.org/1999/xhtml"> Axis that moves at Axis_Command.Velocity while Axis_Command.Enabled is set (%MW1080..%MW1095)</xhtml>
+            </documentation>
+          </variable>
+          <variable name="Cell" address="%ML274">
+            <type>
+              <derived name="ST_Cell" />
+            </type>
+            <documentation>
+              <xhtml xmlns="http://www.w3.org/1999/xhtml"> Nested structure with an LREAL, a copy of Axis_Live and an INT array (%MW1096..%MW1123)</xhtml>
+            </documentation>
+          </variable>
+          <variable name="Axes" address="%ML281">
+            <type>
+              <array>
+                <dimension lower="0" upper="2" />
+                <baseType>
+                  <derived name="ST_Axis" />
+                </baseType>
+              </array>
+            </type>
+            <documentation>
+              <xhtml xmlns="http://www.w3.org/1999/xhtml"> Three axes on sine waves 120 degrees apart (%MW1124..%MW1171)</xhtml>
+            </documentation>
+          </variable>
+          <variable name="Matrix_INT" address="%MW1172">
+            <type>
+              <array>
+                <dimension lower="0" upper="2" />
+                <dimension lower="0" upper="3" />
+                <baseType>
+                  <INT />
+                </baseType>
+              </array>
+            </type>
+            <documentation>
+              <xhtml xmlns="http://www.w3.org/1999/xhtml"> Row * 100 + column * 10 + seconds MOD 10 (%MW1172..%MW1183)</xhtml>
+            </documentation>
+          </variable>
+          <variable name="Clock_DATE" address="%ML296">
+            <type>
+              <DATE />
+            </type>
+            <documentation>
+              <xhtml xmlns="http://www.w3.org/1999/xhtml"> Date of the simulated clock (%MW1184..%MW1185)</xhtml>
+            </documentation>
+          </variable>
+          <variable name="Clock_TOD" address="%ML297">
+            <type>
+              <TOD />
+            </type>
+            <documentation>
+              <xhtml xmlns="http://www.w3.org/1999/xhtml"> Time of day of the simulated clock (%MW1188..%MW1189)</xhtml>
+            </documentation>
+          </variable>
+          <variable name="Clock_DT" address="%ML298">
+            <type>
+              <DT />
+            </type>
+            <documentation>
+              <xhtml xmlns="http://www.w3.org/1999/xhtml"> Simulated clock: Clock_Set_DT plus the time since it was written (%MW1192..%MW1193)</xhtml>
+            </documentation>
+          </variable>
+      </globalVars>
+    </data>
+  </addData>
+</project>

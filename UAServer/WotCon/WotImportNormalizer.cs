@@ -115,6 +115,7 @@ namespace Opc.Ua.Edge.Translator.WotCon
             changed |= AddObjectType(document);
             changed |= AddObjectsFolderAnchor(document);
             changed |= QualifyRelativeTargetNodeIds(document);
+            changed |= MapModbusStructuresToTheirTypes(document);
             changed |= MapPropertiesToThemselves(document);
 
             return changed
@@ -294,6 +295,43 @@ namespace Opc.Ua.Edge.Translator.WotCon
             return nodeId.StartsWith("nsu=", StringComparison.Ordinal) || nodeId.StartsWith("ns=", StringComparison.Ordinal)
                 ? nodeId
                 : $"nsu={thingId};{nodeId}";
+        }
+
+        /// <summary>
+        /// A Modbus structure or array of structures (<c>modv:structureDefinition</c>) is mapped onto the
+        /// DataType the Modbus driver registers for it in the asset's own namespace (see
+        /// <see cref="ModbusStructureTypes.MapToType"/>). Legacy onboarding sets that mapping only in memory, so
+        /// without it here the registry neither registers the type nor knows the Variable's DataType, and every
+        /// read of the property fails with BadTypeMismatch. An authored <c>uav:mapToType</c> is kept.
+        /// </summary>
+        private static bool MapModbusStructuresToTheirTypes(JsonObject document)
+        {
+            string thingName = (document["name"] as JsonValue)?.TryGetValue(out string name) == true ? name : null;
+            if (string.IsNullOrWhiteSpace(thingName) || document["properties"] is not JsonObject properties)
+            {
+                return false;
+            }
+
+            bool changed = false;
+            foreach ((string _, JsonNode node) in properties)
+            {
+                if (node is not JsonObject property || property.ContainsKey("uav:mapToType") || property["forms"] is not JsonArray forms)
+                {
+                    continue;
+                }
+
+                string typeName = forms.OfType<JsonObject>()
+                    .Select(f => (f["modv:structureDefinition"] as JsonObject)?["modv:typeName"] as JsonValue)
+                    .Select(v => (v != null) && v.TryGetValue(out string t) ? t : null)
+                    .FirstOrDefault(t => !string.IsNullOrWhiteSpace(t));
+                if (typeName != null)
+                {
+                    property["uav:mapToType"] = ModbusStructureTypes.MapToType(thingName, typeName);
+                    changed = true;
+                }
+            }
+
+            return changed;
         }
 
         /// <summary>

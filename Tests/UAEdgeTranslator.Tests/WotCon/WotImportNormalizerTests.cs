@@ -98,6 +98,39 @@ namespace Opc.Ua.Edge.Translator.Tests.WotCon
         }
 
         [Fact]
+        public void A_modbus_structure_is_mapped_to_its_structure_type_and_an_authored_type_is_kept()
+        {
+            // Regression: legacy onboarding maps a modv:structureDefinition to its DataType in memory only, so the
+            // registry registered no structure types for a generated Modbus Thing and read its structures with
+            // BadTypeMismatch.
+            JsonObject td = Normalize("""
+                {
+                  "@context": "https://www.w3.org/2022/wot/td/v1.1",
+                  "@type": "Thing",
+                  "id": "urn:M251",
+                  "name": "M251",
+                  "properties": {
+                    "Axes": {
+                      "type": "array",
+                      "forms": [ { "href": "0", "modv:structureDefinition": { "modv:typeName": "ST_Axis", "modv:fields": [] } } ]
+                    },
+                    "Authored": {
+                      "type": "object",
+                      "uav:mapToType": "nsu=urn:x;s=Other",
+                      "forms": [ { "href": "16", "modv:structureDefinition": { "modv:typeName": "ST_Axis", "modv:fields": [] } } ]
+                    },
+                    "Plain": { "type": "number", "forms": [ { "href": "32" } ] }
+                  }
+                }
+                """);
+
+            JsonObject properties = td["properties"]!.AsObject();
+            Assert.Equal("nsu=http://opcfoundation.org/UA/M251/;s=ST_AxisType", properties["Axes"]!["uav:mapToType"]!.GetValue<string>());
+            Assert.Equal("nsu=urn:x;s=Other", properties["Authored"]!["uav:mapToType"]!.GetValue<string>());
+            Assert.Null(properties["Plain"]!["uav:mapToType"]);
+        }
+
+        [Fact]
         public void Thing_models_are_not_turned_into_objects()
         {
             JsonObject tm = Normalize("""{ "@context": "https://www.w3.org/2022/wot/td/v1.1", "@type": "tm:ThingModel", "title": "x" }""");

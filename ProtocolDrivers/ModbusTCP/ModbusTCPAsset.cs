@@ -163,7 +163,25 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             };
 
             string[] addressParts = tag.Address.Split(['?', '&', '=']);
-            byte[] tagBytes = ModbusValueCodec.Encode(tag, value);
+
+            if (writeCoil && tag.ElementCount.HasValue)
+            {
+                await WriteCoils(addressParts[0], tag.UnitID, ModbusStructureCodec.EncodeCoils(tag, value)).ConfigureAwait(false);
+                return;
+            }
+
+            byte[] tagBytes;
+            if (ModbusStructureCodec.NeedsCurrentValue(tag))
+            {
+                // The fields a structure value omits keep their current bytes, so read them first.
+                byte[] current = await Read(addressParts[0], tag.UnitID, FunctionCode.ReadHoldingRegisters.ToString(), (ushort)ModbusStructureCodec.Quantity(tag)).ConfigureAwait(false)
+                    ?? throw new InvalidOperationException("Modbus asset " + _endpoint + " is not connected.");
+                tagBytes = ModbusStructureCodec.Encode(tag, value, current);
+            }
+            else
+            {
+                tagBytes = ModbusValueCodec.Encode(tag, value);
+            }
 
             await Write(addressParts[0], tag.UnitID, tagBytes, writeCoil, ModbusValueCodec.EncodesWireOrder(tag)).ConfigureAwait(false);
         }
@@ -384,6 +402,22 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                     default:
                         return Task.FromResult(Array.Empty<byte>());
                 }
+            }
+        }
+
+        private async Task WriteCoils(string addressWithinAsset, byte unitID, bool[] coils)
+        {
+            await Task.Delay(_writeThrottleMilliseconds).ConfigureAwait(false);
+
+            lock (_lock)
+            {
+                if (_master == null)
+                {
+                    IsConnected = false;
+                    throw new InvalidOperationException("Modbus asset " + _endpoint + " is not connected.");
+                }
+
+                _master.WriteMultipleCoils(unitID, ushort.Parse(addressWithinAsset), coils);
             }
         }
 

@@ -30,6 +30,11 @@ namespace Opc.Ua.Edge.Translator
                 throw new ArgumentNullException(nameof(wireBytes));
             }
 
+            if (ModbusStructureCodec.IsComposite(tag))
+            {
+                return ModbusStructureCodec.Decode(tag, wireBytes);
+            }
+
             switch (tag.Type)
             {
                 case "Boolean":
@@ -88,6 +93,11 @@ namespace Opc.Ua.Edge.Translator
         /// </summary>
         public static byte[] Encode(AssetTag tag, object value)
         {
+            if (ModbusStructureCodec.IsComposite(tag))
+            {
+                return ModbusStructureCodec.Encode(tag, value);
+            }
+
             byte[] raw;
 
             switch (tag.Type)
@@ -167,6 +177,17 @@ namespace Opc.Ua.Edge.Translator
         /// </summary>
         public static void ValidateQuantity(AssetTag tag)
         {
+            if (ModbusStructureCodec.IsComposite(tag))
+            {
+                string problem = ModbusStructureCodec.Validate(tag);
+                if (problem != null)
+                {
+                    throw new ArgumentException($"Modbus tag '{tag.Name}': {problem}");
+                }
+
+                return;
+            }
+
             if ((tag.Entity != "HoldingRegister") && (tag.Entity != "InputRegister"))
             {
                 return;
@@ -214,7 +235,7 @@ namespace Opc.Ua.Edge.Translator
         /// </summary>
         public static bool EncodesWireOrder(AssetTag tag)
         {
-            return tag.IsBigEndian || tag.SwapPerWord;
+            return tag.IsBigEndian || tag.SwapPerWord || ModbusStructureCodec.IsComposite(tag);
         }
 
         /// <summary>

@@ -209,7 +209,30 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             };
 
             string[] addressParts = tag.Address.Split(['?', '&', '=']);
-            byte[] tagBytes = ModbusValueCodec.Encode(tag, value);
+
+            if (writeCoil && tag.ElementCount.HasValue)
+            {
+                bool[] coils = ModbusStructureCodec.EncodeCoils(tag, value);
+                lock (_lock)
+                {
+                    RequireMaster().WriteMultipleCoils(tag.UnitID, ushort.Parse(addressParts[0]), coils);
+                }
+
+                return;
+            }
+
+            byte[] tagBytes;
+            if (ModbusStructureCodec.NeedsCurrentValue(tag))
+            {
+                // The fields a structure value omits keep their current bytes, so read them first.
+                RequireMaster();
+                byte[] current = Read(addressParts[0], tag.UnitID, FunctionCode.ReadHoldingRegisters.ToString(), (ushort)ModbusStructureCodec.Quantity(tag)).GetAwaiter().GetResult();
+                tagBytes = ModbusStructureCodec.Encode(tag, value, current);
+            }
+            else
+            {
+                tagBytes = ModbusValueCodec.Encode(tag, value);
+            }
 
             Write(addressParts[0], tag.UnitID, tagBytes, writeCoil, ModbusValueCodec.EncodesWireOrder(tag)).GetAwaiter().GetResult();
         }

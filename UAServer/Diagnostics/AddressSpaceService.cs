@@ -208,6 +208,19 @@ namespace Opc.Ua.Edge.Translator.Diagnostics
                             continue;
                         }
                     }
+                    else if (result.WrappedValue.TryGetValue(out ArrayOf<ExtensionObject> extensions) && dataTypeIndex < results.Count)
+                    {
+                        results[dataTypeIndex].WrappedValue.TryGetValue(out NodeId dataTypeId);
+
+                        IReadOnlyList<StructureFieldValue> elements =
+                            DecodeStructureArray(server, extensions, dataTypeId);
+
+                        if (elements.Count > 0)
+                        {
+                            values[ids[i]] = FormatStructureArraySummary(elements);
+                            continue;
+                        }
+                    }
 
                     values[ids[i]] = FormatValue(result);
                 }
@@ -439,14 +452,22 @@ namespace Opc.Ua.Edge.Translator.Diagnostics
                 {
                     // A structure arrives as an ExtensionObject holding an opaque
                     // binary body. Decode it so the panel can show named fields
-                    // instead of a byte count.
+                    // instead of a byte count; an array of structures shows one
+                    // row per element.
+                    string summary = null;
+                    values[7].WrappedValue.TryGetValue(out NodeId valueDataTypeId);
                     if (values[6].WrappedValue.TryGetValue(out ExtensionObject extension))
                     {
-                        values[7].WrappedValue.TryGetValue(out NodeId valueDataTypeId);
                         fields = DecodeStructure(server, extension, valueDataTypeId);
+                        summary = fields.Count > 0 ? FormatStructureSummary(fields) : null;
+                    }
+                    else if (values[6].WrappedValue.TryGetValue(out ArrayOf<ExtensionObject> extensions))
+                    {
+                        fields = DecodeStructureArray(server, extensions, valueDataTypeId);
+                        summary = fields.Count > 0 ? FormatStructureArraySummary(fields) : null;
                     }
 
-                    valueAttributes.Add(new NodeAttribute("Value", fields.Count > 0 ? FormatStructureSummary(fields) : FormatValue(values[6])));
+                    valueAttributes.Add(new NodeAttribute("Value", summary ?? FormatValue(values[6])));
                     valueAttributes.Add(new NodeAttribute("Status", values[6].StatusCode.ToString()));
                     valueAttributes.Add(new NodeAttribute("SourceTimestamp", FormatTimestamp(values[6].SourceTimestamp)));
                     valueAttributes.Add(new NodeAttribute("ServerTimestamp", FormatTimestamp(values[6].ServerTimestamp)));
@@ -1225,7 +1246,7 @@ namespace Opc.Ua.Edge.Translator.Diagnostics
 
                 foreach (StructureField field in definition.Fields)
                 {
-                    if (!TryDecodeField(decoder, field, out string value, out string typeName))
+                    if (!TryDecodeField(decoder, field, 0, out string value, out string typeName))
                     {
                         // An unsupported field type means every following field
                         // would be read at the wrong offset, so stop rather than
@@ -1246,16 +1267,117 @@ namespace Opc.Ua.Edge.Translator.Diagnostics
         }
 
         /// <summary>
-        /// Reads one field. Mirrors the type switch in
-        /// <c>UANodeManager.EncodeField</c>; returns false for anything that
-        /// encoder cannot write, since the byte offsets would then be unknown.
+        /// Decodes every element of an array of structures; one entry per element
+        /// (named <c>[index]</c>), or none when any element cannot be decoded.
         /// </summary>
-        private static bool TryDecodeField(BinaryDecoder decoder, StructureField field, out string value, out string typeName)
+        private static IReadOnlyList<StructureFieldValue> DecodeStructureArray(IServerInternal server, ArrayOf<ExtensionObject> extensions, NodeId dataTypeId)
+        {
+            List<StructureFieldValue> elements = [];
+
+            if (extensions.IsNull)
+            {
+                return elements;
+            }
+
+            string typeName = GetFieldTypeName(dataTypeId);
+            for (int i = 0; i < extensions.Count && i < MaxDecodedArrayElements; i++)
+            {
+                IReadOnlyList<StructureFieldValue> fields = DecodeStructure(server, extensions[i], dataTypeId);
+                if (fields.Count == 0)
+                {
+                    return [];
+                }
+
+                elements.Add(new StructureFieldValue(
+                    string.Create(CultureInfo.InvariantCulture, $"[{i}]"),
+                    typeName,
+                    FormatStructureSummary(fields)));
+            }
+
+            return elements;
+        }
+
+        private const int MaxDecodedArrayElements = 100;
+
+        private const int MaxDecodedArrayFieldLength = 65535;
+
+        private const int MaxStructureNestingDepth = 8;
+
+        /// <summary>
+        /// Reads one field. Mirrors <c>UANodeManager.EncodeField</c>: an array
+        /// field is an Int32 length followed by its elements, a nested structure
+        /// field has its own fields inline, anything else is a built-in scalar.
+        /// Returns false for anything that encoder cannot write, since the byte
+        /// offsets would then be unknown.
+        /// </summary>
+        private static bool TryDecodeField(BinaryDecoder decoder, StructureField field, int depth, out string value, out string typeName)
         {
             value = string.Empty;
             typeName = string.Empty;
 
-            if (field is null || field.DataType.IsNull || !field.DataType.TryGetValue(out uint id))
+            if (field is null || field.DataType.IsNull || depth > MaxStructureNestingDepth)
+            {
+                return false;
+            }
+
+            if (field.ValueRank >= ValueRanks.OneDimension)
+            {
+                typeName = GetFieldTypeName(field.DataType) + "[]";
+
+                int count = decoder.ReadInt32(field.Name);
+                if (count < 0 || count > MaxDecodedArrayFieldLength)
+                {
+                    return false;
+                }
+
+                StructureField elementField = new()
+                {
+                    Name = field.Name,
+                    DataType = field.DataType,
+                    ValueRank = ValueRanks.Scalar
+                };
+
+                List<string> elements = new(count);
+                for (int i = 0; i < count; i++)
+                {
+                    if (!TryDecodeField(decoder, elementField, depth + 1, out string element, out _))
+                    {
+                        return false;
+                    }
+
+                    elements.Add(element);
+                }
+
+                value = FormatArraySummary(elements, count);
+                return true;
+            }
+
+            if (field.DataType.NamespaceIndex != 0)
+            {
+                typeName = GetFieldTypeName(field.DataType);
+
+                StructureDefinition nested = GetStructureDefinition(field.DataType);
+                if (nested?.Fields is null || nested.Fields.Count == 0)
+                {
+                    return false;
+                }
+
+                List<StructureFieldValue> nestedFields = [];
+                foreach (StructureField nestedField in nested.Fields)
+                {
+                    if (!TryDecodeField(decoder, nestedField, depth + 1, out string nestedValue, out string nestedType))
+                    {
+                        return false;
+                    }
+
+                    nestedFields.Add(new StructureFieldValue(nestedField.Name, nestedType, nestedValue));
+                }
+
+                value = FormatStructureSummary(nestedFields);
+                return true;
+            }
+
+            if (!field.DataType.TryGetValue(out uint id))
             {
                 return false;
             }
@@ -1354,6 +1476,35 @@ namespace Opc.Ua.Edge.Translator.Diagnostics
         }
 
         /// <summary>
+        /// The display name of a field's data type: the built-in type name for
+        /// namespace 0, the DataType's browse name otherwise.
+        /// </summary>
+        private static string GetFieldTypeName(NodeId dataTypeId)
+        {
+            if (dataTypeId.IsNull)
+            {
+                return string.Empty;
+            }
+
+            if (dataTypeId.NamespaceIndex == 0)
+            {
+                BuiltInType builtInType = TypeInfo.GetBuiltInType(dataTypeId);
+                return builtInType == BuiltInType.Null ? dataTypeId.ToString() : builtInType.ToString();
+            }
+
+            try
+            {
+                return UANodeManager.Instance?.Find(dataTypeId) is DataTypeState dataType && !dataType.BrowseName.IsNull
+                    ? dataType.BrowseName.Name
+                    : dataTypeId.ToString();
+            }
+            catch (Exception)
+            {
+                return dataTypeId.ToString();
+            }
+        }
+
+        /// <summary>
         /// Renders decoded structure fields as a compact one-line summary for
         /// the tree, e.g. <c>{ Speed = 12.5, Running = True }</c>.
         /// </summary>
@@ -1367,6 +1518,27 @@ namespace Opc.Ua.Edge.Translator.Diagnostics
             return fields.Count > maxFields
                 ? string.Create(CultureInfo.InvariantCulture, $"{{ {joined}, ... ({fields.Count} fields) }}")
                 : string.Create(CultureInfo.InvariantCulture, $"{{ {joined} }}");
+        }
+
+        /// <summary>
+        /// Renders decoded array-of-structure elements for the tree, e.g.
+        /// <c>[{ Speed = 12.5 }, { Speed = 3 }]</c>.
+        /// </summary>
+        private static string FormatStructureArraySummary(IReadOnlyList<StructureFieldValue> elements)
+        {
+            return FormatArraySummary(elements.Select(e => e.Value).ToList(), elements.Count);
+        }
+
+        /// <summary>Renders array elements as <c>[a, b, c]</c>, truncated after a few elements.</summary>
+        private static string FormatArraySummary(IReadOnlyList<string> elements, int count)
+        {
+            const int maxElements = 10;
+
+            string joined = string.Join(", ", elements.Take(maxElements));
+
+            return count > maxElements
+                ? string.Create(CultureInfo.InvariantCulture, $"[{joined}, ... ({count} items)]")
+                : string.Create(CultureInfo.InvariantCulture, $"[{joined}]");
         }
 
         /// <summary>Formats a value for display in the Address Space Explorer.</summary>

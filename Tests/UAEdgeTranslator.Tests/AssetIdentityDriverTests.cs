@@ -56,6 +56,33 @@ namespace Opc.Ua.Edge.Translator.Tests
             Assert.Equal(0x02, ex.ExceptionCode);
         }
 
+        [Fact]
+        public async Task Modbus_revision_with_binary_version_numbers_is_shown_as_dotted_decimals()
+        {
+            // The basic category response of a Siemens SENTRON PAC4200, which rejects the regular category with
+            // exception code 2 and sends its version numbers as bytes in the revision text.
+            byte[] pac4200 = Convert.FromHexString(
+                "2B0E0101000003" +
+                "000A" + "5349454D454E53204147" +
+                "0107" + "50414334323030" +
+                "021B" + "46572056" + "020304" + "202F20424C2056" + "020000" + "202F204C502056" + "020200");
+
+            AssetIdentity identity = await ModbusDeviceIdentification.ReadAsync((pdu, _) =>
+                Task.FromResult(pdu[2] == ModbusDeviceIdentification.RegularCategory ? new byte[] { 0xAB, 0x02 } : pac4200));
+
+            Assert.Equal(new AssetIdentity("SIEMENS AG", "PAC4200", "FW V2.3.4 / BL V2.0.0 / LP V2.2.0"), identity);
+        }
+
+        [Theory]
+        [InlineData(new byte[] { 0x41, 0x63, 0x6D, 0x65, 0x00, 0x00 }, "Acme")]
+        [InlineData(new byte[] { 0x56, 0x01, 0x00, 0x00, 0x41 }, "V1.0.0A")]
+        [InlineData(new byte[] { 0x41, 0x0D, 0x0A, 0x42 }, "A\r\nB")]
+        [InlineData(new byte[] { 0x4D, 0xFC, 0x6C, 0x6C, 0x65, 0x72 }, "M\u00FCller")]
+        public void Modbus_object_text_keeps_text_drops_padding_and_renders_binary_numbers(byte[] value, string expected)
+        {
+            Assert.Equal(expected, ModbusDeviceIdentification.DecodeObject(value));
+        }
+
         [Theory]
         [InlineData(new byte[] { 0x03, 0x02, 0x00, 0x01 })]
         [InlineData(new byte[] { 0x2B, 0x0E, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00 })]

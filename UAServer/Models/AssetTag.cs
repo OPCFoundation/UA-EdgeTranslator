@@ -26,5 +26,11 @@ namespace Opc.Ua.Edge.Translator.Models
         public string MappedUAExpandedNodeID { get; set; }
 
         public string MappedUAFieldPath { get; set; }
+
+        /// <summary>The number of elements of a value that is a one-dimensional array (Modbus <c>modv:elementCount</c>).</summary>
+        public int? ElementCount { get; set; }
+
+        /// <summary>The memory layout of a value that is a structure (Modbus <c>modv:structureDefinition</c>).</summary>
+        public ModbusStructureDefinition Structure { get; set; }
     }
 }

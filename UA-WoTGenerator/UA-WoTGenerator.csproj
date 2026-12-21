@@ -124,6 +124,7 @@
   <ItemGroup>
     <Compile Include="..\UAServer\Models\ThingDescription.cs" Link="Models\ThingDescription.cs" />
     <Compile Include="..\ProtocolDrivers\ModbusTCP\ModbusProtocolBinding.cs" Link="Models\ModbusProtocolBinding.cs" />
+    <Compile Include="..\UAServer\Models\ModbusStructureDefinition.cs" Link="Models\ModbusStructureDefinition.cs" />
     <Compile Include="..\ProtocolDrivers\Rockwell\EIPProtocolBinding.cs" Link="Models\EIPProtocolBinding.cs" />
     <Compile Include="..\ProtocolDrivers\Siemens\S7ProtocolBinding.cs" Link="Models\S7ProtocolBinding.cs" />
     <Compile Include="..\ProtocolDrivers\Beckhoff\AdsProtocolBinding.cs" Link="Models\AdsProtocolBinding.cs" />

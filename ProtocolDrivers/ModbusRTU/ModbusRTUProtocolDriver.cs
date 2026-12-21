@@ -107,19 +107,27 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                 Name = variableId,
                 Address = modbusForm.Href,
                 UnitID = unitId,
-                Type = modbusForm.ModbusType.ToString(),
+                Type = modbusForm.StructureDefinition?.TypeName ?? modbusForm.ModbusType.ToString(),
                 PollingInterval = (int)modbusForm.PollingTime,
                 Entity = modbusForm.ModbusEntity.ToString(),
                 IsBigEndian = modbusForm.MostSignificantByte,
                 SwapPerWord = ModbusValueCodec.SwapsWords(modbusForm.MostSignificantByte, modbusForm.MostSignificantWord),
                 Multiplier = modbusForm.Multiplier == null ? 1.0f : (float)modbusForm.Multiplier,
                 MappedUAExpandedNodeID = mappedUAExpandedNodeId,
-                MappedUAFieldPath = mappedUAFieldPath
+                MappedUAFieldPath = mappedUAFieldPath,
+                ElementCount = modbusForm.ElementCount,
+                Structure = modbusForm.StructureDefinition
             };
 
             ModbusValueCodec.ValidateQuantity(tag);
 
             return tag;
+        }
+
+        /// <summary>Creates the OPC UA DataTypes of the structures (modv:structureDefinition) the forms define.</summary>
+        public void RegisterStructureTypes(ThingDescription td, UANodeManager nodeManager)
+        {
+            ModbusStructureTypes.RegisterFromThingDescription(td, nodeManager);
         }
     }
 }
