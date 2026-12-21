@@ -1,22 +1,22 @@
 Summary
-  Generated on: 12/21/2026 - 14:57:24
-  Coverage date: 12/21/2026 - 14:57:20
+  Generated on: 12/21/2026 - 15:30:13
+  Coverage date: 12/21/2026 - 15:30:09
   Parser: Cobertura
   Assemblies: 18
   Classes: 226
   Files: 156
   Line coverage: 85.6%
-  Covered lines: 22294
-  Uncovered lines: 3737
+  Covered lines: 22296
+  Uncovered lines: 3735
   Coverable lines: 26031
   Total lines: 63894
-  Branch coverage: 76.3% (14292 of 18730)
-  Covered branches: 14292
+  Branch coverage: 76.3% (14296 of 18730)
+  Covered branches: 14296
   Total branches: 18730
   Method coverage: 93.2% (2392 of 2566)
-  Full method coverage: 66.2% (1700 of 2566)
+  Full method coverage: 66.2% (1701 of 2566)
   Covered methods: 2392
-  Fully covered methods: 1700
+  Fully covered methods: 1701
   Total methods: 2566
 
 BACNetDriver                                                           87.3%
@@ -155,7 +155,7 @@ Rockwell                                                               89.5%
   Opc.Ua.Edge.Translator.ProtocolDrivers.RockwellAsset                   96%
   Opc.Ua.Edge.Translator.ProtocolDrivers.RockwellProtocolDriver        84.6%
 
-Siemens                                                                91.1%
+Siemens                                                                91.2%
   Opc.Ua.Edge.Translator.Models.S7Address                                87%
   Opc.Ua.Edge.Translator.Models.S7ConnectionTerms                      96.5%
   Opc.Ua.Edge.Translator.Models.S7Controllers                          93.1%
@@ -164,7 +164,7 @@ Siemens                                                                91.1%
   Opc.Ua.Edge.Translator.Models.S7Form                                 91.6%
   Opc.Ua.Edge.Translator.Models.S7MemoryAreas                          68.7%
   Opc.Ua.Edge.Translator.ProtocolDrivers.SiemensAsset                  94.8%
-  Opc.Ua.Edge.Translator.ProtocolDrivers.SiemensProtocolDriver         94.2%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.SiemensProtocolDriver         94.8%
 
 SNMP                                                                   85.9%
   Opc.Ua.Edge.Translator.ProtocolDrivers.SnmpAction                     100%
@@ -272,7 +272,7 @@ UAEdgeTranslator                                                       83.1%
   Opc.Ua.Edge.Translator.WotCon.DriverWotBindingChannel                90.9%
   Opc.Ua.Edge.Translator.WotCon.DriverWotBindingExecutor               86.8%
   Opc.Ua.Edge.Translator.WotCon.LeasingWotBlobResourceStore            92.7%
-  Opc.Ua.Edge.Translator.WotCon.ObjectTypeMappingRuntimeFactory        91.1%
+  Opc.Ua.Edge.Translator.WotCon.ObjectTypeMappingRuntimeFactory        91.7%
   Opc.Ua.Edge.Translator.WotCon.ProvisioningGate                        100%
   Opc.Ua.Edge.Translator.WotCon.ThingDescriptionCache                    96%
   Opc.Ua.Edge.Translator.WotCon.WotAssetReconnector                      79%
