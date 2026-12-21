@@ -17,6 +17,12 @@ namespace Opc.Ua.Edge.Translator.Models
 
         public float Multiplier { get; set; } = 1.0f;
 
+        /// <summary>
+        /// True when the form only reads the value: its <c>op</c> lists neither <c>writeproperty</c> nor
+        /// <c>invokeaction</c>. A form without <c>op</c> may write.
+        /// </summary>
+        public bool IsReadOnly { get; set; } = false;
+
         public string BitMask { get; set; }
 
         public int PollingInterval { get; set; } = 1000;

@@ -9,7 +9,7 @@ namespace Opc.Ua.Edge.Translator.Tests
     /// The Modbus drivers follow the W3C WoT Modbus binding for multi-register values:
     /// <c>modv:mostSignificantByte</c> orders the bytes within a register and
     /// <c>modv:mostSignificantWord</c> orders the registers, true meaning most significant
-    /// first. A SENTRON PAC4200 sends big-endian floats (ABCD) and its Thing Description
+    /// first; both default to true. A SENTRON PAC4200 sends big-endian floats (ABCD) and its Thing Description
     /// sets both flags true; the drivers used to word-swap that into garbage.
     /// </summary>
     public class ModbusByteWordOrderTests
@@ -24,10 +24,14 @@ namespace Opc.Ua.Edge.Translator.Tests
             { "modbus+tcp", "\"modv:mostSignificantByte\": true, \"modv:mostSignificantWord\": false", new byte[] { 0xB2, 0xB1, 0x43, 0x6C } },
             { "modbus+tcp", "\"modv:mostSignificantByte\": false, \"modv:mostSignificantWord\": true", new byte[] { 0x6C, 0x43, 0xB1, 0xB2 } },
             { "modbus+tcp", "\"modv:mostSignificantByte\": false, \"modv:mostSignificantWord\": false", new byte[] { 0xB1, 0xB2, 0x6C, 0x43 } },
-            { "modbus+tcp", string.Empty, new byte[] { 0xB1, 0xB2, 0x6C, 0x43 } },
+            // Both terms default to true, as in the binding.
+            { "modbus+tcp", string.Empty, new byte[] { 0x43, 0x6C, 0xB2, 0xB1 } },
+            { "modbus+tcp", "\"modv:mostSignificantWord\": false", new byte[] { 0xB2, 0xB1, 0x43, 0x6C } },
+            { "modbus+tcp", "\"modv:mostSignificantByte\": false", new byte[] { 0x6C, 0x43, 0xB1, 0xB2 } },
             { "modbus+rtu", "\"modv:mostSignificantByte\": true, \"modv:mostSignificantWord\": true", new byte[] { 0x43, 0x6C, 0xB2, 0xB1 } },
             { "modbus+rtu", "\"modv:mostSignificantByte\": true, \"modv:mostSignificantWord\": false", new byte[] { 0xB2, 0xB1, 0x43, 0x6C } },
             { "modbus+rtu", "\"modv:mostSignificantByte\": false, \"modv:mostSignificantWord\": true", new byte[] { 0x6C, 0x43, 0xB1, 0xB2 } },
+            { "modbus+rtu", string.Empty, new byte[] { 0x43, 0x6C, 0xB2, 0xB1 } },
         };
 
         [Theory]

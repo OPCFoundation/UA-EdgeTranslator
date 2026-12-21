@@ -18,26 +18,28 @@ namespace Opc.Ua.Edge.Translator.Models
         [JsonProperty("modv:entity")]
         public ModbusEntity ModbusEntity { get; set; }
 
-        // W3C Modbus binding: true = the most significant byte of each register comes first (big endian bytes)
+        // W3C Modbus binding: true = the most significant byte of each register comes first (big endian bytes).
+        // Defaults to true when absent.
         [JsonProperty("modv:mostSignificantByte")]
-        public bool MostSignificantByte { get; set; }
+        public bool? MostSignificantByte { get; set; }
 
         // W3C Modbus binding: true = the most significant register (word) comes first, false = word swapped.
-        // When absent, the word order follows the byte order.
+        // Defaults to true when absent.
         [JsonProperty("modv:mostSignificantWord")]
         public bool? MostSignificantWord { get; set; }
 
         [JsonProperty("modv:pollingTime")]
         public long PollingTime { get; set; }
 
+        // W3C Modbus binding: the value is the register value times this factor; writes divide by it
         [JsonProperty("modv:multiplier")]
         public float? Multiplier { get; set; }
 
-        // Not part of the W3C binding: the value is a one-dimensional array of this many elements
+        // W3C Modbus binding: the value is a one-dimensional array of this many elements
         [JsonProperty("modv:elementCount")]
         public int? ElementCount { get; set; }
 
-        // Not part of the W3C binding: the value is a structure with this memory layout
+        // W3C Modbus binding: the value is a structure with this memory layout
         [JsonProperty("modv:structureDefinition")]
         public ModbusStructureDefinition StructureDefinition { get; set; }
     }

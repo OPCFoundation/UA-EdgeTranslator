@@ -64,6 +64,11 @@ namespace Opc.Ua.Edge.Translator
                     return $"modv:structureDefinition requires a register entity, not {tag.Entity}.";
                 }
 
+                if ((tag.Multiplier != 0.0f) && (tag.Multiplier != 1.0f))
+                {
+                    return "modv:multiplier does not apply to a modv:structureDefinition.";
+                }
+
                 string problem = tag.Structure.Validate();
                 if (problem != null)
                 {
@@ -85,12 +90,13 @@ namespace Opc.Ua.Edge.Translator
             long quantity = (tag.Structure != null)
                 ? ((tag.Structure.ByteSize.Value * (tag.ElementCount ?? 1)) + 1) / 2
                 : Quantity(tag);
+            // A value that is also written must fit the smaller limit of the write functions.
             int limit = tag.Entity switch
             {
-                "Coil" => ModbusBatch.MaxWriteCoils,
+                "Coil" => tag.IsReadOnly ? ModbusBatch.MaxReadBits : ModbusBatch.MaxWriteCoils,
                 "DiscreteInput" => ModbusBatch.MaxReadBits,
                 "InputRegister" => ModbusBatch.MaxReadRegisters,
-                _ => ModbusBatch.MaxWriteRegisters
+                _ => tag.IsReadOnly ? ModbusBatch.MaxReadRegisters : ModbusBatch.MaxWriteRegisters
             };
 
             if (quantity > limit)

@@ -131,14 +131,20 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                 Type = modbusForm.StructureDefinition?.TypeName ?? modbusForm.ModbusType.ToString(),
                 PollingInterval = (int)modbusForm.PollingTime,
                 Entity = modbusForm.ModbusEntity.ToString(),
-                IsBigEndian = modbusForm.MostSignificantByte,
-                SwapPerWord = ModbusValueCodec.SwapsWords(modbusForm.MostSignificantByte, modbusForm.MostSignificantWord),
-                Multiplier = modbusForm.Multiplier == null ? 1.0f : (float)modbusForm.Multiplier,
+                IsBigEndian = modbusForm.MostSignificantByte ?? true,
+                SwapPerWord = ModbusValueCodec.SwapsWords(modbusForm.MostSignificantByte ?? true, modbusForm.MostSignificantWord),
+                Multiplier = modbusForm.Multiplier ?? 1.0f,
+                IsReadOnly = ModbusValueCodec.ReadsOnly(modbusForm.Op),
                 MappedUAExpandedNodeID = mappedUAExpandedNodeId,
                 MappedUAFieldPath = mappedUAFieldPath,
                 ElementCount = modbusForm.ElementCount,
                 Structure = modbusForm.StructureDefinition
             };
+
+            if (modbusForm.Multiplier == 0.0f)
+            {
+                throw new ArgumentException($"modv:multiplier of tag '{variableId}' must not be zero.");
+            }
 
             ModbusValueCodec.ValidateQuantity(tag);
 
