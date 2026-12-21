@@ -24,6 +24,22 @@ using System.Threading.Tasks;
         // (NodesetFileUpload) has only 0:Close, so there Close applies the upload.
         private readonly bool _closeDiscardsUpload;
 
+        // NodesetFileUpload only receives nodesets, so it has no contents to read back
+        // and rejects Open in Read mode instead of handing out an empty file.
+        private readonly bool _writeOnly;
+
+        // The Thing Description served to read handles (WoT-Con §6.3.10 permits Read
+        // mode). Replaced, never modified, so a read handle keeps a consistent snapshot
+        // while the asset is updated.
+        private byte[] _contents = Array.Empty<byte>();
+
+        // The settings file the asset's Thing Description was last saved to. The
+        // translator may rewrite it at runtime (for example when OPC UA type mappings
+        // are added), so read handles and Size follow the file, not the first upload.
+        private string _contentsFile;
+        private DateTime _contentsFileWriteTimeUtc;
+        private long _contentsFileLength = -1;
+
         private const string _cWotCon = "http://opcfoundation.org/UA/WoT-Con/";
 
         private const uint _cWoTAssetManagement = 31;
@@ -54,11 +70,12 @@ using System.Threading.Tasks;
             public bool Writing;
         }
 
-        public FileManager(UANodeManager nodeManager, FileState file, bool closeDiscardsUpload = false)
+        public FileManager(UANodeManager nodeManager, FileState file, bool closeDiscardsUpload = false, bool writeOnly = false)
         {
             _nodeManager = nodeManager;
             _file = file;
             _closeDiscardsUpload = closeDiscardsUpload;
+            _writeOnly = writeOnly;
             _file.Size.Value = 0;
             if (_file.LastModifiedTime != null) _file.LastModifiedTime.Value = DateTime.MinValue;
             _file.Writable.Value = false;
@@ -71,6 +88,10 @@ using System.Threading.Tasks;
             _file.GetPosition.OnCall = new GetPositionMethodStateMethodCallHandler(OnGetPosition);
             _file.SetPosition.OnCall = new SetPositionMethodStateMethodCallHandler(OnSetPosition);
             _file.Close.OnCallAsync = OnCloseAsync;
+            if (!writeOnly)
+            {
+                _file.Size.OnSimpleReadValue = OnReadSize;
+            }
         }
 
         /// <summary>
@@ -146,20 +167,90 @@ using System.Threading.Tasks;
             return NodeId.Null;
         }
 
-        public void Write(ISystemContext context, byte[] contents)
+        /// <summary>
+        /// Sets the contents served to handles opened in Read mode - for an asset, the
+        /// Thing Description it was onboarded with - and updates Size and LastModifiedTime.
+        /// </summary>
+        public void SetContents(string contents)
         {
-            Handle handle = new()
-            {
-                SessionId = GetSessionId(context),
-                Stream = new MemoryStream(contents),
-                Position = 0
-            };
+            byte[] bytes = Encoding.UTF8.GetBytes(contents ?? string.Empty);
 
             lock (_handles)
             {
-                uint fileHandle = ++_nextHandle;
-                _handles.Add(fileHandle, handle);
+                UpdateContents(bytes, DateTime.UtcNow);
             }
+        }
+
+        /// <summary>
+        /// Records the settings file the asset's Thing Description was saved to and loads
+        /// it. From then on, read handles and Size serve the version last saved to that
+        /// file, including changes the translator makes to it at runtime.
+        /// </summary>
+        public void SetContentsFile(string path)
+        {
+            lock (_handles)
+            {
+                _contentsFile = path;
+                _contentsFileLength = -1;
+                RefreshFromContentsFile();
+            }
+        }
+
+        // Callers hold the _handles lock.
+        private void UpdateContents(byte[] bytes, DateTime lastModifiedUtc)
+        {
+            _contents = bytes;
+
+            ISystemContext context = _nodeManager?.SystemContext;
+            _file.Size.Value = (ulong)bytes.Length;
+            _file.Size.ClearChangeMasks(context, false);
+
+            if (_file.LastModifiedTime != null)
+            {
+                _file.LastModifiedTime.Value = lastModifiedUtc;
+                _file.LastModifiedTime.ClearChangeMasks(context, false);
+            }
+        }
+
+        // Reloads the saved settings file when it changed since it was last loaded.
+        // When it is missing or unreadable, the contents loaded last are kept.
+        // Callers hold the _handles lock.
+        private void RefreshFromContentsFile()
+        {
+            if (string.IsNullOrEmpty(_contentsFile))
+            {
+                return;
+            }
+
+            try
+            {
+                FileInfo info = new(_contentsFile);
+                if (!info.Exists
+                    || (info.Length == _contentsFileLength && info.LastWriteTimeUtc == _contentsFileWriteTimeUtc))
+                {
+                    return;
+                }
+
+                byte[] bytes = File.ReadAllBytes(_contentsFile);
+                _contentsFileLength = bytes.Length;
+                _contentsFileWriteTimeUtc = info.LastWriteTimeUtc;
+                UpdateContents(bytes, info.LastWriteTimeUtc);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Log.Logger.Warning(ex, "Could not read the saved WoT file {FileName}; serving the contents loaded last.", _contentsFile);
+            }
+        }
+
+        private ServiceResult OnReadSize(ISystemContext context, NodeState node, ref Variant value)
+        {
+            lock (_handles)
+            {
+                RefreshFromContentsFile();
+                value = Variant.From((ulong)(_contents ?? Array.Empty<byte>()).Length);
+            }
+
+            return ServiceResult.Good;
         }
 
         // Callers hold the _handles lock. Clearing the change masks is what
@@ -202,6 +293,11 @@ using System.Threading.Tasks;
                 return StatusCodes.BadNotSupported;
             }
 
+            if (mode == 1 && _writeOnly)
+            {
+                return new ServiceResult(StatusCodes.BadNotSupported, new Opc.Ua.LocalizedText("This file can only be opened for writing (mode 6)."));
+            }
+
             // A writable handle takes the single write lock, so it must be authorized
             // before it is granted: authorizing only at Write/Close would let any client
             // hold the lock and keep legitimate management clients from writing.
@@ -226,10 +322,15 @@ using System.Threading.Tasks;
                     return StatusCodes.BadInvalidState;
                 }
 
+                if (mode == 1)
+                {
+                    RefreshFromContentsFile();
+                }
+
                 Handle handle = new()
                 {
                     SessionId = GetSessionId(_context),
-                    Stream = new MemoryStream(),
+                    Stream = mode == 1 ? new MemoryStream(_contents ?? Array.Empty<byte>(), writable: false) : new MemoryStream(),
                     Position = 0
                 };
 
@@ -473,14 +574,17 @@ using System.Threading.Tasks;
 
                     _nodeManager.RaiseModelChangedEvent(_file.Parent.NodeId, ModelChangeStructureVerbMask.NodeAdded);
 
+                    string settingsPath = Path.Combine(
+                        Directory.GetCurrentDirectory(),
+                        "settings",
+                        SanitizeFileName(_file.Parent.DisplayName.Text) + ".jsonld");
+
                     if (writeContent)
                     {
-                        string settingsPath = Path.Combine(
-                            Directory.GetCurrentDirectory(),
-                            "settings",
-                            SanitizeFileName(_file.Parent.DisplayName.Text) + ".jsonld");
                         AtomicWriteAllText(settingsPath, contents);
                     }
+
+                    SetContentsFile(settingsPath);
                 }
 
                 return ServiceResult.Good;

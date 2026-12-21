@@ -478,6 +478,50 @@ namespace Opc.Ua.Edge.Translator.Tests.Integration
             Assert.Contains(children, r => string.Equals(r.BrowseName.Name, "doubleByOpcUaType", StringComparison.Ordinal));
         }
 
+        [Fact]
+        public async Task SeededAsset_WoTFile_reads_back_the_Thing_Description_loaded_at_startup()
+        {
+            // WoT-Con §6.3.10 permits Read mode on WoTAssetFileType; the asset onboarded
+            // from settings/ at startup serves that Thing Description, and Size matches it.
+            byte[] expected = System.Text.Encoding.UTF8.GetBytes(BuildSampleTdJson("seededasset"));
+            NodeId wotFile = await ResolveAssetChildNodeIdAsync("seededasset", "WoTFile").ConfigureAwait(false);
+            List<ReferenceDescription> methods = await BrowseChildrenAsync(wotFile).ConfigureAwait(false);
+            NodeId Child(string name) => ExpandedNodeId.ToNodeId(methods.First(r => r.BrowseName.Name == name).NodeId, _session.NamespaceUris);
+
+            DataValue size = await _session.ReadValueAsync(Child("Size")).ConfigureAwait(false);
+            Assert.Equal((ulong)expected.Length, Convert.ToUInt64(size.WrappedValue.AsBoxedObject(), System.Globalization.CultureInfo.InvariantCulture));
+
+            CallMethodResult opened = await CallMethodRawAsync(wotFile, Child("Open"), new object[] { (byte)1 }).ConfigureAwait(false);
+            Assert.True(StatusCode.IsGood(opened.StatusCode), $"Open(1) returned {opened.StatusCode}.");
+            uint handle = Convert.ToUInt32(opened.OutputArguments[0].AsBoxedObject(), System.Globalization.CultureInfo.InvariantCulture);
+
+            List<byte> contents = [];
+            while (true)
+            {
+                CallMethodResult read = await CallMethodRawAsync(wotFile, Child("Read"), new object[] { handle, 1000 }).ConfigureAwait(false);
+                Assert.True(StatusCode.IsGood(read.StatusCode), $"Read returned {read.StatusCode}.");
+                byte[] chunk = read.OutputArguments[0].AsBoxedObject() switch
+                {
+                    byte[] bytes => bytes,
+                    ByteString byteString => byteString.ToArray(),
+                    _ => []
+                };
+
+                if (chunk.Length == 0)
+                {
+                    break;
+                }
+
+                contents.AddRange(chunk);
+                Assert.True(contents.Count <= expected.Length, "Read returned more than the Thing Description.");
+            }
+
+            Assert.Equal(expected, contents.ToArray());
+
+            CallMethodResult closed = await CallMethodRawAsync(wotFile, Child("Close"), new object[] { handle }).ConfigureAwait(false);
+            Assert.True(StatusCode.IsGood(closed.StatusCode), $"Close returned {closed.StatusCode}.");
+        }
+
         // ----------------- helpers -----------------
 
         private async Task<CallMethodResult> CallMethodRawAsync(NodeId objectId, NodeId methodId, object[] inputArgs)

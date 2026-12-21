@@ -153,6 +153,67 @@ namespace Opc.Ua.Edge.Translator.Tests.Integration
         }
 
         [Fact]
+        public async Task Read_mode_returns_the_applied_Thing_Description_and_Size_matches_it()
+        {
+            string name = "wotfile-readback";
+            (NodeId _, NodeId wotFile) = await CreateAssetAsync(name).ConfigureAwait(false);
+            string td = MockTd(name);
+
+            uint writeHandle = await OpenAsync(wotFile, 6).ConfigureAwait(false);
+            await WriteAsync(wotFile, writeHandle, td).ConfigureAwait(false);
+            CallMethodResult applied = await CallAsync(wotFile, await ChildAsync(wotFile, "CloseAndUpdate").ConfigureAwait(false), writeHandle).ConfigureAwait(false);
+            Assert.True(StatusCode.IsGood(applied.StatusCode), $"CloseAndUpdate returned {applied.StatusCode}.");
+
+            byte[] expected = Encoding.UTF8.GetBytes(td);
+            Assert.Equal((ulong)expected.Length, await ReadSizeAsync(wotFile).ConfigureAwait(false));
+
+            uint readHandle = await OpenAsync(wotFile, 1).ConfigureAwait(false);
+            Assert.Equal(expected, await ReadToEndAsync(wotFile, readHandle, chunk: 100).ConfigureAwait(false));
+
+            CallMethodResult closed = await CallAsync(wotFile, await ChildAsync(wotFile, "Close").ConfigureAwait(false), readHandle).ConfigureAwait(false);
+            Assert.True(StatusCode.IsGood(closed.StatusCode), $"Close returned {closed.StatusCode}.");
+        }
+
+        [Fact]
+        public async Task Read_mode_returns_the_version_last_saved_when_the_saved_file_changes_at_runtime()
+        {
+            string name = "wotfile-saved";
+            (NodeId _, NodeId wotFile) = await CreateAssetAsync(name).ConfigureAwait(false);
+
+            uint writeHandle = await OpenAsync(wotFile, 6).ConfigureAwait(false);
+            await WriteAsync(wotFile, writeHandle, MockTd(name)).ConfigureAwait(false);
+            CallMethodResult applied = await CallAsync(wotFile, await ChildAsync(wotFile, "CloseAndUpdate").ConfigureAwait(false), writeHandle).ConfigureAwait(false);
+            Assert.True(StatusCode.IsGood(applied.StatusCode), $"CloseAndUpdate returned {applied.StatusCode}.");
+
+            // The translator rewrites the saved Thing Description at runtime, for example
+            // when OPC UA type mappings are added to it.
+            string saved = MockTd(name).Replace("\"type\": \"number\",", "\"type\": \"number\", \"opcua:type\": \"Float\",", StringComparison.Ordinal);
+            Assert.NotEqual(MockTd(name), saved);
+            File.WriteAllText(SettingsPath(name), saved);
+            File.SetLastWriteTimeUtc(SettingsPath(name), DateTime.UtcNow.AddSeconds(5));
+
+            byte[] expected = Encoding.UTF8.GetBytes(saved);
+            Assert.Equal((ulong)expected.Length, await ReadSizeAsync(wotFile).ConfigureAwait(false));
+
+            uint readHandle = await OpenAsync(wotFile, 1).ConfigureAwait(false);
+            Assert.Equal(expected, await ReadToEndAsync(wotFile, readHandle, chunk: 100).ConfigureAwait(false));
+
+            CallMethodResult closed = await CallAsync(wotFile, await ChildAsync(wotFile, "Close").ConfigureAwait(false), readHandle).ConfigureAwait(false);
+            Assert.True(StatusCode.IsGood(closed.StatusCode), $"Close returned {closed.StatusCode}.");
+        }
+
+        [Fact]
+        public async Task Read_mode_on_an_asset_without_a_Thing_Description_is_an_empty_file()
+        {
+            (NodeId _, NodeId wotFile) = await CreateAssetAsync("wotfile-empty").ConfigureAwait(false);
+
+            Assert.Equal(0ul, await ReadSizeAsync(wotFile).ConfigureAwait(false));
+
+            uint handle = await OpenAsync(wotFile, 1).ConfigureAwait(false);
+            Assert.Empty(await ReadToEndAsync(wotFile, handle, chunk: 100).ConfigureAwait(false));
+        }
+
+        [Fact]
         public async Task NodesetFileUpload_keeps_the_standard_Close_and_has_no_CloseAndUpdate()
         {
             NodeId management = await ManagementAsync().ConfigureAwait(false);
@@ -221,6 +282,39 @@ namespace Opc.Ua.Edge.Translator.Tests.Integration
                 handle,
                 (ByteString)Encoding.UTF8.GetBytes(contents)).ConfigureAwait(false);
             Assert.True(StatusCode.IsGood(written.StatusCode), $"Write returned {written.StatusCode}.");
+        }
+
+        private async Task<ulong> ReadSizeAsync(NodeId file)
+        {
+            DataValue size = await _session.ReadValueAsync(await ChildAsync(file, "Size").ConfigureAwait(false), CancellationToken.None).ConfigureAwait(false);
+            Assert.True(StatusCode.IsGood(size.StatusCode), $"Reading Size returned {size.StatusCode}.");
+            return Convert.ToUInt64(size.WrappedValue.ClrValue(), System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        private async Task<byte[]> ReadToEndAsync(NodeId file, uint handle, int chunk)
+        {
+            NodeId read = await ChildAsync(file, "Read").ConfigureAwait(false);
+            List<byte> contents = [];
+            for (int i = 0; i < 10_000; i++)
+            {
+                CallMethodResult result = await CallAsync(file, read, handle, chunk).ConfigureAwait(false);
+                Assert.True(StatusCode.IsGood(result.StatusCode), $"Read returned {result.StatusCode}.");
+                byte[] data = result.OutputArguments[0].ClrValue() switch
+                {
+                    byte[] bytes => bytes,
+                    ByteString byteString => byteString.ToArray(),
+                    _ => []
+                };
+
+                if (data.Length == 0)
+                {
+                    return contents.ToArray();
+                }
+
+                contents.AddRange(data);
+            }
+
+            throw new InvalidOperationException("Read never reached the end of the file.");
         }
 
         private async Task<NodeId> ManagementAsync()

@@ -626,6 +626,7 @@ namespace Opc.Ua.Edge.Translator
                     }
 
                     await OnboardNewAssetAsync(assetNode, contents).ConfigureAwait(false);
+                    TrackSavedWoTFile(assetNode, file);
                 }
                 catch (Exception ex)
                 {
@@ -676,7 +677,7 @@ namespace Opc.Ua.Edge.Translator
             fileNode.ReferenceTypeId = ReferenceTypeIds.HasComponent;
             _assetManagement.AddChild(fileNode);
 
-            FileManager fileManager = new(this, fileNode);
+            FileManager fileManager = new(this, fileNode, writeOnly: true);
             _fileManagers[_assetManagement.NodeId] = fileManager;
             await AddPredefinedNodeAsync(fileNode, cancellationToken).ConfigureAwait(false);
 
@@ -1473,6 +1474,7 @@ namespace Opc.Ua.Edge.Translator
                     }
 
                     await OnboardNewAssetAsync(assetNode, contents).ConfigureAwait(false);
+                    TrackSavedWoTFile(assetNode, file);
                     RaiseModelChangedEvent(assetNode.NodeId, ModelChangeStructureVerbMask.NodeAdded);
                     onboarded++;
                 }
@@ -1623,8 +1625,6 @@ namespace Opc.Ua.Edge.Translator
                     ThingDescription td = await drv.BrowseAndGenerateTDAsync(assetName, assetEndpoint, cancellationToken).ConfigureAwait(false);
 
                     contents = JsonConvert.SerializeObject(td, Formatting.Indented);
-
-                    _fileManagers[assetNode.NodeId].Write(context, Encoding.UTF8.GetBytes(contents));
                 }
                 catch (NotImplementedException ex)
                 {
@@ -1642,7 +1642,9 @@ namespace Opc.Ua.Edge.Translator
 
                 await OnboardNewAssetAsync(assetNode, contents).ConfigureAwait(false);
 
-                System.IO.File.WriteAllText(Path.Combine(Directory.GetCurrentDirectory(), "settings", assetName + ".jsonld"), contents);
+                string settingsPath = Path.Combine(Directory.GetCurrentDirectory(), "settings", assetName + ".jsonld");
+                System.IO.File.WriteAllText(settingsPath, contents);
+                TrackSavedWoTFile(assetNode, settingsPath);
 
                 RaiseModelChangedEvent(assetNode.NodeId, ModelChangeStructureVerbMask.NodeAdded);
 
@@ -1839,6 +1841,13 @@ namespace Opc.Ua.Edge.Translator
 
             _ = Task.Run(() => ReadAssetTagsAsync(td.Name));
 
+            // The asset's WoTFile serves the Thing Description it runs to Open in Read mode
+            // until the settings file it is saved to is registered (TrackSavedWoTFile).
+            if (_fileManagers != null && _fileManagers.TryGetValue(parent.NodeId, out FileManager fileManager))
+            {
+                fileManager.SetContents(contents);
+            }
+
             RaiseModelChangedEvent(parent.NodeId, ModelChangeStructureVerbMask.NodeAdded);
 
             Log.Logger.Information($"Successfully parsed WoT file for asset: {td.Name}");
@@ -1876,10 +1885,24 @@ namespace Opc.Ua.Edge.Translator
             string settingsFileName = assetName + ".jsonld";
             string settingsPath = Path.Combine(Directory.GetCurrentDirectory(), "settings", settingsFileName);
             File.WriteAllText(settingsPath, contents);
+            TrackSavedWoTFile(assetNode, settingsPath);
 
             Log.Logger.Information("Imported WoT file [{FileName}] as asset [{AssetName}]", fileName, assetName);
 
             return settingsFileName;
+        }
+
+        /// <summary>
+        /// Registers the settings file an asset's Thing Description is saved to with the
+        /// asset's WoTFile, so Open in Read mode serves the version last saved there -
+        /// including runtime changes to it - rather than the one first uploaded.
+        /// </summary>
+        private void TrackSavedWoTFile(NodeState assetNode, string settingsPath)
+        {
+            if (_fileManagers != null && _fileManagers.TryGetValue(assetNode.NodeId, out FileManager fileManager))
+            {
+                fileManager.SetContentsFile(settingsPath);
+            }
         }
 
         // Synchronous, for IProtocolDriver.RegisterStructureTypes; asynchronous callers

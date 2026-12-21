@@ -51,30 +51,115 @@ namespace Opc.Ua.Edge.Translator.Tests
         }
 
         [Fact]
-        public void Write_seeds_handle_so_subsequent_reads_can_find_it()
+        public void SetContents_updates_Size_and_is_served_to_read_handles_without_opening_one()
         {
             FileManager fm = NewBareInstance();
+            Opc.Ua.FileState file = new(null);
+            file.Size = Opc.Ua.PropertyState<ulong>.With<Opc.Ua.VariantBuilder>(file);
+            file.OpenCount = Opc.Ua.PropertyState<ushort>.With<Opc.Ua.VariantBuilder>(file);
+            _sut.GetField("_file", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(fm, file);
 
-            byte[] payload = new byte[] { 1, 2, 3, 4, 5 };
+            const string td = "{\"name\":\"caf\u00e9\"}";
+            fm.SetContents(td);
 
-            // Public Write(ISystemContext, byte[]) seeds a new read handle.
-            _sut.GetMethod("Write", new[] { typeof(ISystemContext), typeof(byte[]) })
-                .Invoke(fm, new object[] { null, payload });
-
+            // Setting the contents must not leave a handle behind (the old Write did).
             FieldInfo handlesField = _sut.GetField("_handles", BindingFlags.NonPublic | BindingFlags.Instance);
-            System.Collections.IDictionary handles = (System.Collections.IDictionary)handlesField.GetValue(fm);
+            Assert.Empty((System.Collections.IDictionary)handlesField.GetValue(fm));
+            Assert.Equal((ulong)System.Text.Encoding.UTF8.GetByteCount(td), file.Size.Value);
 
-            Assert.Single(handles);
+            MethodInfo onOpen = _sut.GetMethod("OnOpen", BindingFlags.NonPublic | BindingFlags.Instance);
+            object[] open = new object[] { null, null, null, (byte)1, 0u };
+            Assert.Equal((StatusCode)StatusCodes.Good, ((ServiceResult)onOpen.Invoke(fm, open)).StatusCode);
 
-            // The seeded handle's stream must contain exactly the payload.
-            uint firstKey = handles.Keys.Cast<uint>().First();
-            object handle = handles[firstKey];
-            Assert.NotNull(handle);
+            MethodInfo onRead = _sut.GetMethod("OnRead", BindingFlags.NonPublic | BindingFlags.Instance);
+            List<byte> read = [];
+            while (true)
+            {
+                object[] args = new object[] { null, null, null, (uint)open[4], 4, ByteString.Empty };
+                Assert.Equal((StatusCode)StatusCodes.Good, ((ServiceResult)onRead.Invoke(fm, args)).StatusCode);
+                ByteString chunk = (ByteString)args[5];
+                if (chunk.IsNull || chunk.Length == 0)
+                {
+                    break;
+                }
 
-            FieldInfo streamField = handle.GetType().GetField("Stream", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-            MemoryStream ms = (MemoryStream)streamField.GetValue(handle);
+                read.AddRange(chunk.ToArray());
+            }
 
-            Assert.Equal(payload, ms.ToArray());
+            Assert.Equal(td, System.Text.Encoding.UTF8.GetString(read.ToArray()));
+        }
+
+        [Fact]
+        public void A_read_handle_keeps_its_snapshot_when_the_contents_are_replaced()
+        {
+            FileManager fm = NewBareInstance();
+            Opc.Ua.FileState file = new(null);
+            file.Size = Opc.Ua.PropertyState<ulong>.With<Opc.Ua.VariantBuilder>(file);
+            file.OpenCount = Opc.Ua.PropertyState<ushort>.With<Opc.Ua.VariantBuilder>(file);
+            _sut.GetField("_file", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(fm, file);
+
+            fm.SetContents("old");
+            MethodInfo onOpen = _sut.GetMethod("OnOpen", BindingFlags.NonPublic | BindingFlags.Instance);
+            object[] open = new object[] { null, null, null, (byte)1, 0u };
+            onOpen.Invoke(fm, open);
+
+            fm.SetContents("newer");
+
+            MethodInfo onRead = _sut.GetMethod("OnRead", BindingFlags.NonPublic | BindingFlags.Instance);
+            object[] args = new object[] { null, null, null, (uint)open[4], 100, ByteString.Empty };
+            onRead.Invoke(fm, args);
+
+            Assert.Equal("old", System.Text.Encoding.UTF8.GetString(((ByteString)args[5]).ToArray()));
+            Assert.Equal(5ul, file.Size.Value);
+        }
+
+        [Fact]
+        public void Read_handles_and_Size_follow_the_saved_file_when_it_is_rewritten_at_runtime()
+        {
+            FileManager fm = NewBareInstance();
+            Opc.Ua.FileState file = new(null);
+            file.Size = Opc.Ua.PropertyState<ulong>.With<Opc.Ua.VariantBuilder>(file);
+            file.OpenCount = Opc.Ua.PropertyState<ushort>.With<Opc.Ua.VariantBuilder>(file);
+            _sut.GetField("_file", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(fm, file);
+
+            string path = Path.Combine(Path.GetTempPath(), "fm-saved-" + Guid.NewGuid().ToString("N") + ".jsonld");
+            try
+            {
+                fm.SetContents("uploaded");
+                File.WriteAllText(path, "saved");
+                fm.SetContentsFile(path);
+                Assert.Equal("saved", ReadAll(fm));
+
+                // The translator rewrites the saved file, e.g. when it adds OPC UA type mappings.
+                File.WriteAllText(path, "saved with mappings");
+                File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddSeconds(5));
+                Assert.Equal("saved with mappings", ReadAll(fm));
+                Assert.Equal((ulong)"saved with mappings".Length, file.Size.Value);
+
+                // A file that is gone keeps the contents loaded last.
+                File.Delete(path);
+                Assert.Equal("saved with mappings", ReadAll(fm));
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        private static string ReadAll(FileManager fm)
+        {
+            MethodInfo onOpen = _sut.GetMethod("OnOpen", BindingFlags.NonPublic | BindingFlags.Instance);
+            object[] open = new object[] { null, null, null, (byte)1, 0u };
+            Assert.Equal((StatusCode)StatusCodes.Good, ((ServiceResult)onOpen.Invoke(fm, open)).StatusCode);
+
+            MethodInfo onRead = _sut.GetMethod("OnRead", BindingFlags.NonPublic | BindingFlags.Instance);
+            object[] args = new object[] { null, null, null, (uint)open[4], 1000, ByteString.Empty };
+            Assert.Equal((StatusCode)StatusCodes.Good, ((ServiceResult)onRead.Invoke(fm, args)).StatusCode);
+
+            ((System.Collections.IDictionary)_sut.GetField("_handles", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(fm)).Remove((uint)open[4]);
+
+            ByteString chunk = (ByteString)args[5];
+            return chunk.IsNull ? string.Empty : System.Text.Encoding.UTF8.GetString(chunk.ToArray());
         }
 
         [Fact]

@@ -131,6 +131,20 @@ namespace Opc.Ua.Edge.Translator.Tests
         }
 
         [Fact]
+        public void OnOpen_in_read_mode_returns_BadNotSupported_on_a_write_only_file()
+        {
+            FileManager fm = NewBareFileManager();
+            _sut.GetField("_writeOnly", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(fm, true);
+
+            MethodInfo onOpen = _sut.GetMethod("OnOpen", BindingFlags.NonPublic | BindingFlags.Instance);
+            object[] args = new object[] { null, null, null, (byte)1, 0u };
+            ServiceResult sr = (ServiceResult)onOpen.Invoke(fm, args);
+
+            Assert.Equal((StatusCode)StatusCodes.BadNotSupported, sr.StatusCode);
+            Assert.Empty(GetHandles(fm));
+        }
+
+        [Fact]
         public void OnOpen_in_write_mode_creates_handle_and_flips_writing_flag()
         {
             FileManager fm = NewBareFileManager();
