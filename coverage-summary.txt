@@ -1,23 +1,23 @@
 Summary
-  Generated on: 12/21/2026 - 18:55:19
-  Coverage date: 12/21/2026 - 18:55:16
+  Generated on: 12/21/2026 - 19:27:22
+  Coverage date: 12/21/2026 - 19:27:19
   Parser: Cobertura
   Assemblies: 18
   Classes: 226
   Files: 156
   Line coverage: 85.6%
-  Covered lines: 22335
-  Uncovered lines: 3743
-  Coverable lines: 26078
-  Total lines: 64021
-  Branch coverage: 76.3% (14325 of 18766)
-  Covered branches: 14325
-  Total branches: 18766
-  Method coverage: 93.2% (2397 of 2571)
-  Full method coverage: 66.2% (1703 of 2571)
-  Covered methods: 2397
-  Fully covered methods: 1703
-  Total methods: 2571
+  Covered lines: 22348
+  Uncovered lines: 3742
+  Coverable lines: 26090
+  Total lines: 64056
+  Branch coverage: 76.3% (14355 of 18790)
+  Covered branches: 14355
+  Total branches: 18790
+  Method coverage: 93.2% (2398 of 2572)
+  Full method coverage: 66.2% (1704 of 2572)
+  Covered methods: 2398
+  Fully covered methods: 1704
+  Total methods: 2572
 
 BACNetDriver                                                           87.3%
   Opc.Ua.Edge.Translator.ProtocolDrivers.BACNetAsset                   75.5%
@@ -115,13 +115,13 @@ Mitsubishi                                                             81.8%
   Opc.Ua.Edge.Translator.ProtocolDrivers.MitsubishiAsset               88.6%
   Opc.Ua.Edge.Translator.ProtocolDrivers.MitsubishiProtocolDriver      76.7%
 
-ModbusRTU                                                              86.5%
+ModbusRTU                                                              86.2%
   Opc.Ua.Edge.Translator.ProtocolDrivers.ModbusRTUAsset                89.1%
-  Opc.Ua.Edge.Translator.ProtocolDrivers.ModbusRTUProtocolDriver       75.5%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.ModbusRTUProtocolDriver         75%
 
-ModbusTCP                                                              87.7%
+ModbusTCP                                                              87.8%
   Opc.Ua.Edge.Translator.ProtocolDrivers.ModbusTCPAsset                85.3%
-  Opc.Ua.Edge.Translator.ProtocolDrivers.ModbusTCPProtocolDriver         95%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.ModbusTCPProtocolDriver       95.2%
 
 OCPP                                                                   96.3%
   Opc.Ua.Edge.Translator.ProtocolDrivers.OCPPCentralSystemAsset        88.5%
@@ -230,9 +230,9 @@ UAEdgeTranslator                                                       83.1%
   Opc.Ua.Edge.Translator.ModbusDeviceIdentification                    99.1%
   Opc.Ua.Edge.Translator.ModbusExceptionResponseException               100%
   Opc.Ua.Edge.Translator.ModbusReadBlock                                100%
-  Opc.Ua.Edge.Translator.ModbusStructureCodec                          78.3%
+  Opc.Ua.Edge.Translator.ModbusStructureCodec                          78.7%
   Opc.Ua.Edge.Translator.ModbusStructureTypes                          90.5%
-  Opc.Ua.Edge.Translator.ModbusValueCodec                              98.4%
+  Opc.Ua.Edge.Translator.ModbusValueCodec                              99.2%
   Opc.Ua.Edge.Translator.ModbusWriteBlock                               100%
   Opc.Ua.Edge.Translator.Models.AssetActionResult                       100%
   Opc.Ua.Edge.Translator.Models.AssetConnection                         100%
