@@ -100,6 +100,13 @@ namespace Opc.Ua.Edge.Translator
 
             byte[] raw;
 
+            // modv:multiplier scales readings, so a write divides by it and rounds to the nearest value of an integer type.
+            if (!IsIdentity(tag) && (tag.Type != "Boolean") && (tag.Type != "String"))
+            {
+                double scaled = Convert.ToDouble(value, CultureInfo.InvariantCulture) / DecimalMultiplier(tag);
+                value = (tag.Type is "Float" or "Double") ? scaled : Math.Round(scaled, MidpointRounding.AwayFromZero);
+            }
+
             switch (tag.Type)
             {
                 case "Boolean":
@@ -213,9 +220,9 @@ namespace Opc.Ua.Edge.Translator
         /// <summary>
         /// Maps the W3C Modbus binding's <c>modv:mostSignificantWord</c> onto
         /// <see cref="AssetTag.SwapPerWord"/>: the registers of a multi-register value
-        /// are in the opposite order of the bytes within a register. Without
-        /// <c>modv:mostSignificantWord</c> the word order follows the byte order, so
-        /// <c>modv:mostSignificantByte: true</c> alone is plain big endian (ABCD).
+        /// are in the opposite order of the bytes within a register. Like
+        /// <c>modv:mostSignificantByte</c>, <c>modv:mostSignificantWord</c> defaults to true,
+        /// so a form without either term reads big-endian (ABCD) values.
         /// <list type="table">
         /// <item><term>byte true, word true</term><description>ABCD</description></item>
         /// <item><term>byte true, word false</term><description>CDAB</description></item>
@@ -225,7 +232,17 @@ namespace Opc.Ua.Edge.Translator
         /// </summary>
         public static bool SwapsWords(bool mostSignificantByte, bool? mostSignificantWord)
         {
-            return (mostSignificantWord ?? mostSignificantByte) != mostSignificantByte;
+            return (mostSignificantWord ?? true) != mostSignificantByte;
+        }
+
+        /// <summary>
+        /// Whether a form with the operations <paramref name="op"/> only reads its value, which lets a
+        /// composite value of holding registers or coils use the larger limits of the read functions.
+        /// A form without <c>op</c> may write, so it is not read-only.
+        /// </summary>
+        public static bool ReadsOnly(Op[] op)
+        {
+            return (op != null) && (op.Length > 0) && (Array.IndexOf(op, Op.Writeproperty) < 0) && (Array.IndexOf(op, Op.Invokeaction) < 0);
         }
 
         /// <summary>
