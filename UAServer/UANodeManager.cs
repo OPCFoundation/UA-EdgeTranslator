@@ -122,7 +122,7 @@ namespace Opc.Ua.Edge.Translator
         // parent object two different ways:
         //  * DiscoverAssets/CreateAssetForEndpoint/ConnectionTest are created as
         //    in-memory children and the per-asset WoTFile.CloseAndUpdate is a real
-        //    FileType child, so setting MethodState.MethodDeclarationId lets the
+        //    child of the WoTFile, so setting MethodState.MethodDeclarationId lets the
         //    SDK's NodeState.FindMethod (which enumerates children) resolve both
         //    the instance and type-declaration NodeId to the same handler.
         //  * CreateAsset (i=32) and DeleteAsset (i=35) come from the imported
@@ -1111,16 +1111,29 @@ namespace Opc.Ua.Edge.Translator
                 _assetManagement.AddReference(ReferenceTypeIds.Organizes, false, asset.NodeId);
                 asset.AddReference(ReferenceTypeIds.Organizes, true, _assetManagement.NodeId);
 
-                FileManager fileManager = new(this, fileNode);
+                FileManager fileManager = new(this, fileNode, closeDiscardsUpload: true);
                 _fileManagers[asset.NodeId] = fileManager;
 
-                // OPC UA Part 4 §5.12.2.2 (Table 59) lets a client Call this
-                // per-asset CloseAndUpdate method using the WoTAssetFileType
-                // type-declaration NodeId (ns=WoT-Con;i=111) instead of the
-                // per-instance NodeId. Point the instance method's
-                // MethodDeclarationId at that declaration so the SDK's
-                // NodeState.FindMethod resolves both forms to this handler.
-                fileNode.Close.MethodDeclarationId = new NodeId(_cWoTCloseAndUpdateType, WoTConNamespaceIndex);
+                // WoT-Con §6.3.10: WoTAssetFileType inherits the mandatory 0:FileType
+                // methods (Close discards an upload) and adds a separate CloseAndUpdate
+                // (applies it). Close keeps its FileType declaration; CloseAndUpdate gets a
+                // unique per-asset NodeId and points at its WoTAssetFileType declaration
+                // (ns=WoT-Con;i=111), so OPC UA Part 4 §5.12.2.2 (Table 59) type-declaration
+                // calls resolve through NodeState.FindMethod to this handler.
+                fileNode.Close.MethodDeclarationId = MethodIds.FileType_Close;
+
+                MethodState closeAndUpdate = _nodeFactory.CreateMethod(fileNode, "CloseAndUpdate", WoTConNamespaceIndex);
+                closeAndUpdate.NodeId = New(SystemContext, closeAndUpdate);
+                closeAndUpdate.MethodDeclarationId = new NodeId(_cWoTCloseAndUpdateType, WoTConNamespaceIndex);
+                closeAndUpdate.OnCallMethod2Async = fileManager.OnCloseAndUpdateCallAsync;
+                closeAndUpdate.InputArguments = _nodeFactory.CreateMethodArguments(
+                    closeAndUpdate,
+                    ["FileHandle"],
+                    ["The handle of the previously opened file."],
+                    [new ExpandedNodeId(DataTypes.UInt32)],
+                    true,
+                    false,
+                    New(SystemContext, null));
 
                 await AddPredefinedNodeAsync(asset, cancellationToken).ConfigureAwait(false);
 

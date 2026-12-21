@@ -467,6 +467,8 @@ UA Edge Translator can be controlled through the use of just 2 OPC UA methods (a
 * CreateAsset(assetName) - Creates an asset node and an OPC UA File API node below the asset node (which can be used to upload the WoT Thing Description), returning the node ID of the newly created asset node on success.
 * DeleteAsset(assetNodeId) - deletes a configured asset.
 
+The File API node is the asset's `WoTFile` (type `WoTAssetFileType`, a subtype of `FileType`). To upload a Thing Description, call `Open` with mode `6` (write and erase existing), `Write` the document in one or more chunks, and then call `CloseAndUpdate` with the file handle: it parses the Thing Description, onboards the asset and saves it as `settings/<name>.jsonld`. The standard `Close` method releases the handle and discards an upload without changing the asset. `CloseAndUpdate` returns `Bad_InvalidState` for a handle that was not opened for writing. The `NodesetFileUpload` file below `WoTAssetConnectionManagement` is a plain `FileType`, so there `Close` applies the upload and stores the nodeset in `nodesets/`.
+
 ### Asset name rules
 
 An asset is always named after the `name` field of its Thing Description, whatever its `*.jsonld` file in `settings/` is called; that name also names the asset's OPC UA node, its namespace URI, the file the asset is persisted as (`settings/<name>.jsonld`) and, for the [WoT Connectivity 1.1 registry](#wot-connectivity-11-registry-preview), the registry resource each file in `settings/` is imported as. A Thing Description without a `name` falls back to its `title` for the registry resource. Asset names supplied to `CreateAsset` / `CreateAssetForEndpoint` and the `name` field of every Thing Description (uploaded, imported or placed in `settings/`) must:

@@ -19,6 +19,11 @@ using System.Threading.Tasks;
         private bool _writing = false;
         private uint _nextHandle = 1;
 
+        // WoTAssetFileType (WoT-Con §6.3.10) separates the two closes: 0:Close
+        // discards an upload and WoTCon:CloseAndUpdate applies it. A plain FileType
+        // (NodesetFileUpload) has only 0:Close, so there Close applies the upload.
+        private readonly bool _closeDiscardsUpload;
+
         private const string _cWotCon = "http://opcfoundation.org/UA/WoT-Con/";
 
         private const uint _cWoTAssetManagement = 31;
@@ -49,10 +54,11 @@ using System.Threading.Tasks;
             public bool Writing;
         }
 
-        public FileManager(UANodeManager nodeManager, FileState file)
+        public FileManager(UANodeManager nodeManager, FileState file, bool closeDiscardsUpload = false)
         {
             _nodeManager = nodeManager;
             _file = file;
+            _closeDiscardsUpload = closeDiscardsUpload;
             _file.Size.Value = 0;
             if (_file.LastModifiedTime != null) _file.LastModifiedTime.Value = DateTime.MinValue;
             _file.Writable.Value = false;
@@ -65,9 +71,55 @@ using System.Threading.Tasks;
             _file.GetPosition.OnCall = new GetPositionMethodStateMethodCallHandler(OnGetPosition);
             _file.SetPosition.OnCall = new SetPositionMethodStateMethodCallHandler(OnSetPosition);
             _file.Close.OnCallAsync = OnCloseAsync;
-            _file.Close.DisplayName = new Opc.Ua.LocalizedText("CloseAndUpdate");
-            ushort WoTConNamespaceIndex = (ushort)_nodeManager.Server.NamespaceUris.GetIndex(_cWotCon);
-            _file.Close.BrowseName = new QualifiedName("CloseAndUpdate", WoTConNamespaceIndex);
+        }
+
+        /// <summary>
+        /// Handler for the WoTAssetFileType <c>CloseAndUpdate</c> method: closes a
+        /// handle opened for writing and applies the uploaded Thing Description.
+        /// </summary>
+        public async ValueTask<ServiceResult> OnCloseAndUpdateCallAsync(
+            ISystemContext context,
+            MethodState method,
+            NodeId objectId,
+            ArrayOf<Variant> inputArguments,
+            List<Variant> outputArguments,
+            CancellationToken cancellationToken)
+        {
+            if (inputArguments.Count < 1)
+            {
+                return StatusCodes.BadArgumentsMissing;
+            }
+
+            if (inputArguments[0].AsBoxedObject() is not uint fileHandle)
+            {
+                return StatusCodes.BadTypeMismatch;
+            }
+
+            lock (_handles)
+            {
+                if (!_handles.TryGetValue(fileHandle, out Handle open))
+                {
+                    return StatusCodes.BadInvalidArgument;
+                }
+
+                if (open.SessionId != GetSessionId(context))
+                {
+                    return StatusCodes.BadUserAccessDenied;
+                }
+
+                if (!open.Writing)
+                {
+                    return StatusCodes.BadInvalidState;
+                }
+            }
+
+            ServiceResult authorized = WotCon.AssetManagementAuthorization.Authorize(context, "CloseAndUpdate", mutates: true);
+            if (ServiceResult.IsBad(authorized))
+            {
+                return authorized;
+            }
+
+            return await OnCloseAndUpdateAsync(context, method, objectId, fileHandle, cancellationToken).ConfigureAwait(false);
         }
 
         public void Dispose()
@@ -306,10 +358,9 @@ using System.Threading.Tasks;
             uint fileHandle,
             CancellationToken cancellationToken)
         {
-            // Only closing a writable handle updates assets. A read handle has nothing to
-            // apply, so it is simply released - without authorization, so any client can
-            // always release its own read handle.
-            bool writing;
+            // A read handle has nothing to apply, and on a WoTAssetFileType Close discards
+            // an upload (CloseAndUpdate applies it), so both are simply released - without
+            // authorization, so any client can always release its own handle.
             lock (_handles)
             {
                 if (!_handles.TryGetValue(fileHandle, out Handle open))
@@ -322,9 +373,13 @@ using System.Threading.Tasks;
                     return new CloseMethodStateResult { ServiceResult = StatusCodes.BadUserAccessDenied };
                 }
 
-                writing = open.Writing;
-                if (!writing)
+                if (!open.Writing || _closeDiscardsUpload)
                 {
+                    if (open.Writing)
+                    {
+                        _writing = false;
+                    }
+
                     _handles.Remove(fileHandle);
                     UpdateOpenCount();
                     open.Stream.Dispose();
@@ -332,7 +387,7 @@ using System.Threading.Tasks;
                 }
             }
 
-            ServiceResult authorized = WotCon.AssetManagementAuthorization.Authorize(context, "CloseAndUpdate", mutates: true);
+            ServiceResult authorized = WotCon.AssetManagementAuthorization.Authorize(context, "Close", mutates: true);
             if (ServiceResult.IsBad(authorized))
             {
                 return new CloseMethodStateResult { ServiceResult = authorized };

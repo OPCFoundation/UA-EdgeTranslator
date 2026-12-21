@@ -459,7 +459,7 @@ namespace Opc.Ua.Edge.Translator.Tests.Integration
             Assert.False(file.IsNull, "NodesetFileUpload was not found.");
 
             NodeId open = await ResolveChildAsync(file, "Open").ConfigureAwait(false);
-            NodeId close = await ResolveChildAsync(file, "CloseAndUpdate").ConfigureAwait(false);
+            NodeId close = await ResolveChildAsync(file, "Close").ConfigureAwait(false);
 
             IList<object> opened = await CallMethodAsync(file, open, new object[] { (byte)1 }).ConfigureAwait(false);
             uint handle = Convert.ToUInt32(opened[0], System.Globalization.CultureInfo.InvariantCulture);
