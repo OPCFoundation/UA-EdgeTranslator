@@ -1,23 +1,23 @@
 Summary
-  Generated on: 12/21/2026 - 13:58:31
-  Coverage date: 12/21/2026 - 13:58:28
+  Generated on: 12/21/2026 - 14:57:24
+  Coverage date: 12/21/2026 - 14:57:20
   Parser: Cobertura
   Assemblies: 18
   Classes: 226
   Files: 156
   Line coverage: 85.6%
-  Covered lines: 22262
-  Uncovered lines: 3741
-  Coverable lines: 26003
-  Total lines: 63826
-  Branch coverage: 76.3% (14284 of 18714)
-  Covered branches: 14284
-  Total branches: 18714
-  Method coverage: 93.2% (2391 of 2565)
-  Full method coverage: 66.2% (1700 of 2565)
-  Covered methods: 2391
+  Covered lines: 22294
+  Uncovered lines: 3737
+  Coverable lines: 26031
+  Total lines: 63894
+  Branch coverage: 76.3% (14292 of 18730)
+  Covered branches: 14292
+  Total branches: 18730
+  Method coverage: 93.2% (2392 of 2566)
+  Full method coverage: 66.2% (1700 of 2566)
+  Covered methods: 2392
   Fully covered methods: 1700
-  Total methods: 2565
+  Total methods: 2566
 
 BACNetDriver                                                           87.3%
   Opc.Ua.Edge.Translator.ProtocolDrivers.BACNetAsset                   75.5%
@@ -182,7 +182,7 @@ SNMP                                                                   85.9%
   Opc.Ua.Edge.Translator.ProtocolDrivers.SnmpValueCodec                75.7%
   Opc.Ua.Edge.Translator.ProtocolDrivers.SnmpVariableException         87.5%
 
-UAEdgeTranslator                                                         83%
+UAEdgeTranslator                                                       83.1%
   Opc.Ua.Cloud.ConsoleTelemetry                                        98.7%
   Opc.Ua.Cloud.Library.Models.Category                                  100%
   Opc.Ua.Cloud.Library.Models.Nodeset                                   100%
@@ -214,7 +214,7 @@ UAEdgeTranslator                                                         83%
   Opc.Ua.Edge.Translator.Diagnostics.NodeMappingInfo                    100%
   Opc.Ua.Edge.Translator.Diagnostics.TelemetryCounters                  100%
   Opc.Ua.Edge.Translator.DriverLoadContext                             84.2%
-  Opc.Ua.Edge.Translator.FileManager                                   81.5%
+  Opc.Ua.Edge.Translator.FileManager                                   86.2%
   Opc.Ua.Edge.Translator.Generation.BindingExamples                     100%
   Opc.Ua.Edge.Translator.Generation.CopilotThingDescriptionGenerator      0%
   Opc.Ua.Edge.Translator.Generation.ThingDescriptionAgentTools         96.9%
@@ -258,7 +258,7 @@ UAEdgeTranslator                                                         83%
   Opc.Ua.Edge.Translator.TlsServerCertificates                         65.3%
   Opc.Ua.Edge.Translator.TranslatorSettings                            87.1%
   Opc.Ua.Edge.Translator.UACloudLibraryClient                          89.8%
-  Opc.Ua.Edge.Translator.UANodeManager                                 77.8%
+  Opc.Ua.Edge.Translator.UANodeManager                                 77.9%
   Opc.Ua.Edge.Translator.UANodeManagerFactory                           100%
   Opc.Ua.Edge.Translator.UAServer                                      97.4%
   Opc.Ua.Edge.Translator.VariantConversion                             93.7%
@@ -272,11 +272,11 @@ UAEdgeTranslator                                                         83%
   Opc.Ua.Edge.Translator.WotCon.DriverWotBindingChannel                90.9%
   Opc.Ua.Edge.Translator.WotCon.DriverWotBindingExecutor               86.8%
   Opc.Ua.Edge.Translator.WotCon.LeasingWotBlobResourceStore            92.7%
-  Opc.Ua.Edge.Translator.WotCon.ObjectTypeMappingRuntimeFactory        91.7%
+  Opc.Ua.Edge.Translator.WotCon.ObjectTypeMappingRuntimeFactory        91.1%
   Opc.Ua.Edge.Translator.WotCon.ProvisioningGate                        100%
   Opc.Ua.Edge.Translator.WotCon.ThingDescriptionCache                    96%
   Opc.Ua.Edge.Translator.WotCon.WotAssetReconnector                      79%
   Opc.Ua.Edge.Translator.WotCon.WotImportNormalizer                    99.3%
   Opc.Ua.Edge.Translator.WotCon.WotMappingTypeModel                    58.7%
-  Opc.Ua.Edge.Translator.WotCon.WotRegistryHost                        88.3%
+  Opc.Ua.Edge.Translator.WotCon.WotRegistryHost                        87.3%
   Opc.Ua.Edge.Translator.WotRegistryHostedService                         0%
