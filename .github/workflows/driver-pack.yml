@@ -294,6 +294,7 @@ jobs:
         uses: docker/setup-buildx-action@v4
 
       - name: Build and push driver pack image
+        id: build
         uses: docker/build-push-action@v7
         with:
           context: .
@@ -302,8 +303,63 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           platforms: linux/amd64,linux/arm64
+          provenance: true
+          sbom: true
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      # Sign the published image keylessly, like the UA Edge Translator image
+      # (docker-publish.yml). cosign was installed above for the allow-list.
+      - name: Sign the published image
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          retry() {
+            local n=1 max=5 delay=15
+            until "$@"; do
+              if [ "$n" -ge "$max" ]; then echo "::error::$1 failed after $n attempts"; return 1; fi
+              echo "::warning::$1 attempt $n/$max failed (Sigstore unavailable?); retrying in ${delay}s"
+              sleep "$delay"; n=$((n + 1)); delay=$((delay * 2))
+            done
+          }
+          for tag in $TAGS; do
+            retry cosign sign --yes "${tag}@${DIGEST}"
+          done
+
+      # Generate a CycloneDX SBOM from the published image and attach it as a
+      # cosign attestation so consumers can verify what's inside.
+      - name: Generate SBOM (syft)
+        uses: anchore/sbom-action@v0
+        with:
+          image: ${{ env.REGISTRY }}/${{ steps.imagename.outputs.value }}@${{ steps.build.outputs.digest }}
+          format: cyclonedx-json
+          output-file: sbom.cdx.json
+          artifact-name: ua-edgetranslator-drivers.cdx.json
+          upload-artifact: true
+          upload-release-assets: false
+
+      - name: Attest SBOM with cosign
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          retry() {
+            local n=1 max=5 delay=15
+            until "$@"; do
+              if [ "$n" -ge "$max" ]; then echo "::error::$1 failed after $n attempts"; return 1; fi
+              echo "::warning::$1 attempt $n/$max failed (Sigstore unavailable?); retrying in ${delay}s"
+              sleep "$delay"; n=$((n + 1)); delay=$((delay * 2))
+            done
+          }
+          for tag in $TAGS; do
+            retry cosign attest --yes \
+              --predicate sbom.cdx.json \
+              --type cyclonedx \
+              "${tag}@${DIGEST}"
+          done
 
   # Windows MSI installers (x64 and x86) of the translator with the driver pack built
   # above. They are built here, not in their own workflow, so they ship exactly the driver
@@ -356,11 +412,44 @@ jobs:
         with:
           subject-path: msi/*.msi
 
+      # CycloneDX SBOM of exactly what the MSI installs: build-msi.ps1 leaves the
+      # self-contained server and the drivers it packed in Installer/obj/stage/<platform>.
+      # The SBOM is named after the MSI (UAEdgeTranslator-<version>-<platform>.cdx.json).
+      - name: Name the MSI SBOM
+        id: msisbom
+        shell: pwsh
+        run: |
+          $msi = Get-ChildItem -Path msi -Filter 'UAEdgeTranslator-*-${{ matrix.platform }}.msi' | Select-Object -First 1
+          if (-not $msi) { throw 'No MSI found in msi/.' }
+          $version = $msi.BaseName -replace '^UAEdgeTranslator-', '' -replace '-${{ matrix.platform }}$', ''
+          "file=msi/$($msi.BaseName).cdx.json" >> $env:GITHUB_OUTPUT
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Generate MSI SBOM (syft)
+        uses: anchore/sbom-action@v0
+        env:
+          SYFT_SOURCE_NAME: UA Edge Translator (${{ matrix.platform }} MSI)
+          SYFT_SOURCE_VERSION: ${{ steps.msisbom.outputs.version }}
+        with:
+          path: Installer/obj/stage/${{ matrix.platform }}
+          format: cyclonedx-json
+          output-file: ${{ steps.msisbom.outputs.file }}
+          upload-artifact: false
+          upload-release-assets: false
+
+      - name: Attest MSI SBOM
+        uses: actions/attest@v4
+        with:
+          subject-path: msi/*.msi
+          sbom-path: ${{ steps.msisbom.outputs.file }}
+
       - name: Upload MSI
         uses: actions/upload-artifact@v7
         with:
           name: msi-${{ matrix.platform }}
-          path: msi/*.msi
+          path: |
+            msi/*.msi
+            msi/*.cdx.json
           if-no-files-found: error
 
   # Hosts the MSIs on GitHub: attached to the release of a v* tag (created if needed), and
@@ -397,7 +486,7 @@ jobs:
           if ! gh release view "$tag" > /dev/null 2>&1; then
             gh release create "$tag" --title "$tag" --generate-notes --verify-tag
           fi
-          gh release upload "$tag" msi/*.msi --clobber
+          gh release upload "$tag" msi/*.msi msi/*.cdx.json --clobber
 
       - name: Update the rolling pre-release
         if: github.ref == 'refs/heads/main'
@@ -405,9 +494,9 @@ jobs:
           set -euo pipefail
           tag=windows-installer-latest
           gh release delete "$tag" --cleanup-tag --yes || true
-          gh release create "$tag" msi/*.msi \
+          gh release create "$tag" msi/*.msi msi/*.cdx.json \
             --prerelease \
             --latest=false \
             --target "${{ github.sha }}" \
             --title "Windows installer (latest main build)" \
-            --notes "Windows MSI installers of UA Edge Translator built from ${{ github.sha }} (run ${{ github.run_number }}). Use the x86 MSI for the OPC Classic (DA/AE/HDA) drivers, otherwise the x64 MSI. See https://github.com/${{ github.repository }}#installing-on-windows-msi."
+            --notes "Windows MSI installers of UA Edge Translator built from ${{ github.sha }} (run ${{ github.run_number }}), each with its CycloneDX SBOM (*.cdx.json). Use the x86 MSI for the OPC Classic (DA/AE/HDA) drivers, otherwise the x64 MSI. See https://github.com/${{ github.repository }}#installing-on-windows-msi."

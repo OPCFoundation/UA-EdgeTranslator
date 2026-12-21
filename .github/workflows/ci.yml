@@ -59,6 +59,32 @@ jobs:
       - name: Restore
         run: dotnet restore UAEdgeTranslator.sln
 
+      # CycloneDX SBOM of the NuGet dependency graph of every shipped project of the
+      # solution (test projects excluded), from the restore above. Generated on every
+      # build, pull requests included; the tool is pinned in .config/dotnet-tools.json.
+      - name: Generate dependency SBOM (CycloneDX)
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          set -euo pipefail
+          dotnet tool restore
+          version="$(dotnet msbuild UAServer/UAEdgeTranslator.csproj -getProperty:FileVersion -p:BuildNumber=${{ github.run_number }})"
+          dotnet CycloneDX UAEdgeTranslator.sln \
+            --exclude-test-projects \
+            --disable-package-restore \
+            --output sbom \
+            --filename ua-edgetranslator.cdx.json \
+            --output-format Json \
+            --set-name "UA Edge Translator" \
+            --set-version "$version"
+
+      - name: Upload dependency SBOM
+        if: matrix.os == 'ubuntu-latest'
+        uses: actions/upload-artifact@v7
+        with:
+          name: sbom-dependencies
+          path: sbom/ua-edgetranslator.cdx.json
+          if-no-files-found: error
+
       - name: Build
         run: dotnet build UAEdgeTranslator.sln -c Release --no-restore
 
