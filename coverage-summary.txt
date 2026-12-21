@@ -1,23 +1,23 @@
 Summary
-  Generated on: 12/21/2026 - 15:30:13
-  Coverage date: 12/21/2026 - 15:30:09
+  Generated on: 12/21/2026 - 18:55:19
+  Coverage date: 12/21/2026 - 18:55:16
   Parser: Cobertura
   Assemblies: 18
   Classes: 226
   Files: 156
   Line coverage: 85.6%
-  Covered lines: 22296
-  Uncovered lines: 3735
-  Coverable lines: 26031
-  Total lines: 63894
-  Branch coverage: 76.3% (14296 of 18730)
-  Covered branches: 14296
-  Total branches: 18730
-  Method coverage: 93.2% (2392 of 2566)
-  Full method coverage: 66.2% (1701 of 2566)
-  Covered methods: 2392
-  Fully covered methods: 1701
-  Total methods: 2566
+  Covered lines: 22335
+  Uncovered lines: 3743
+  Coverable lines: 26078
+  Total lines: 64021
+  Branch coverage: 76.3% (14325 of 18766)
+  Covered branches: 14325
+  Total branches: 18766
+  Method coverage: 93.2% (2397 of 2571)
+  Full method coverage: 66.2% (1703 of 2571)
+  Covered methods: 2397
+  Fully covered methods: 1703
+  Total methods: 2571
 
 BACNetDriver                                                           87.3%
   Opc.Ua.Edge.Translator.ProtocolDrivers.BACNetAsset                   75.5%
@@ -155,7 +155,7 @@ Rockwell                                                               89.5%
   Opc.Ua.Edge.Translator.ProtocolDrivers.RockwellAsset                   96%
   Opc.Ua.Edge.Translator.ProtocolDrivers.RockwellProtocolDriver        84.6%
 
-Siemens                                                                91.2%
+Siemens                                                                91.1%
   Opc.Ua.Edge.Translator.Models.S7Address                                87%
   Opc.Ua.Edge.Translator.Models.S7ConnectionTerms                      96.5%
   Opc.Ua.Edge.Translator.Models.S7Controllers                          93.1%
@@ -164,7 +164,7 @@ Siemens                                                                91.2%
   Opc.Ua.Edge.Translator.Models.S7Form                                 91.6%
   Opc.Ua.Edge.Translator.Models.S7MemoryAreas                          68.7%
   Opc.Ua.Edge.Translator.ProtocolDrivers.SiemensAsset                  94.8%
-  Opc.Ua.Edge.Translator.ProtocolDrivers.SiemensProtocolDriver         94.8%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.SiemensProtocolDriver         94.2%
 
 SNMP                                                                   85.9%
   Opc.Ua.Edge.Translator.ProtocolDrivers.SnmpAction                     100%
@@ -214,7 +214,7 @@ UAEdgeTranslator                                                       83.1%
   Opc.Ua.Edge.Translator.Diagnostics.NodeMappingInfo                    100%
   Opc.Ua.Edge.Translator.Diagnostics.TelemetryCounters                  100%
   Opc.Ua.Edge.Translator.DriverLoadContext                             84.2%
-  Opc.Ua.Edge.Translator.FileManager                                   86.2%
+  Opc.Ua.Edge.Translator.FileManager                                   85.9%
   Opc.Ua.Edge.Translator.Generation.BindingExamples                     100%
   Opc.Ua.Edge.Translator.Generation.CopilotThingDescriptionGenerator      0%
   Opc.Ua.Edge.Translator.Generation.ThingDescriptionAgentTools         96.9%
@@ -258,7 +258,7 @@ UAEdgeTranslator                                                       83.1%
   Opc.Ua.Edge.Translator.TlsServerCertificates                         65.3%
   Opc.Ua.Edge.Translator.TranslatorSettings                            87.1%
   Opc.Ua.Edge.Translator.UACloudLibraryClient                          89.8%
-  Opc.Ua.Edge.Translator.UANodeManager                                 77.9%
+  Opc.Ua.Edge.Translator.UANodeManager                                   78%
   Opc.Ua.Edge.Translator.UANodeManagerFactory                           100%
   Opc.Ua.Edge.Translator.UAServer                                      97.4%
   Opc.Ua.Edge.Translator.VariantConversion                             93.7%
