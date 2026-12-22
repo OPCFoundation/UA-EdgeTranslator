@@ -12,6 +12,7 @@ namespace Opc.Ua.Edge.Translator.Tests.Integration
     using System.Net;
     using System.Net.Sockets;
     using System.Reflection;
+    using System.Runtime.ExceptionServices;
     using System.Threading.Tasks;
     using Xunit;
 
@@ -85,7 +86,7 @@ namespace Opc.Ua.Edge.Translator.Tests.Integration
     /// to produce them.
     /// </summary>
     [Collection(WorkingDirectoryCollection.Name)]
-    public sealed class OPCUADriverTests : IClassFixture<OPCUADriverServer>
+    public sealed partial class OPCUADriverTests : IClassFixture<OPCUADriverServer>
     {
         private const string GdsEndpointVariable = "OPC_UA_GDS_ENDPOINT_URL";
         private const string UsernameVariable = "OPCUA_CLIENT_USERNAME";
@@ -139,19 +140,21 @@ namespace Opc.Ua.Edge.Translator.Tests.Integration
 
         [Theory]
         [InlineData("http://127.0.0.1:4840")]
-        [InlineData("opc.tcp://127.0.0.1")]
+        [InlineData("opc.tcp://127.0.0.1:")]
+        [InlineData("opc.tcp://:4840")]
         [InlineData("opc.tcp://127.0.0.1:4840/UA/Server")]
         public async Task Browsing_an_endpoint_that_is_not_opc_tcp_host_and_port_is_rejected(string endpoint)
         {
             Exception ex = await Assert.ThrowsAsync<Exception>(
                 () => new OPCUAProtocolDriver().BrowseAndGenerateTDAsync("asset", endpoint)).ConfigureAwait(false);
 
-            Assert.Contains("opc.tcp://ipaddress:port", ex.Message, StringComparison.Ordinal);
+            Assert.Contains("opc.tcp://ipaddress[:port]", ex.Message, StringComparison.Ordinal);
         }
 
         [Theory]
         [InlineData("http://127.0.0.1:4840")]
-        [InlineData("opc.tcp://127.0.0.1")]
+        [InlineData("opc.tcp://127.0.0.1:")]
+        [InlineData("opc.tcp://:4840")]
         [InlineData("opc.tcp://127.0.0.1:4840/UA/Server")]
         public async Task Connecting_an_asset_whose_base_is_not_opc_tcp_host_and_port_is_rejected(string endpoint)
         {
@@ -160,7 +163,46 @@ namespace Opc.Ua.Edge.Translator.Tests.Integration
             Exception ex = await Assert.ThrowsAsync<Exception>(
                 () => new OPCUAProtocolDriver().CreateAndConnectAssetAsync(td)).ConfigureAwait(false);
 
-            Assert.Contains("opc.tcp://ipaddress:port", ex.Message, StringComparison.Ordinal);
+            Assert.Contains("opc.tcp://ipaddress[:port]", ex.Message, StringComparison.Ordinal);
+        }
+
+        [Theory]
+        [InlineData("opc.tcp://127.0.0.1", "127.0.0.1", 4840)]
+        [InlineData("opc.tcp://plc/", "plc", 4840)]
+        [InlineData("opc.tcp://plc:4841", "plc", 4841)]
+        [InlineData("opc.tcp://plc:4841/", "plc", 4841)]
+        public void An_endpoint_without_a_port_uses_the_default_opc_ua_port(string endpoint, string host, int port)
+        {
+            Assert.True(OPCUAProtocolDriver.TryParseEndpoint(endpoint, out string parsedHost, out int parsedPort));
+
+            Assert.Equal((host, port), (parsedHost, parsedPort));
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("")]
+        [InlineData("opc.tcp://")]
+        [InlineData("opc.tcp://plc:")]
+        [InlineData("opc.tcp://plc:0")]
+        [InlineData("opc.tcp://plc:65536")]
+        [InlineData("opc.tcp://plc:-1")]
+        [InlineData("opc.tcp:plc:4840")]
+        [InlineData("opc.tcp://plc:4840/UA/Server")]
+        [InlineData("http://plc:4840")]
+        public void An_endpoint_in_another_format_is_not_parsed(string endpoint)
+        {
+            Assert.False(OPCUAProtocolDriver.TryParseEndpoint(endpoint, out string host, out int port));
+
+            Assert.Equal((null, 0), (host, port));
+        }
+
+        [Fact]
+        public async Task The_identity_of_an_endpoint_in_another_format_is_rejected()
+        {
+            ArgumentException ex = await Assert.ThrowsAsync<ArgumentException>(
+                () => new OPCUAProtocolDriver().GetAssetIdentityAsync("opc.tcp://plc:4840/UA/Server")).ConfigureAwait(false);
+
+            Assert.Contains("default port 4840", ex.Message, StringComparison.Ordinal);
         }
 
         [Fact]
@@ -434,6 +476,144 @@ namespace Opc.Ua.Edge.Translator.Tests.Integration
             (PasswordVariable, null)).ConfigureAwait(false);
         }
 
+        // ---------------------------------------------------------------- user identity endpoint selection
+
+        [Fact]
+        public void The_endpoint_selected_by_security_is_kept_when_it_accepts_the_identity()
+        {
+            EndpointDescription selected = Endpoint(MessageSecurityMode.SignAndEncrypt, UserTokenType.Anonymous, UserTokenType.UserName);
+            EndpointDescription sign = Endpoint(MessageSecurityMode.Sign, UserTokenType.UserName);
+
+            (EndpointDescription endpoint, UserTokenType tokenType) = SelectIdentityEndpoint(selected, [selected, sign], UserTokenType.UserName, allowUnsecure: false);
+
+            Assert.Same(selected, endpoint);
+            Assert.Equal(UserTokenType.UserName, tokenType);
+        }
+
+        [Fact]
+        public void A_secured_endpoint_accepting_the_user_name_is_preferred_to_an_unsecured_one()
+        {
+            EndpointDescription selected = Endpoint(MessageSecurityMode.SignAndEncrypt, UserTokenType.Anonymous);
+            EndpointDescription sign = Endpoint(MessageSecurityMode.Sign, UserTokenType.UserName);
+            EndpointDescription none = Endpoint(MessageSecurityMode.None, UserTokenType.UserName);
+
+            (EndpointDescription endpoint, UserTokenType tokenType) = SelectIdentityEndpoint(selected, [none, selected, sign], UserTokenType.UserName, allowUnsecure: true);
+
+            Assert.Same(sign, endpoint);
+            Assert.Equal(UserTokenType.UserName, tokenType);
+        }
+
+        [Fact]
+        public void An_unsecured_endpoint_accepting_the_identity_is_used_when_unsecure_connections_are_allowed()
+        {
+            EndpointDescription selected = Endpoint(MessageSecurityMode.SignAndEncrypt, UserTokenType.UserName);
+            EndpointDescription none = Endpoint(MessageSecurityMode.None, UserTokenType.Anonymous);
+
+            (EndpointDescription endpoint, UserTokenType tokenType) = SelectIdentityEndpoint(selected, [selected, none], UserTokenType.Anonymous, allowUnsecure: true);
+
+            Assert.Same(none, endpoint);
+            Assert.Equal(UserTokenType.Anonymous, tokenType);
+        }
+
+        [Fact]
+        public void An_anonymous_session_to_a_server_requiring_a_user_name_is_rejected_with_a_clear_status()
+        {
+            EndpointDescription selected = Endpoint(MessageSecurityMode.SignAndEncrypt, UserTokenType.UserName);
+            EndpointDescription sign = Endpoint(MessageSecurityMode.Sign, UserTokenType.UserName, UserTokenType.Certificate);
+
+            ServiceResultException ex = Assert.Throws<ServiceResultException>(
+                () => SelectIdentityEndpoint(selected, [selected, sign], UserTokenType.Anonymous, allowUnsecure: true));
+
+            Assert.Equal((StatusCode)StatusCodes.BadIdentityTokenRejected, ex.StatusCode);
+            Assert.Contains("accepts no Anonymous user identity on its endpoints (offered: SignAndEncrypt: UserName; Sign: UserName/Certificate)", ex.Message, StringComparison.Ordinal);
+            Assert.Contains(OPCUAAsset.UsernameVariable, ex.Message, StringComparison.Ordinal);
+            Assert.Contains(OPCUAAsset.PasswordVariable, ex.Message, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void A_rejected_identity_on_the_translators_own_server_hints_at_a_wrong_address()
+        {
+            EndpointDescription selected = Endpoint(MessageSecurityMode.SignAndEncrypt, UserTokenType.UserName);
+            selected.Server = new ApplicationDescription { ApplicationUri = _server.Server.App.ApplicationConfiguration.ApplicationUri };
+
+            ServiceResultException ex = Assert.Throws<ServiceResultException>(
+                () => SelectIdentityEndpoint(selected, [selected], UserTokenType.Anonymous, allowUnsecure: true));
+
+            Assert.Equal((StatusCode)StatusCodes.BadIdentityTokenRejected, ex.StatusCode);
+            Assert.Contains($"is a UA Edge Translator ({_server.Server.App.ApplicationConfiguration.ApplicationUri}), possibly this one", ex.Message, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void A_rejected_identity_on_another_server_gives_no_wrong_address_hint()
+        {
+            EndpointDescription selected = Endpoint(MessageSecurityMode.SignAndEncrypt, UserTokenType.UserName);
+            selected.Server = new ApplicationDescription { ApplicationUri = "urn:plc" };
+
+            ServiceResultException ex = Assert.Throws<ServiceResultException>(
+                () => SelectIdentityEndpoint(selected, [selected], UserTokenType.Anonymous, allowUnsecure: true));
+
+            Assert.DoesNotContain("UA Edge Translator", ex.Message, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void An_anonymous_session_a_server_accepts_only_without_security_names_the_variable_allowing_it()
+        {
+            EndpointDescription selected = Endpoint(MessageSecurityMode.SignAndEncrypt, UserTokenType.UserName);
+            EndpointDescription none = Endpoint(MessageSecurityMode.None, UserTokenType.Anonymous);
+
+            ServiceResultException ex = Assert.Throws<ServiceResultException>(
+                () => SelectIdentityEndpoint(selected, [selected, none], UserTokenType.Anonymous, allowUnsecure: false));
+
+            Assert.Equal((StatusCode)StatusCodes.BadIdentityTokenRejected, ex.StatusCode);
+            Assert.Contains("accepts the Anonymous user identity only without security (offered: SignAndEncrypt: UserName; None: Anonymous)", ex.Message, StringComparison.Ordinal);
+            Assert.Contains(OPCUAAsset.AllowUnsecureVariable, ex.Message, StringComparison.Ordinal);
+            Assert.Contains(OPCUAAsset.UsernameVariable, ex.Message, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void A_configured_user_name_falls_back_to_anonymous_when_the_server_accepts_no_user_name()
+        {
+            EndpointDescription selected = Endpoint(MessageSecurityMode.SignAndEncrypt, UserTokenType.Anonymous);
+
+            (EndpointDescription endpoint, UserTokenType tokenType) = SelectIdentityEndpoint(selected, [selected], UserTokenType.UserName, allowUnsecure: false);
+
+            Assert.Same(selected, endpoint);
+            Assert.Equal(UserTokenType.Anonymous, tokenType);
+        }
+
+        [Fact]
+        public void A_configured_user_name_the_server_accepts_only_without_security_is_not_replaced_by_anonymous()
+        {
+            EndpointDescription selected = Endpoint(MessageSecurityMode.SignAndEncrypt, UserTokenType.Anonymous);
+            EndpointDescription none = Endpoint(MessageSecurityMode.None, UserTokenType.UserName);
+
+            ServiceResultException ex = Assert.Throws<ServiceResultException>(
+                () => SelectIdentityEndpoint(selected, [selected, none], UserTokenType.UserName, allowUnsecure: false));
+
+            Assert.Equal((StatusCode)StatusCodes.BadIdentityTokenRejected, ex.StatusCode);
+            Assert.Contains("accepts the UserName user identity only without security (offered: SignAndEncrypt: Anonymous; None: UserName)", ex.Message, StringComparison.Ordinal);
+            Assert.Contains(OPCUAAsset.AllowUnsecureVariable, ex.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain(OPCUAAsset.PasswordVariable, ex.Message, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public async Task Updating_the_description_of_a_configured_endpoint_keeps_its_discovered_endpoints()
+        {
+            // The driver relies on this to switch to an endpoint accepting the identity while
+            // the session still compares the discovered endpoints with those of CreateSession.
+            ApplicationConfiguration configuration = _server.Server.App.ApplicationConfiguration;
+            EndpointDescription selected = await CoreClientUtils.SelectEndpointAsync(configuration, _server.Server.EndpointUrl, false, _server.Server.Telemetry).ConfigureAwait(false);
+            ConfiguredEndpoint configured = new(null, selected, EndpointConfiguration.Create(configuration));
+            EndpointDescription[] discovered = configured.DiscoveryEndpoints.ToArray();
+            Assert.NotEmpty(discovered);
+
+            EndpointDescription other = Endpoint(MessageSecurityMode.None, UserTokenType.Anonymous);
+            configured.Update(other);
+
+            Assert.Equal(other.EndpointUrl, configured.Description.EndpointUrl);
+            Assert.Equal(discovered, configured.DiscoveryEndpoints.ToArray());
+        }
+
         [Fact]
         public async Task Connecting_to_a_port_without_a_server_fails()
         {
@@ -529,6 +709,9 @@ namespace Opc.Ua.Edge.Translator.Tests.Integration
         [InlineData(10UL, "UInt64", 10UL)]
         [InlineData((byte)200, "Byte", (byte)200)]
         [InlineData(new byte[] { 0xFE }, "SByte", (sbyte)-2)]
+        [InlineData((sbyte)-29, "SByte", (sbyte)-29)]
+        [InlineData((sbyte)-29, "Short", (short)-29)]
+        [InlineData((sbyte)-29, "Integer", -29)]
         [InlineData("text", "String", "text")]
         public async Task A_read_value_is_converted_to_the_tag_type(object served, string type, object expected)
         {
@@ -619,6 +802,40 @@ namespace Opc.Ua.Edge.Translator.Tests.Integration
             Assert.Equal(2.5f, VariantConversion.ToClrValue(written.Value.WrappedValue));
         }
 
+        [Fact]
+        public async Task A_write_is_sent_as_the_numeric_type_of_the_variable()
+        {
+            List<WriteValue> written = new();
+            int dataTypeReads = 0;
+            OPCUAAsset asset = AssetWith(OPCUAFakeSession.Wrap(_server.Session, (name, args) =>
+            {
+                if (name == "ReadAsync" && args.Length == 5 && args[3] is ArrayOf<ReadValueId> toRead && toRead[0].AttributeId == Attributes.DataType)
+                {
+                    dataTypeReads++;
+                    return new ReadResponse { ResponseHeader = new ResponseHeader(), Results = new ArrayOf<DataValue>(new[] { new DataValue(Variant.From(DataTypeIds.SByte)) }) };
+                }
+
+                if (name == "WriteAsync" && args.Length == 3 && args[1] is ArrayOf<WriteValue> nodes)
+                {
+                    written.Add(nodes[0]);
+                    return new WriteResponse { ResponseHeader = new ResponseHeader(), Results = new ArrayOf<StatusCode>(new[] { (StatusCode)StatusCodes.Good }) };
+                }
+
+                return OPCUAFakeSession.PassThrough;
+            }));
+            AssetTag tag = Tag("ns=1;s=Offset", "Short");
+
+            await asset.WriteAsync(tag, "-29").ConfigureAwait(false);
+            await asset.WriteAsync(tag, "127").ConfigureAwait(false);
+
+            Assert.Equal(new object[] { (sbyte)-29, (sbyte)127 }, written.Select(w => VariantConversion.ToClrValue(w.Value.WrappedValue)));
+            Assert.Equal(1, dataTypeReads);
+
+            ArgumentException ex = await Assert.ThrowsAsync<ArgumentException>(() => asset.WriteAsync(tag, "200")).ConfigureAwait(false);
+            Assert.Contains("SByte", ex.Message, StringComparison.Ordinal);
+            Assert.Equal(2, written.Count);
+        }
+
         // ---------------------------------------------------------------- browse
 
         [Fact]
@@ -653,12 +870,14 @@ namespace Opc.Ua.Edge.Translator.Tests.Integration
 
         [Theory]
         [InlineData(BuiltInType.Boolean, TypeEnum.Boolean, TypeString.Boolean)]
-        [InlineData(BuiltInType.SByte, TypeEnum.Integer, TypeString.Byte)]
+        [InlineData(BuiltInType.SByte, TypeEnum.Integer, TypeString.Short)]
         [InlineData(BuiltInType.Byte, TypeEnum.Integer, TypeString.Byte)]
         [InlineData(BuiltInType.Int16, TypeEnum.Integer, TypeString.Short)]
-        [InlineData(BuiltInType.UInt16, TypeEnum.Integer, TypeString.Short)]
+        [InlineData(BuiltInType.UInt16, TypeEnum.Integer, TypeString.UnsignedShort)]
         [InlineData(BuiltInType.Int32, TypeEnum.Integer, TypeString.Integer)]
-        [InlineData(BuiltInType.UInt64, TypeEnum.Integer, TypeString.Integer)]
+        [InlineData(BuiltInType.UInt32, TypeEnum.Integer, TypeString.UnsignedInt)]
+        [InlineData(BuiltInType.Int64, TypeEnum.Integer, TypeString.Long)]
+        [InlineData(BuiltInType.UInt64, TypeEnum.Integer, TypeString.UnsignedLong)]
         [InlineData(BuiltInType.Float, TypeEnum.Number, TypeString.Float)]
         [InlineData(BuiltInType.Double, TypeEnum.Number, TypeString.Double)]
         [InlineData(BuiltInType.String, TypeEnum.String, TypeString.String)]
@@ -892,6 +1111,38 @@ namespace Opc.Ua.Edge.Translator.Tests.Integration
 
         private static T GetField<T>(OPCUAAsset asset, string name) => (T)typeof(OPCUAAsset).GetField(name, PrivateInstance)!.GetValue(asset);
 
+        private (EndpointDescription Endpoint, UserTokenType TokenType) SelectIdentityEndpoint(
+            EndpointDescription selected,
+            EndpointDescription[] endpoints,
+            UserTokenType tokenType,
+            bool allowUnsecure)
+        {
+            MethodInfo select = typeof(OPCUAAsset).GetMethod("SelectEndpoint", BindingFlags.Static | BindingFlags.NonPublic)!;
+            try
+            {
+                return ((EndpointDescription, UserTokenType))select.Invoke(null, [
+                    _server.Server.App.ApplicationConfiguration, "opc.tcp://plc:4840", selected, (ArrayOf<EndpointDescription>)endpoints, tokenType, allowUnsecure])!;
+            }
+            catch (TargetInvocationException ex)
+            {
+                ExceptionDispatchInfo.Capture(ex.InnerException!).Throw();
+                throw;
+            }
+        }
+
+        private static EndpointDescription Endpoint(MessageSecurityMode mode, params UserTokenType[] tokenTypes)
+        {
+            return new EndpointDescription
+            {
+                EndpointUrl = "opc.tcp://plc:4840",
+                SecurityMode = mode,
+                SecurityPolicyUri = mode == MessageSecurityMode.None ? SecurityPolicies.None : SecurityPolicies.Basic256Sha256,
+                SecurityLevel = (byte)mode,
+                TransportProfileUri = Profiles.UaTcpTransport,
+                UserIdentityTokens = tokenTypes.Select(t => new UserTokenPolicy(t)).ToArray()
+            };
+        }
+
         private static object Invoke(OPCUAAsset asset, string name, params object[] args)
         {
             return typeof(OPCUAAsset).GetMethod(name, PrivateInstance)!.Invoke(asset, args);
@@ -928,6 +1179,7 @@ namespace Opc.Ua.Edge.Translator.Tests.Integration
             long l => Variant.From(l),
             ulong ul => Variant.From(ul),
             byte by => Variant.From(by),
+            sbyte sb => Variant.From(sb),
             byte[] bytes => Variant.From((ByteString)bytes),
             string text => Variant.From(text),
             _ => throw new ArgumentOutOfRangeException(nameof(value))

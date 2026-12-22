@@ -15,8 +15,9 @@ namespace Opc.Ua.Edge.Translator.Models
         [JsonProperty("op", NullValueHandling = NullValueHandling.Ignore)]
         public Op[] Op { get; set; }
 
-        [JsonProperty("type")]
-        public TypeString Type { get; set; }
+        /// <summary>The type of the value; a form with a <see cref="StructureDefinition"/> has none.</summary>
+        [JsonProperty("type", NullValueHandling = NullValueHandling.Ignore)]
+        public TypeString? Type { get; set; }
 
         [JsonProperty("pollingTime")]
         public long PollingTime { get; set; }
@@ -27,5 +28,12 @@ namespace Opc.Ua.Edge.Translator.Models
         /// </summary>
         [JsonProperty("uav:objectId", NullValueHandling = NullValueHandling.Ignore)]
         public string ObjectId { get; set; }
+
+        /// <summary>
+        /// For a variable of a structure DataType, or an array of one, the layout of the structure; the value is
+        /// then read and written as a whole.
+        /// </summary>
+        [JsonProperty("uav:structureDefinition", NullValueHandling = NullValueHandling.Ignore)]
+        public UAStructureDefinition StructureDefinition { get; set; }
     }
 }

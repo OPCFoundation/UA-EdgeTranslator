@@ -365,6 +365,53 @@ namespace Opc.Ua.Edge.Translator.Tests.Integration
         }
 
         [Fact]
+        public async Task A_node_with_more_than_a_thousand_children_shows_all_of_them()
+        {
+            // An asset onboarded from a large OPC UA server has hundreds of tags and methods. The Explorer browses
+            // without a session, so the server cannot hand out a continuation point: a browse limited to fewer
+            // references than the node has fails as a whole and the asset looked empty.
+            UANodeManager manager = UANodeManager.Instance;
+            ushort ns = (ushort)manager.Server.NamespaceUris.GetIndex("http://opcfoundation.org/UA/EdgeTranslator/");
+            ushort wotConNs = (ushort)manager.Server.NamespaceUris.GetIndex("http://opcfoundation.org/UA/WoT-Con/");
+            NodeId parentId = new(31, wotConNs);
+            NodeState parent = manager.Find(parentId);
+
+            BaseObjectState large = new(null)
+            {
+                NodeId = new NodeId("LargeExplorerAsset", ns),
+                BrowseName = new QualifiedName("LargeExplorerAsset", ns),
+                DisplayName = new LocalizedText("LargeExplorerAsset"),
+                TypeDefinitionId = ObjectTypeIds.BaseObjectType
+            };
+
+            const int count = 1200;
+            for (int i = 0; i < count; i++)
+            {
+                BaseDataVariableState tag = new(large)
+                {
+                    NodeId = new NodeId($"LargeExplorerAsset.Tag{i}", ns),
+                    BrowseName = new QualifiedName($"Tag{i}", ns),
+                    DisplayName = new LocalizedText($"Tag{i}"),
+                    TypeDefinitionId = VariableTypeIds.BaseDataVariableType,
+                    ReferenceTypeId = ReferenceTypeIds.HasComponent,
+                    DataType = DataTypeIds.Int32,
+                    ValueRank = ValueRanks.Scalar
+                };
+                large.AddChild(tag);
+            }
+
+            parent.AddReference(ReferenceTypeIds.Organizes, false, large.NodeId);
+            large.AddReference(ReferenceTypeIds.Organizes, true, parentId);
+            manager.AddPredefinedNodePublic(large);
+
+            IReadOnlyList<AddressSpaceNode> children =
+                await _service.BrowseChildrenAsync(large.NodeId.ToString()).ConfigureAwait(false);
+
+            Assert.Equal(count, children.Count);
+            Assert.All(children, c => Assert.False(c.HasChildren));
+        }
+
+        [Fact]
         public async Task Has_children_is_resolved_accurately_for_leaves_and_branches()
         {
             // The tree only renders an expander when HasChildren is true, so a

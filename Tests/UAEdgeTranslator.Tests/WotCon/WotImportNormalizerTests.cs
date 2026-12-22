@@ -131,6 +131,27 @@ namespace Opc.Ua.Edge.Translator.Tests.WotCon
         }
 
         [Fact]
+        public void An_opc_ua_structure_is_mapped_to_its_structure_type()
+        {
+            JsonObject td = Normalize("""
+                {
+                  "@context": "https://www.w3.org/2022/wot/td/v1.1",
+                  "@type": "Thing",
+                  "id": "urn:plc",
+                  "name": "plc",
+                  "properties": {
+                    "Point": {
+                      "type": "object",
+                      "forms": [ { "href": "nsu=urn:plc;s=Point", "uav:structureDefinition": { "uav:typeName": "Point", "uav:fields": [] } } ]
+                    }
+                  }
+                }
+                """);
+
+            Assert.Equal("nsu=http://opcfoundation.org/UA/plc/;s=PointType", td["properties"]!["Point"]!["uav:mapToType"]!.GetValue<string>());
+        }
+
+        [Fact]
         public void Thing_models_are_not_turned_into_objects()
         {
             JsonObject tm = Normalize("""{ "@context": "https://www.w3.org/2022/wot/td/v1.1", "@type": "tm:ThingModel", "title": "x" }""");

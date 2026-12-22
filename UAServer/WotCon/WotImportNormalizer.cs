@@ -115,7 +115,7 @@ namespace Opc.Ua.Edge.Translator.WotCon
             changed |= AddObjectType(document);
             changed |= AddObjectsFolderAnchor(document);
             changed |= QualifyRelativeTargetNodeIds(document);
-            changed |= MapModbusStructuresToTheirTypes(document);
+            changed |= MapStructuresToTheirTypes(document);
             changed |= MapPropertiesToThemselves(document);
 
             return changed
@@ -298,13 +298,13 @@ namespace Opc.Ua.Edge.Translator.WotCon
         }
 
         /// <summary>
-        /// A Modbus structure or array of structures (<c>modv:structureDefinition</c>) is mapped onto the
-        /// DataType the Modbus driver registers for it in the asset's own namespace (see
-        /// <see cref="ModbusStructureTypes.MapToType"/>). Legacy onboarding sets that mapping only in memory, so
-        /// without it here the registry neither registers the type nor knows the Variable's DataType, and every
-        /// read of the property fails with BadTypeMismatch. An authored <c>uav:mapToType</c> is kept.
+        /// A Modbus or OPC UA structure or array of structures (<c>modv:structureDefinition</c> or
+        /// <c>uav:structureDefinition</c>) is mapped onto the DataType the driver registers for it in the asset's
+        /// own namespace (see <see cref="StructureDataTypes.MapToType"/>). Legacy onboarding sets that mapping only
+        /// in memory, so without it here the registry neither registers the type nor knows the Variable's DataType,
+        /// and every read of the property fails with BadTypeMismatch. An authored <c>uav:mapToType</c> is kept.
         /// </summary>
-        private static bool MapModbusStructuresToTheirTypes(JsonObject document)
+        private static bool MapStructuresToTheirTypes(JsonObject document)
         {
             string thingName = (document["name"] as JsonValue)?.TryGetValue(out string name) == true ? name : null;
             if (string.IsNullOrWhiteSpace(thingName) || document["properties"] is not JsonObject properties)
@@ -321,12 +321,16 @@ namespace Opc.Ua.Edge.Translator.WotCon
                 }
 
                 string typeName = forms.OfType<JsonObject>()
-                    .Select(f => (f["modv:structureDefinition"] as JsonObject)?["modv:typeName"] as JsonValue)
+                    .SelectMany(f => new[]
+                    {
+                        (f["modv:structureDefinition"] as JsonObject)?["modv:typeName"] as JsonValue,
+                        (f["uav:structureDefinition"] as JsonObject)?["uav:typeName"] as JsonValue
+                    })
                     .Select(v => (v != null) && v.TryGetValue(out string t) ? t : null)
                     .FirstOrDefault(t => !string.IsNullOrWhiteSpace(t));
                 if (typeName != null)
                 {
-                    property["uav:mapToType"] = ModbusStructureTypes.MapToType(thingName, typeName);
+                    property["uav:mapToType"] = StructureDataTypes.MapToType(thingName, typeName);
                     changed = true;
                 }
             }

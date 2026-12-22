@@ -28,8 +28,9 @@ namespace Opc.Ua.Edge.Translator.Diagnostics
     /// </summary>
     public sealed class AddressSpaceService
     {
-        // Guard against a pathological/looping address space starving the UI.
-        private const uint _maxReferencesPerNode = 1000;
+        // No limit: the Explorer browses without a session, so the server cannot hand out a continuation point
+        // and a browse of a node with more references than a limit fails with BadNoContinuationPoints as a whole.
+        private const uint _maxReferencesPerNode = 0;
 
         // Bounds the type enumeration behind projection suggestions.
         private const int _maxMappableTypes = 2000;
