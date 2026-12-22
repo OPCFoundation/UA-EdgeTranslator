@@ -59,8 +59,36 @@ namespace Opc.Ua.Edge.Translator.Models
 
     public class Property
     {
+        /// <summary>
+        /// The <see cref="OpcUaType"/> of an unsigned 64-bit integer, or an array of them: an <c>integer</c> is an
+        /// Int64 by default, which cannot hold the upper half of its range.
+        /// </summary>
+        public const string UInt64MapToType = "nsu=http://opcfoundation.org/UA/;i=9";
+
+        private TypeEnum _type;
+
         [JsonProperty("type")]
-        public TypeEnum Type { get; set; }
+        public TypeEnum Type
+        {
+            get => _type;
+            set
+            {
+                _type = value;
+                IsTypeAbsent = false;
+            }
+        }
+
+        /// <summary>
+        /// True when the Thing Description states no <c>type</c>; <see cref="Type"/> is then its
+        /// default, <c>number</c>, and is not written back.
+        /// </summary>
+        [JsonIgnore]
+        public bool IsTypeAbsent { get; set; }
+
+        public bool ShouldSerializeType() => !IsTypeAbsent;
+
+        [OnDeserializing]
+        internal void OnDeserializing(StreamingContext context) => IsTypeAbsent = true;
 
         [JsonProperty("const")]
         public object Const { get; set; }
@@ -118,8 +146,27 @@ namespace Opc.Ua.Edge.Translator.Models
     /// <summary>The data schema of the elements of an <c>array</c> property.</summary>
     public class ArrayItems
     {
+        private TypeEnum _type;
+
         [JsonProperty("type")]
-        public TypeEnum Type { get; set; }
+        public TypeEnum Type
+        {
+            get => _type;
+            set
+            {
+                _type = value;
+                IsTypeAbsent = false;
+            }
+        }
+
+        /// <summary>True when the schema states no <c>type</c>; see <see cref="Property.IsTypeAbsent"/>.</summary>
+        [JsonIgnore]
+        public bool IsTypeAbsent { get; set; }
+
+        public bool ShouldSerializeType() => !IsTypeAbsent;
+
+        [OnDeserializing]
+        internal void OnDeserializing(StreamingContext context) => IsTypeAbsent = true;
 
         /// <summary>The smallest value of a numeric element.</summary>
         [JsonProperty("minimum", NullValueHandling = NullValueHandling.Ignore)]
@@ -293,7 +340,10 @@ namespace Opc.Ua.Edge.Translator.Models
         Object,
 
         [EnumMember(Value = "array")]
-        Array
+        Array,
+
+        [EnumMember(Value = "null")]
+        Null
     };
 
     [JsonConverter(typeof(Newtonsoft.Json.Converters.StringEnumConverter))]

@@ -137,29 +137,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                         continue;
                     }
 
-                    // A structure keeps its fields together: its form describes the layout and its value is an object.
-                    UAForm form = new()
-                    {
-                        Href = node.ExpandedNodeId,
-                        Op = node.ReadOnly
-                            ? [Op.Readproperty, Op.Observeproperty]
-                            : [Op.Readproperty, Op.Observeproperty, Op.Writeproperty],
-                        Type = (node.StructureDefinition == null) ? node.XsdType : null,
-                        PollingTime = 1000,
-                        StructureDefinition = node.StructureDefinition
-                    };
-
-                    Property property = new()
-                    {
-                        Type = node.WoTType,
-                        ReadOnly = node.ReadOnly,
-                        Observable = true,
-                        Items = (node.ItemsType is TypeEnum itemsType) ? new ArrayItems() { Type = itemsType } : null,
-                        MaxItems = node.MaxItems,
-                        Forms = [form]
-                    };
-
-                    td.Properties.Add(node.BrowsePath, property);
+                    td.Properties.Add(node.BrowsePath, CreateProperty(node));
                 }
             }
             catch (Exception ex)
@@ -172,6 +150,33 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             }
 
             return td;
+        }
+
+        /// <summary>The property of the Thing Description for a variable found while browsing.</summary>
+        public static Property CreateProperty(BrowsedNode node)
+        {
+            // A structure keeps its fields together: its form describes the layout and its value is an object.
+            UAForm form = new()
+            {
+                Href = node.ExpandedNodeId,
+                Op = node.ReadOnly
+                    ? [Op.Readproperty, Op.Observeproperty]
+                    : [Op.Readproperty, Op.Observeproperty, Op.Writeproperty],
+                Type = (node.StructureDefinition == null) ? node.XsdType : null,
+                PollingTime = 1000,
+                StructureDefinition = node.StructureDefinition
+            };
+
+            return new Property()
+            {
+                Type = node.WoTType,
+                ReadOnly = node.ReadOnly,
+                Observable = true,
+                OpcUaType = (node.XsdType == TypeString.UnsignedLong) ? Property.UInt64MapToType : null,
+                Items = (node.ItemsType is TypeEnum itemsType) ? new ArrayItems() { Type = itemsType } : null,
+                MaxItems = node.MaxItems,
+                Forms = [form]
+            };
         }
 
         /// <summary>Reports the manufacturer, product name and software version in the BuildInfo of the server.</summary>

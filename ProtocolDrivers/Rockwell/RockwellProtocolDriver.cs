@@ -366,6 +366,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                         Type = WotTypeOf(form.Type.Value),
                         ReadOnly = false,
                         Observable = true,
+                        OpcUaType = primitiveType is EIPTypeString.ULINT or EIPTypeString.LWORD ? Property.UInt64MapToType : null,
                         Forms = [form]
                     };
 

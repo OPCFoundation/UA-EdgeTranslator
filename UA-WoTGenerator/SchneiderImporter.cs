@@ -578,6 +578,7 @@ namespace Opc.Ua.Edge.Translator.Tools
                 Description = description.Length == 0 ? null : description,
                 ReadOnly = false,
                 Observable = true,
+                OpcUaType = type.ModbusType == TypeString.UnsignedLong ? Property.UInt64MapToType : null,
                 Forms = new object[]
                 {
                     CreateForm(offset, Math.Max(type.Registers, 1) * count, entity, JToken.FromObject(type.ModbusType), null, elementCount, type.Registers > 1)

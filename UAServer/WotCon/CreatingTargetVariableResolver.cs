@@ -44,6 +44,12 @@ namespace Opc.Ua.Edge.Translator.WotCon
         /// </summary>
         internal System.Collections.Concurrent.ConcurrentDictionary<string, NodeId> Parents { get; } = new(StringComparer.Ordinal);
 
+        /// <summary>
+        /// The DataType and ValueRank the WoT type of a property, or a <c>uav:mapToType</c> naming
+        /// a built-in DataType, gives an authored target, keyed like <see cref="Parents"/>.
+        /// </summary>
+        internal System.Collections.Concurrent.ConcurrentDictionary<string, (NodeId DataType, int ValueRank)> ValueTypes { get; } = new(StringComparer.Ordinal);
+
         private NodeId ParentOf(WotTargetMappingDescriptor mapping) =>
             mapping.TargetNodeId != null && Parents.TryGetValue(mapping.TargetNodeId, out NodeId parent) && !parent.IsNull
                 ? parent
@@ -218,6 +224,11 @@ namespace Opc.Ua.Edge.Translator.WotCon
             }
 
             NodeId dataType = typeId.IsNull ? DataTypeIds.BaseDataType : typeId;
+            int valueRank = ValueRanks.Scalar;
+            if (string.IsNullOrEmpty(mapping.FieldPath) && ValueTypes.TryGetValue(mapping.TargetNodeId, out (NodeId DataType, int ValueRank) wotType))
+            {
+                (dataType, valueRank) = wotType;
+            }
 
             // Field-by-field mapping needs an encodeable type for the structure. Companion
             // models have none generated, so register a dynamic one from the DataType.
@@ -230,6 +241,7 @@ namespace Opc.Ua.Edge.Translator.WotCon
             }
 
             BaseDataVariableState variable = NewVariable(targetId, new QualifiedName(BrowseNameOf(targetId), targetId.NamespaceIndex), dataType);
+            variable.ValueRank = valueRank;
             builder.Add(variable, ParentOf(mapping));
             Log.Logger.Information(
                 "Created WoT mapping target {NodeId} (DataType {DataType}) for an authored 'uav:mapToNodeId'.",

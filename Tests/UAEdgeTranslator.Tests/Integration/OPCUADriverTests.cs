@@ -894,6 +894,17 @@ namespace Opc.Ua.Edge.Translator.Tests.Integration
             Assert.Equal(xsdType, args[2]);
         }
 
+        [Theory]
+        [InlineData(TypeEnum.Integer, TypeString.UnsignedLong, true)]
+        [InlineData(TypeEnum.Array, TypeString.UnsignedLong, true)]
+        [InlineData(TypeEnum.Integer, TypeString.Long, false)]
+        public void A_browsed_unsigned_64_bit_node_is_mapped_to_UInt64(TypeEnum wotType, TypeString xsdType, bool mapped)
+        {
+            Property property = OPCUAProtocolDriver.CreateProperty(new BrowsedNode { BrowsePath = "Counter", WoTType = wotType, XsdType = xsdType });
+
+            Assert.Equal(mapped ? Property.UInt64MapToType : null, property.OpcUaType);
+        }
+
         // ---------------------------------------------------------------- actions
 
         [Fact]

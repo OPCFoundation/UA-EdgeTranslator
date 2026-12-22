@@ -105,7 +105,10 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             {
                 string url = _baseUrl.TrimEnd('/') + "/" + tag.Address.TrimStart('/');
 
-                using StringContent content = new StringContent(Convert.ToString(value, CultureInfo.InvariantCulture), Encoding.UTF8, "application/json");
+                // JSON booleans are lowercase; .NET formats them as "True" and "False".
+                string body = value is bool flag ? (flag ? "true" : "false") : Convert.ToString(value, CultureInfo.InvariantCulture);
+
+                using StringContent content = new StringContent(body, Encoding.UTF8, "application/json");
                 using HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Put, url) { Content = content };
                 using HttpResponseMessage response = await _client.SendAsync(request, cancellationToken).ConfigureAwait(false);
                 response.EnsureSuccessStatusCode();

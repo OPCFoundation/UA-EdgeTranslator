@@ -342,6 +342,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                 Maximum = maximum,
                 ReadOnly = readOnly,
                 Observable = true,
+                OpcUaType = address.Type is S7DataType.ULINT or S7DataType.LWORD ? Property.UInt64MapToType : null,
                 Forms = [form]
             };
         }

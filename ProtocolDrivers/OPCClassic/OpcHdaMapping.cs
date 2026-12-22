@@ -245,6 +245,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers.OpcClassic
                 Unit = Text(attributes, AttributeEngineeringUnits),
                 ReadOnly = true,
                 Observable = archiving,
+                OpcUaType = type == OpcDaTypes.UI8 ? Property.UInt64MapToType : null,
                 Forms = [form]
             };
         }

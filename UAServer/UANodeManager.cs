@@ -2025,27 +2025,29 @@ namespace Opc.Ua.Edge.Translator
             if (property.Value.Const != null)
             {
                 // create a variable with the constant value
-                BaseDataVariableState variable;
-                if (property.Value.Type == TypeEnum.String)
+                NodeId dataType = WotTypeMapping.ToDataType(property.Value);
+                bool isArray = !property.Value.IsTypeAbsent && property.Value.Type == TypeEnum.Array && property.Value.Const is JArray;
+                bool isUntypedScalar = property.Value.IsTypeAbsent && property.Value.Const is not JToken;
+
+                object value;
+                if ((dataType == DataTypeIds.BaseDataType && !isUntypedScalar) || (dataType == DataTypeIds.String && !isArray && property.Value.Const is JToken))
                 {
-                    variable = _nodeFactory.CreateVariable(parent, property.Key, DataTypes.String, assetNamespaceIndex, false, property.Value.Const.ToString());
+                    // Table 14 has no mapping for objects and for arrays without an items type: expose their JSON text
+                    dataType = DataTypeIds.String;
+                    isArray = false;
+                    value = property.Value.Const.ToString();
                 }
-                else if (property.Value.Type == TypeEnum.Number)
+                else if (!WotTypeMapping.TryConvert(property.Value.Const, dataType, out value))
                 {
-                    variable = _nodeFactory.CreateVariable(parent, property.Key, DataTypes.Double, assetNamespaceIndex, false, Convert.ToDouble(property.Value.Const));
+                    // One bad constant must not keep the rest of the asset from being onboarded.
+                    Log.Logger.Error("The constant value of property {PropertyKey} of asset {AssetName} does not match its type {PropertyType}, so it is left out", property.Key, td.Name, property.Value.Type);
+                    return;
                 }
-                else if (property.Value.Type == TypeEnum.Integer)
+
+                BaseDataVariableState variable = _nodeFactory.CreateVariable(parent, property.Key, dataType, assetNamespaceIndex, false, value);
+                if (isArray)
                 {
-                    variable = _nodeFactory.CreateVariable(parent, property.Key, DataTypes.Int32, assetNamespaceIndex, false, Convert.ToInt32(property.Value.Const));
-                }
-                else if (property.Value.Type == TypeEnum.Boolean)
-                {
-                    variable = _nodeFactory.CreateVariable(parent, property.Key, DataTypes.Boolean, assetNamespaceIndex, false, Convert.ToBoolean(property.Value.Const));
-                }
-                else
-                {
-                    // default to string
-                    variable = _nodeFactory.CreateVariable(parent, property.Key, DataTypes.String, assetNamespaceIndex, false, property.Value.Const.ToString());
+                    variable.ValueRank = ValueRanks.OneDimension;
                 }
 
                 await AddPredefinedNodeAsync(variable).ConfigureAwait(false);
@@ -2075,30 +2077,7 @@ namespace Opc.Ua.Edge.Translator
                         {
                             inputArguentNames[i] = action.Value.Input.Properties.ElementAt(i).Key;
 
-                            if (action.Value.Input.Properties.ElementAt(i).Value.Type == TypeEnum.String)
-                            {
-                                inputArgumentTypes[i] = new ExpandedNodeId(DataTypes.String);
-                            }
-                            else if (action.Value.Input.Properties.ElementAt(i).Value.Type == TypeEnum.Number)
-                            {
-                                inputArgumentTypes[i] = new ExpandedNodeId(DataTypes.Double);
-                            }
-                            else if (action.Value.Input.Properties.ElementAt(i).Value.Type == TypeEnum.Boolean)
-                            {
-                                inputArgumentTypes[i] = new ExpandedNodeId(DataTypes.Boolean);
-                            }
-                            else if (action.Value.Input.Properties.ElementAt(i).Value.Type == TypeEnum.Integer)
-                            {
-                                inputArgumentTypes[i] = new ExpandedNodeId(DataTypes.Int32);
-                            }
-                            else if (action.Value.Input.Properties.ElementAt(i).Value.Type == TypeEnum.Object)
-                            {
-                                inputArgumentTypes[i] = new ExpandedNodeId(DataTypes.ByteString);
-                            }
-                            else
-                            {
-                                inputArgumentTypes[i] = new ExpandedNodeId(DataTypes.String); // default to string
-                            }
+                            inputArgumentTypes[i] = WotTypeMapping.ToArgumentDataType(action.Value.Input.Properties.ElementAt(i).Value);
                         }
 
                         method.InputArguments = _nodeFactory.CreateMethodArguments(method, inputArguentNames, inputArguentNames, inputArgumentTypes, true);
@@ -2114,30 +2093,7 @@ namespace Opc.Ua.Edge.Translator
                         {
                             outputArgumentNames[i] = action.Value.Output.Properties.ElementAt(i).Key;
 
-                            if (action.Value.Output.Properties.ElementAt(i).Value.Type == TypeEnum.String)
-                            {
-                                outputArgumentTypes[i] = new ExpandedNodeId(DataTypes.String);
-                            }
-                            else if (action.Value.Output.Properties.ElementAt(i).Value.Type == TypeEnum.Number)
-                            {
-                                outputArgumentTypes[i] = new ExpandedNodeId(DataTypes.Double);
-                            }
-                            else if (action.Value.Output.Properties.ElementAt(i).Value.Type == TypeEnum.Boolean)
-                            {
-                                outputArgumentTypes[i] = new ExpandedNodeId(DataTypes.Boolean);
-                            }
-                            else if (action.Value.Output.Properties.ElementAt(i).Value.Type == TypeEnum.Integer)
-                            {
-                                outputArgumentTypes[i] = new ExpandedNodeId(DataTypes.Int32);
-                            }
-                            else if (action.Value.Output.Properties.ElementAt(i).Value.Type == TypeEnum.Object)
-                            {
-                                outputArgumentTypes[i] = new ExpandedNodeId(DataTypes.ByteString);
-                            }
-                            else
-                            {
-                                outputArgumentTypes[i] = new ExpandedNodeId(DataTypes.String); // default to string
-                            }
+                            outputArgumentTypes[i] = WotTypeMapping.ToArgumentDataType(action.Value.Output.Properties.ElementAt(i).Value);
                         }
 
                         method.OutputArguments = _nodeFactory.CreateMethodArguments(method, outputArgumentNames, outputArgumentNames, outputArgumentTypes, false, true);
@@ -2236,7 +2192,8 @@ namespace Opc.Ua.Edge.Translator
                 // back through this binding.
                 ReadOnly = true,
                 Observable = true,
-                Forms = tdEvent.Forms
+                Forms = tdEvent.Forms,
+                IsTypeAbsent = true
             };
 
             if (tdEvent.Data is null)
@@ -2268,30 +2225,22 @@ namespace Opc.Ua.Edge.Translator
         }
 
         /// <summary>
-        /// Creates and registers the variable for a WoT property the first time
-        /// one of its forms is processed. A property with several forms (one per
-        /// operation) maps onto a single OPC UA variable, so later forms reuse it.
-        /// </summary>
-        /// <summary>
         /// A variable for an <c>array</c> property: a one-dimensional array of the element
-        /// type its <c>items</c> schema names, sized by <c>maxItems</c> when it is given.
+        /// type its <c>items</c> schema or <c>uav:mapToType</c> names, sized by <c>maxItems</c> when it is given.
         /// </summary>
         private BaseDataVariableState CreateArrayVariable(NodeState parent, string name, Property property, ushort namespaceIndex)
         {
-            NodeId elementType = property.Items?.Type switch
-            {
-                TypeEnum.Boolean => DataTypeIds.Boolean,
-                TypeEnum.Integer => DataTypeIds.Integer,
-                TypeEnum.String => DataTypeIds.String,
-                TypeEnum.Number => DataTypeIds.Number,
-                _ => DataTypeIds.BaseDataType
-            };
+            NodeId elementType = WotTypeMapping.ToDataType(property);
 
             // An array of structures takes the structure's DataType from opcua:type.
             if (property.Items?.Type == TypeEnum.Object && !string.IsNullOrEmpty(property.OpcUaType)
                 && Find(ExpandedNodeId.ToNodeId(ParseExpandedNodeId(property.OpcUaType), Server.NamespaceUris)) is DataTypeState structureType)
             {
                 elementType = structureType.NodeId;
+            }
+            else if (property.Items?.Type != TypeEnum.Object && TryGetCoreScalarDataType(property.OpcUaType, out NodeId mappedType))
+            {
+                elementType = mappedType;
             }
 
             BaseDataVariableState variable = _nodeFactory.CreateVariable(parent, name, elementType, namespaceIndex, !property.ReadOnly);
@@ -2304,6 +2253,11 @@ namespace Opc.Ua.Edge.Translator
             return variable;
         }
 
+        /// <summary>
+        /// Creates and registers the variable for a WoT property the first time
+        /// one of its forms is processed. A property with several forms (one per
+        /// operation) maps onto a single OPC UA variable, so later forms reuse it.
+        /// </summary>
         private async Task AddVariableOnceAsync(string variableId, Func<BaseDataVariableState> create)
         {
             if (_uaVariables.ContainsKey(variableId))
@@ -2458,8 +2412,8 @@ namespace Opc.Ua.Edge.Translator
                             }
                             else
                             {
-                                // OPC UA type info not found, default to float
-                                await AddVariableOnceAsync(variableId, () => _nodeFactory.CreateVariable(assetFolder, variableName, DataTypes.Float, assetNamespaceIndex, !property.Value.ReadOnly)).ConfigureAwait(false);
+                                // OPC UA type info not found, use the WoT type
+                                await AddVariableOnceAsync(variableId, () => _nodeFactory.CreateVariable(assetFolder, variableName, WotTypeMapping.ToDataType(property.Value), assetNamespaceIndex, !property.Value.ReadOnly)).ConfigureAwait(false);
                             }
                         }
                         else
@@ -2503,20 +2457,20 @@ namespace Opc.Ua.Edge.Translator
                     }
                     else
                     {
-                        // no namespace info, default to float
-                        await AddVariableOnceAsync(variableId, () => _nodeFactory.CreateVariable(assetFolder, variableName, DataTypes.Float, assetNamespaceIndex, !property.Value.ReadOnly)).ConfigureAwait(false);
+                        // no namespace info, use the WoT type
+                        await AddVariableOnceAsync(variableId, () => _nodeFactory.CreateVariable(assetFolder, variableName, WotTypeMapping.ToDataType(property.Value), assetNamespaceIndex, !property.Value.ReadOnly)).ConfigureAwait(false);
                     }
                 }
                 else
                 {
-                    // can't parse type info, default to float
-                    await AddVariableOnceAsync(variableId, () => _nodeFactory.CreateVariable(assetFolder, variableName, DataTypes.Float, assetNamespaceIndex, !property.Value.ReadOnly)).ConfigureAwait(false);
+                    // can't parse type info, use the WoT type
+                    await AddVariableOnceAsync(variableId, () => _nodeFactory.CreateVariable(assetFolder, variableName, WotTypeMapping.ToDataType(property.Value), assetNamespaceIndex, !property.Value.ReadOnly)).ConfigureAwait(false);
                 }
             }
             else
             {
-                // no type info, default to float
-                await AddVariableOnceAsync(variableId, () => _nodeFactory.CreateVariable(assetFolder, variableName, DataTypes.Float, assetNamespaceIndex, !property.Value.ReadOnly)).ConfigureAwait(false);
+                // no mapping to an OPC UA type: the WoT type selects the DataType (OPC 10100-1, Table 14)
+                await AddVariableOnceAsync(variableId, () => _nodeFactory.CreateVariable(assetFolder, variableName, WotTypeMapping.ToDataType(property.Value), assetNamespaceIndex, !property.Value.ReadOnly)).ConfigureAwait(false);
             }
 
             // The property's description, such as the PLC comment a driver's browse found, documents its
@@ -2823,7 +2777,7 @@ namespace Opc.Ua.Edge.Translator
             }
 
             NodeId candidate = new(id);
-            if (!Server.TypeTree.IsTypeOf(candidate, DataTypeIds.BaseDataType) || Server.TypeTree.IsTypeOf(candidate, DataTypeIds.Structure))
+            if (!WotTypeMapping.IsElementaryDataType(candidate, Server.TypeTree))
             {
                 return false;
             }
@@ -3088,6 +3042,11 @@ namespace Opc.Ua.Edge.Translator
                     for (int i = 0; i < actionResult.Outputs.Count; i++)
                     {
                         object output = actionResult.Outputs[i];
+                        ArrayOf<Argument> declared = method.OutputArguments?.Value ?? default;
+                        if (!declared.IsNull && i < declared.Count && WotTypeMapping.TryConvert(output, declared[i].DataType, out object typedOutput))
+                        {
+                            output = typedOutput;
+                        }
 
                         // Driver outputs are runtime-typed: see NodeFactory.CreateVariable.
 #pragma warning disable CS0618 // Type or member is obsolete
@@ -3667,6 +3626,12 @@ namespace Opc.Ua.Edge.Translator
             }
             else
             {
+                if (!TryConvertToDataType(variable, ref value, connected))
+                {
+                    SetConversionFailure(variable, connected, sourceTimestamp);
+                    return;
+                }
+
                 // Convert CLR types that are not OPC UA Variant-compatible.
                 if (value is TimeSpan ts)
                 {
@@ -3689,6 +3654,42 @@ namespace Opc.Ua.Edge.Translator
             variable.ClearChangeMasks(SystemContext, true);
         }
 
+        /// <summary>
+        /// Converts a driver value to the DataType of the variable that stores it. Returns false
+        /// when the variable must keep its last value.
+        /// </summary>
+        private static bool TryConvertToDataType(BaseVariableState variable, ref object value, bool connected)
+        {
+            // Without a connection the value is only a placeholder zero, which an array cannot hold.
+            if (!connected && variable.ValueRank >= ValueRanks.OneDimension && value is not Array)
+            {
+                return false;
+            }
+
+            if (!WotTypeMapping.TryConvert(value, variable.DataType, out object converted))
+            {
+                // Report the first failure only: a polled tag repeats it on every read.
+                if (connected && variable.StatusCode.Code != StatusCodes.BadTypeMismatch)
+                {
+                    Log.Logger.Warning(
+                        "Value {Value} ({ValueType}) of {Variable} cannot be represented as {DataType}; keeping the last value.",
+                        value, value.GetType().Name, variable.BrowseName.Name, variable.DataType);
+                }
+
+                return false;
+            }
+
+            value = converted;
+            return true;
+        }
+
+        private void SetConversionFailure(BaseVariableState variable, bool connected, DateTime? sourceTimestamp)
+        {
+            variable.StatusCode = connected ? StatusCodes.BadTypeMismatch : StatusCodes.BadDataUnavailable;
+            variable.Timestamp = sourceTimestamp ?? DateTime.UtcNow;
+            variable.ClearChangeMasks(SystemContext, true);
+        }
+
         private void UpdateUAServerProperty(AssetTag tag, object value, bool connected)
         {
             if (!_uaProperties.TryGetValue(tag.Name, out var property))
@@ -3702,6 +3703,12 @@ namespace Opc.Ua.Edge.Translator
                 property.StatusCode = badQuality;
                 property.Timestamp = sourceTimestamp ?? DateTime.UtcNow;
                 property.ClearChangeMasks(SystemContext, true);
+                return;
+            }
+
+            if (!TryConvertToDataType(property, ref value, connected))
+            {
+                SetConversionFailure(property, connected, sourceTimestamp);
                 return;
             }
 

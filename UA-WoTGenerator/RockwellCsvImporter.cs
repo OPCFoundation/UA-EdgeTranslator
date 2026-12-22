@@ -138,6 +138,7 @@ namespace Opc.Ua.Edge.Translator.Tools
             {
                 form.Type = type;
                 property.Type = WotTypeOf(type);
+                property.OpcUaType = type == EIPTypeString.ULINT || type == EIPTypeString.LWORD ? Property.UInt64MapToType : null;
 
                 if (dimensions != null)
                 {

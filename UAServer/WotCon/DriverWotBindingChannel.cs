@@ -28,13 +28,18 @@ namespace Opc.Ua.Edge.Translator.WotCon
 
         private Func<ValueTask> _release;
 
+        // The DataType values of the property are converted to; null leaves them as the driver returns them.
+        private readonly NodeId _dataType;
+
         /// <param name="release">
         /// Returns this channel's reference to the shared asset connection; called once,
         /// when the channel is disposed.
         /// </param>
-        public DriverWotBindingChannel(WotCompiledForm form, IAsset asset, AssetTag tag, string assetName, Func<bool> isAssetAccessBlocked, Func<ValueTask> release = null)
+        /// <param name="dataType">The DataType of the Variable a property channel feeds, when it is known.</param>
+        public DriverWotBindingChannel(WotCompiledForm form, IAsset asset, AssetTag tag, string assetName, Func<bool> isAssetAccessBlocked, Func<ValueTask> release = null, NodeId dataType = default)
         {
             Form = form;
+            _dataType = dataType;
             _asset = asset;
             _release = release;
             _tag = tag;
@@ -102,6 +107,14 @@ namespace Opc.Ua.Edge.Translator.WotCon
             {
                 return ReadStructure(fields);
             }
+
+            if (!WotTypeMapping.TryConvert(value, _dataType, out object converted))
+            {
+                Log.Logger.Debug("Value of tag {TagName} on asset {AssetId} cannot be represented as {DataType}.", _tag?.Name, _assetName, _dataType);
+                return new WotReadResult(StatusCodes.BadTypeMismatch, DataValue.FromStatusCode(StatusCodes.BadTypeMismatch));
+            }
+
+            value = converted;
 
             return WithServerContext(new WotReadResult(
                 quality ?? StatusCodes.Good,

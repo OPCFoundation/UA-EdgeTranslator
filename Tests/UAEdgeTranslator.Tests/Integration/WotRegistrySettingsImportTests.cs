@@ -3,6 +3,9 @@ namespace Opc.Ua.Edge.Translator.Tests.Integration
     using global::Opc.Ua.WotCon;
     using global::Opc.Ua.WotCon.Server.Registry;
     using Opc.Ua.Edge.Translator.Diagnostics;
+    using Opc.Ua.Edge.Translator.Interfaces;
+    using Opc.Ua.Edge.Translator.Models;
+    using Opc.Ua.Edge.Translator.ProtocolDrivers;
     using Opc.Ua.Edge.Translator.WotCon;
     using Opc.Ua.Server;
     using System;
@@ -192,7 +195,7 @@ namespace Opc.Ua.Edge.Translator.Tests.Integration
             OperationContext context = new(new RequestHeader(), null, RequestType.Write, RequestLifetime.None);
             var write = await server.CurrentInstance.NodeManager.WriteAsync(
                 context,
-                new[] { new WriteValue { NodeId = setpoint, AttributeId = Attributes.Value, Value = new DataValue(new Variant(12.5f)) } },
+                new[] { new WriteValue { NodeId = setpoint, AttributeId = Attributes.Value, Value = new DataValue(new Variant(12.5d)) } },
                 default);
             Assert.True(StatusCode.IsGood(write.Item1[0]), write.Item1[0].ToString());
 
@@ -588,13 +591,115 @@ namespace Opc.Ua.Edge.Translator.Tests.Integration
                 Assert.DoesNotContain(children, c => c.Text == "status");
 
                 // And the target is fed by this Thing's form.
-                Assert.True(StatusCode.IsGood(await WriteValueAsync(server, new NodeId("Status", ns), new Variant(name == "twin-a" ? 1.5f : 2.5f))));
+                Assert.True(StatusCode.IsGood(await WriteValueAsync(server, new NodeId("Status", ns), new Variant(name == "twin-a" ? 1.5d : 2.5d))));
             }
 
             ushort nsA = (ushort)server.CurrentInstance.NamespaceUris.GetIndex("urn:twin-a");
             ushort nsB = (ushort)server.CurrentInstance.NamespaceUris.GetIndex("urn:twin-b");
             Assert.Equal(1.5, Convert.ToDouble((await ReadValueAsync(server, new NodeId("Status", nsA))).WrappedValue.AsBoxedObject(), System.Globalization.CultureInfo.InvariantCulture), 3);
             Assert.Equal(2.5, Convert.ToDouble((await ReadValueAsync(server, new NodeId("Status", nsB))).WrappedValue.AsBoxedObject(), System.Globalization.CultureInfo.InvariantCulture), 3);
+        }
+
+        [Fact]
+        public async Task Registry_properties_follow_the_wot_type_mapping_and_convert_driver_values()
+        {
+            // OPC 10100-1 section 6.3.8, Table 14, applies to a Thing projected from the registry too.
+            await using OpcUaServerFixture fixture = new();
+            StandardServer server = (StandardServer)fixture.App.Server;
+            Program.Drivers.Register(new SeededMockDriver());
+
+            string importFolder = Path.Combine(fixture.WorkingDirectory, "types-import-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(importFolder);
+            await File.WriteAllTextAsync(Path.Combine(importFolder, "types-1.jsonld"), """
+                {
+                  "@context": ["https://www.w3.org/2022/wot/td/v1.1"],
+                  "@type": ["Thing"],
+                  "id": "urn:types-1",
+                  "title": "types-1",
+                  "base": "mock://device-types:1502/1",
+                  "securityDefinitions": { "nosec_sc": { "scheme": "nosec" } },
+                  "security": ["nosec_sc"],
+                  "properties": {
+                    "count": { "type": "integer", "uav:mapToNodeId": "s=Counter", "forms": [ { "href": "/a", "op": ["readproperty"] } ] },
+                    "countAsNumber": { "type": "number", "forms": [ { "href": "/b", "op": ["readproperty", "writeproperty"] } ] },
+                    "whole": { "type": "integer", "forms": [ { "href": "/c", "op": ["readproperty", "writeproperty"] } ] },
+                    "flag": { "type": "boolean", "forms": [ { "href": "/d", "op": ["readproperty", "writeproperty"] } ] },
+                    "label": { "type": "string", "forms": [ { "href": "/e", "op": ["readproperty", "writeproperty"] } ] },
+                    "counts": { "type": "array", "items": { "type": "integer" }, "forms": [ { "href": "/f", "op": ["readproperty", "writeproperty"] } ] },
+                    "pattern": { "type": "integer", "uav:mapToType": "nsu=http://opcfoundation.org/UA/;i=9", "forms": [ { "href": "/g", "op": ["readproperty", "writeproperty"] } ] },
+                    "patternAsFloat": { "type": "integer", "uav:mapToType": "nsu=http://opcfoundation.org/UA/;i=9", "forms": [ { "href": "/h", "op": ["readproperty"] } ] },
+                    "patterns": { "type": "array", "items": { "type": "integer" }, "uav:mapToType": "nsu=http://opcfoundation.org/UA/;i=9", "forms": [ { "href": "/i", "op": ["readproperty", "writeproperty"] } ] }
+                  }
+                }
+                """);
+
+            string storage = Path.Combine(fixture.WorkingDirectory, "wot-registry-" + Guid.NewGuid().ToString("N"));
+            await using WotRegistryHost host = await WotRegistryHost.StartAsync(server, Program.Drivers, storage);
+            await host.ImportSettingsFilesAsync(importFolder, default);
+
+            var refresh = await host.Coordinator.RefreshAsync(new global::Opc.Ua.WotCon.Server.Materialization.WotRefreshRequest());
+            var loaded = Assert.Single(refresh.Results, r => r.ResourceId == "types-1");
+            Assert.True(loaded.LoadState == WoTLoadStateEnum.Active, loaded.Phase + ": " + loaded.Message);
+
+            AddressSpaceService service = new();
+            AddressSpaceNode thing = Assert.Single(await service.BrowseChildrenAsync(global::Opc.Ua.ObjectIds.ObjectsFolder.ToString()), c => c.Text == "types-1 [xRegistry]");
+            var children = await service.BrowseChildrenAsync(thing.Id);
+
+            foreach ((string name, NodeId dataType) in new[]
+            {
+                ("Counter", global::Opc.Ua.DataTypeIds.Int64),
+                ("countAsNumber", global::Opc.Ua.DataTypeIds.Double),
+                ("whole", global::Opc.Ua.DataTypeIds.Int64),
+                ("flag", global::Opc.Ua.DataTypeIds.Boolean),
+                ("label", global::Opc.Ua.DataTypeIds.String),
+                ("counts", global::Opc.Ua.DataTypeIds.Int64),
+                ("pattern", global::Opc.Ua.DataTypeIds.UInt64),
+                ("patternAsFloat", global::Opc.Ua.DataTypeIds.UInt64),
+                ("patterns", global::Opc.Ua.DataTypeIds.UInt64)
+            })
+            {
+                NodeId node = NodeId.Parse(Assert.Single(children, c => c.Text == name).Id);
+                NodeId actual = (await ReadValueAsync(server, node, Attributes.DataType)).WrappedValue.GetNodeId();
+                Assert.True(dataType == actual, $"{name}: {actual}");
+            }
+
+            NodeId whole = NodeId.Parse(Assert.Single(children, c => c.Text == "whole").Id);
+            Assert.True(StatusCode.IsGood(await WriteValueAsync(server, whole, new Variant(5000000000L))));
+            DataValue value = await ReadValueAsync(server, whole);
+            Assert.True(StatusCode.IsGood(value.StatusCode), value.StatusCode.ToString());
+            Assert.Equal(5000000000L, Assert.IsType<long>(VariantConversion.ToClrValue(value.WrappedValue)));
+
+            // The driver returns a Float for the integer property, and text for the boolean.
+            DataValue count = await ReadValueAsync(server, NodeId.Parse(Assert.Single(children, c => c.Text == "Counter").Id));
+            Assert.True(StatusCode.IsGood(count.StatusCode), count.StatusCode.ToString());
+            Assert.Equal(42L, Assert.IsType<long>(VariantConversion.ToClrValue(count.WrappedValue)));
+
+            DataValue flag = await ReadValueAsync(server, NodeId.Parse(Assert.Single(children, c => c.Text == "flag").Id));
+            Assert.Equal(StatusCodes.BadTypeMismatch, flag.StatusCode);
+
+            // uav:mapToType selects UInt64, which holds what an Int64 cannot.
+            NodeId pattern = NodeId.Parse(Assert.Single(children, c => c.Text == "pattern").Id);
+            Assert.True(StatusCode.IsGood(await WriteValueAsync(server, pattern, new Variant(13835058055282163712UL))));
+            Assert.Equal(13835058055282163712UL, Assert.IsType<ulong>(VariantConversion.ToClrValue((await ReadValueAsync(server, pattern)).WrappedValue)));
+
+            NodeId patterns = NodeId.Parse(Assert.Single(children, c => c.Text == "patterns").Id);
+            Assert.True(StatusCode.IsGood(await WriteValueAsync(server, patterns, new Variant(new[] { 1UL, ulong.MaxValue }))));
+            Assert.Equal(new[] { 1UL, ulong.MaxValue }, Assert.IsType<ulong[]>(VariantConversion.ToClrValue((await ReadValueAsync(server, patterns)).WrappedValue)));
+
+            DataValue asFloat = await ReadValueAsync(server, NodeId.Parse(Assert.Single(children, c => c.Text == "patternAsFloat").Id));
+            Assert.Equal(42UL, Assert.IsType<ulong>(VariantConversion.ToClrValue(asFloat.WrappedValue)));
+        }
+
+        private sealed class SeededMockDriver : MockProtocolDriver, IProtocolDriver
+        {
+            public new async Task<AssetConnection> CreateAndConnectAssetAsync(ThingDescription td, System.Threading.CancellationToken cancellationToken = default)
+            {
+                AssetConnection connection = await base.CreateAndConnectAssetAsync(td, cancellationToken).ConfigureAwait(false);
+                ((MockAsset)connection.Asset).Seed("count", 42f);
+                ((MockAsset)connection.Asset).Seed("flag", "maybe");
+                ((MockAsset)connection.Asset).Seed("patternAsFloat", 42f);
+                return connection;
+            }
         }
 
         private static async Task<DataValue> ReadValueAsync(StandardServer server, NodeId nodeId, uint attributeId = Attributes.Value)

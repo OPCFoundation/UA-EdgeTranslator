@@ -520,6 +520,7 @@ namespace Opc.Ua.Edge.Translator.Tests
             Assert.Equal(wotType, (string)property["type"]);
             Assert.Equal(href, (string)form["href"]);
             Assert.Equal(modbusType, (string)form["modv:type"]);
+            Assert.Equal(modbusType == "xsd:unsignedLong" ? Property.UInt64MapToType : null, (string)property["uav:mapToType"]);
             Assert.Equal(entity, (string)form["modv:entity"]);
             Assert.True((bool)form["modv:mostSignificantByte"]);
             Assert.Equal(mostSignificantWord, (bool?)form["modv:mostSignificantWord"]);

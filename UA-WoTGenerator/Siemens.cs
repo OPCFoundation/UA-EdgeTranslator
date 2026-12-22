@@ -1356,6 +1356,7 @@ namespace Opc.Ua.Edge.Translator.Tools
                 Maximum = maximum,
                 ReadOnly = false,
                 Observable = true,
+                OpcUaType = type == S7DataType.ULINT || type == S7DataType.LWORD ? Property.UInt64MapToType : null,
                 Forms = new object[1] { form }
             };
 

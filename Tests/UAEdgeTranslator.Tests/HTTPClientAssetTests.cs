@@ -143,6 +143,21 @@ namespace Opc.Ua.Edge.Translator.Tests
             Assert.StartsWith("application/json", put.ContentType);
         }
 
+        [Theory]
+        [InlineData(true, "true")]
+        [InlineData(false, "false")]
+        [InlineData(42L, "42")]
+        public async Task Booleans_and_integers_are_written_as_json_literals(object value, string expected)
+        {
+            using RecordingHttpServer server = new();
+            server.Respond("PUT", "/enabled", string.Empty);
+            await using HTTPClientAsset asset = await ConnectAsync(server);
+
+            await asset.WriteAsync(Tag("/enabled", "Boolean"), value);
+
+            Assert.Equal(expected, Assert.Single(server.RequestsFor("PUT")).Body);
+        }
+
         [Fact]
         public async Task A_rejected_write_is_logged_and_not_thrown()
         {

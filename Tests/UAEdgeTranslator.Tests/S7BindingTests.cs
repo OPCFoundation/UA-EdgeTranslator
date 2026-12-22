@@ -86,6 +86,17 @@ namespace UAEdgeTranslator.Tests
             Assert.Equal(type, address.Type);
         }
 
+        [Theory]
+        [InlineData("%DB1:0:LWORD", true)]
+        [InlineData("%DB1:0:ULINT", true)]
+        [InlineData("%DB1:0:LINT", false)]
+        public void Only_unsigned_64_bit_addresses_are_mapped_to_UInt64(string text, bool mapped)
+        {
+            Assert.Null(S7Address.TryParse(text, out S7Address address));
+
+            Assert.Equal(mapped ? Property.UInt64MapToType : null, SiemensProtocolDriver.CreateProperty(address, readOnly: false).OpcUaType);
+        }
+
         [Fact]
         public void String_addresses_carry_their_length()
         {

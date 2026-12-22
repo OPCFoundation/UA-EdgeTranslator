@@ -135,6 +135,10 @@ namespace Opc.Ua.Edge.Translator.Tests
             Assert.Equal(TypeEnum.String, array.Items.Type);
             Assert.Equal(TypeEnum.Boolean, OpcHdaMapping.DescribeItem("Flag", new Dictionary<int, object> { [OpcHdaMapping.AttributeDataType] = 11 }).Type);
             Assert.Null(OpcHdaMapping.DescribeItem("Unsupported", new Dictionary<int, object> { [OpcHdaMapping.AttributeDataType] = 13 }));
+
+            Assert.Null(OpcHdaMapping.DescribeItem("Signed", new Dictionary<int, object> { [OpcHdaMapping.AttributeDataType] = 20 }).OpcUaType);
+            Assert.Equal(Property.UInt64MapToType, OpcHdaMapping.DescribeItem("Unsigned", new Dictionary<int, object> { [OpcHdaMapping.AttributeDataType] = 21 }).OpcUaType);
+            Assert.Equal(Property.UInt64MapToType, OpcHdaMapping.DescribeItem("Array", new Dictionary<int, object> { [OpcHdaMapping.AttributeDataType] = 21 | 0x2000 }).OpcUaType);
         }
 
         [Fact]

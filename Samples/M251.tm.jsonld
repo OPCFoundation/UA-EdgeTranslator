@@ -772,6 +772,7 @@
     },
     "Counter_ULINT": {
       "type": "integer",
+      "uav:mapToType": "nsu=http://opcfoundation.org/UA/;i=9",
       "description": "Adds 16#1_0000_0001 every cycle, so both 32-bit halves count (%MW1064..%MW1067)",
       "readOnly": false,
       "observable": true,
@@ -794,6 +795,7 @@
     },
     "Pattern_LWORD": {
       "type": "integer",
+      "uav:mapToType": "nsu=http://opcfoundation.org/UA/;i=9",
       "description": "16#8000_0000_0000_0001 rotated left by one bit every 100 ms (%MW1068..%MW1071)",
       "readOnly": false,
       "observable": true,
@@ -816,6 +818,7 @@
     },
     "Uptime_LTIME": {
       "type": "integer",
+      "uav:mapToType": "nsu=http://opcfoundation.org/UA/;i=9",
       "description": "Uptime_TIME as LTIME, in ns (%MW1072..%MW1075) (LTIME, in nanoseconds)",
       "readOnly": false,
       "observable": true,

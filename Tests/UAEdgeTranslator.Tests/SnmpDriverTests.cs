@@ -509,6 +509,8 @@ namespace Opc.Ua.Edge.Translator.Tests
             ThingDescription td = await new SnmpProtocolDriver().BrowseAndGenerateTDAsync("agent-1", agent.BaseUri + "/1.3.6.1.4.1.9999");
 
             Assert.Equal(["oid_1_3_6_1_4_1_9999_1_0", "oid_1_3_6_1_4_1_9999_2_0"], td.Properties.Keys);
+            Assert.Null(td.Properties["oid_1_3_6_1_4_1_9999_1_0"].OpcUaType);
+            Assert.Equal(Property.UInt64MapToType, td.Properties["oid_1_3_6_1_4_1_9999_2_0"].OpcUaType);
             Assert.Equal(agent.BaseUri, td.Base);
         }
 

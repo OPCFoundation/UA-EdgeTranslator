@@ -67,7 +67,7 @@ namespace Opc.Ua.Edge.Translator.Tests
             public ValueTask DisposeAsync() => default;
         }
 
-        private static IWotBindingChannel NewChannel(IAsset asset, bool blocked = false, Func<ValueTask> release = null, AssetTag tag = null, WotCompiledForm form = null)
+        private static IWotBindingChannel NewChannel(IAsset asset, bool blocked = false, Func<ValueTask> release = null, AssetTag tag = null, WotCompiledForm form = null, NodeId dataType = default)
         {
             Type channelType = typeof(UANodeManager).Assembly.GetType("Opc.Ua.Edge.Translator.WotCon.DriverWotBindingChannel", throwOnError: true);
             tag ??= new() { Name = "speed", Address = "40001", PollingInterval = 250 };
@@ -77,7 +77,7 @@ namespace Opc.Ua.Edge.Translator.Tests
                 channelType,
                 BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance,
                 binder: null,
-                args: new object[] { form, asset, tag, "plc", isBlocked, release },
+                args: new object[] { form, asset, tag, "plc", isBlocked, release, dataType },
                 culture: null);
         }
 
@@ -108,6 +108,16 @@ namespace Opc.Ua.Edge.Translator.Tests
             Assert.True(result.Success);
             Assert.Equal(StatusCodes.Good, result.Status);
             Assert.Equal(42, result.Value.WrappedValue.ClrValue());
+        }
+
+        [Fact]
+        public async Task A_value_is_converted_to_the_data_type_of_its_variable()
+        {
+            WotReadResult converted = await NewChannel(new StubAsset { Read = () => 42f }, dataType: DataTypeIds.Int64).ReadAsync();
+            WotReadResult mismatch = await NewChannel(new StubAsset { Read = () => "n/a" }, dataType: DataTypeIds.Int64).ReadAsync();
+
+            Assert.Equal(42L, converted.Value.WrappedValue.ClrValue());
+            Assert.Equal(StatusCodes.BadTypeMismatch, mismatch.Status);
         }
 
         [Fact]

@@ -182,10 +182,10 @@ namespace Opc.Ua.Edge.Translator.Tests.Integration
         }
 
         [Fact]
-        public async Task Action_with_integer_input_materialises_an_Int32_argument()
+        public async Task Action_with_integer_input_materialises_an_Int64_argument()
         {
             // The seeded "compute" action declares an input property "x" of JSON-schema
-            // type "integer". AddActionsFromWoTFile must map that to a UA Int32 argument
+            // type "integer", which OPC 10100-1 Table 14 maps to Int64
             // (regression: "integer" previously fell through to String).
             NodeId methodId = await ResolveAssetChildNodeIdAsync("seededasset", "compute").ConfigureAwait(false);
 
@@ -214,7 +214,7 @@ namespace Opc.Ua.Edge.Translator.Tests.Integration
             }
 
             Argument xArgument = arguments.First(a => string.Equals(a.Name, "x", StringComparison.Ordinal));
-            Assert.Equal(DataTypeIds.Int32, xArgument.DataType);
+            Assert.Equal(DataTypeIds.Int64, xArgument.DataType);
         }
 
         [Fact]
@@ -247,7 +247,7 @@ namespace Opc.Ua.Edge.Translator.Tests.Integration
             {
                 NodeId = setpointId,
                 AttributeId = Attributes.Value,
-                Value = new DataValue(new Variant(42.5f))
+                Value = new DataValue(new Variant(42.5d))
             };
 
             WriteResponse response = await _session.WriteAsync(
@@ -275,7 +275,7 @@ namespace Opc.Ua.Edge.Translator.Tests.Integration
             int writesBefore = asset.Writes.Count(w => w.TagName == "seededasset:setpoint");
 
             NodeId setpointId = await ResolveAssetChildNodeIdAsync("seededasset", "setpoint").ConfigureAwait(false);
-            WriteResponse response = await WriteValueAsync(setpointId, 17.25f).ConfigureAwait(false);
+            WriteResponse response = await WriteValueAsync(setpointId, 17.25).ConfigureAwait(false);
 
             Assert.True(StatusCode.IsGood(response.Results[0]), $"Write returned {response.Results[0]}");
             var setpointWrites = asset.Writes.Where(w => w.TagName == "seededasset:setpoint").ToList();
@@ -292,7 +292,7 @@ namespace Opc.Ua.Edge.Translator.Tests.Integration
             int writesBefore = asset.Writes.Count;
 
             NodeId temperatureId = await ResolveAssetChildNodeIdAsync("seededasset", "temperature").ConfigureAwait(false);
-            WriteResponse response = await WriteValueAsync(temperatureId, 99.0f).ConfigureAwait(false);
+            WriteResponse response = await WriteValueAsync(temperatureId, 99.0).ConfigureAwait(false);
 
             Assert.False(StatusCode.IsGood(response.Results[0]), $"Write to a read-only tag returned {response.Results[0]}");
             Assert.Equal(writesBefore, asset.Writes.Count);
@@ -317,7 +317,7 @@ namespace Opc.Ua.Edge.Translator.Tests.Integration
                 {
                     NodeId = setpointId,
                     AttributeId = Attributes.Value,
-                    Value = new DataValue(new Variant(33.5f))
+                    Value = new DataValue(new Variant(33.5d))
                 };
 
                 WriteResponse response = await userSession.WriteAsync(
@@ -337,7 +337,7 @@ namespace Opc.Ua.Edge.Translator.Tests.Integration
             }
         }
 
-        private Task<WriteResponse> WriteValueAsync(NodeId nodeId, float value)
+        private Task<WriteResponse> WriteValueAsync(NodeId nodeId, double value)
         {
             WriteValue writeValue = new WriteValue
             {
@@ -432,32 +432,37 @@ namespace Opc.Ua.Edge.Translator.Tests.Integration
             Assert.NotNull(value);
 
             // The base namespace is not owned by the translator's node manager; the
-            // DataType must still resolve instead of falling back to Float.
+            // DataType must still resolve instead of falling back to the WoT type.
+            Assert.Equal(DataTypeIds.Double, await ReadDataTypeAsync(nodeId).ConfigureAwait(false));
+        }
+
+        [Fact]
+        public async Task SeededAsset_property_with_unknown_namespace_falls_back_to_its_wot_type()
+        {
+            // OpcUaType points at a namespace URI the server doesn't know about,
+            // so AddNodeForWoTForm uses the property's WoT type (number).
+            NodeId nodeId = await ResolveAssetChildNodeIdAsync("seededasset", "unknownNamespace").ConfigureAwait(false);
+            Assert.Equal(DataTypeIds.Double, await ReadDataTypeAsync(nodeId).ConfigureAwait(false));
+        }
+
+        [Fact]
+        public async Task SeededAsset_property_with_malformed_OpcUaType_falls_back_to_its_wot_type()
+        {
+            // OpcUaType doesn't match the expected nsu/i|s pattern, so
+            // AddNodeForWoTForm uses the property's WoT type (number).
+            NodeId nodeId = await ResolveAssetChildNodeIdAsync("seededasset", "malformedOpcUaType").ConfigureAwait(false);
+            Assert.Equal(DataTypeIds.Double, await ReadDataTypeAsync(nodeId).ConfigureAwait(false));
+        }
+
+        private async Task<NodeId> ReadDataTypeAsync(NodeId nodeId)
+        {
             ReadResponse readResponse = await _session.ReadAsync(
                 null,
                 0,
                 TimestampsToReturn.Neither,
                 new ArrayOf<ReadValueId>(new[] { new ReadValueId { NodeId = nodeId, AttributeId = Attributes.DataType } }),
                 System.Threading.CancellationToken.None).ConfigureAwait(false);
-            Assert.Equal(DataTypeIds.Double, readResponse.Results[0].WrappedValue.GetNodeId());
-        }
-
-        [Fact]
-        public async Task SeededAsset_property_with_unknown_namespace_falls_back_to_float()
-        {
-            // OpcUaType points at a namespace URI the server doesn't know about,
-            // so AddNodeForWoTForm falls back to creating a Float variable.
-            NodeId nodeId = await ResolveAssetChildNodeIdAsync("seededasset", "unknownNamespace").ConfigureAwait(false);
-            Assert.False(nodeId.IsNull);
-        }
-
-        [Fact]
-        public async Task SeededAsset_property_with_malformed_OpcUaType_falls_back_to_float()
-        {
-            // OpcUaType doesn't match the expected nsu/i|s pattern, so
-            // AddNodeForWoTForm falls back to creating a Float variable.
-            NodeId nodeId = await ResolveAssetChildNodeIdAsync("seededasset", "malformedOpcUaType").ConfigureAwait(false);
-            Assert.False(nodeId.IsNull);
+            return readResponse.Results[0].WrappedValue.GetNodeId();
         }
 
         [Fact]
@@ -656,7 +661,7 @@ namespace Opc.Ua.Edge.Translator.Tests.Integration
                         }
                     },
                     // 2) OpcUaType references an unknown namespace URI. Hits the
-                    //    "no namespace info, default to float" branch at line ~1189.
+                    //    "no namespace info, use the WoT type" branch.
                     ["unknownNamespace"] = new Property
                     {
                         Type = TypeEnum.Number,
@@ -673,8 +678,7 @@ namespace Opc.Ua.Edge.Translator.Tests.Integration
                         }
                     },
                     // 3) OpcUaType is malformed (does not match the nsu/i|s pattern).
-                    //    Hits the "can't parse type info, default to float" branch
-                    //    at line ~1197.
+                    //    Hits the "can't parse type info, use the WoT type" branch.
                     ["malformedOpcUaType"] = new Property
                     {
                         Type = TypeEnum.Number,

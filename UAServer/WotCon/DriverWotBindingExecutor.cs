@@ -111,7 +111,7 @@ namespace Opc.Ua.Edge.Translator.WotCon
                     ? driver.CreateTag(td, rawForm, td.Name, connection.UnitId, form.AffordanceName, null, null)
                     : null;
 
-                return new DriverWotBindingChannel(form, connection.Asset, tag, td.Name, _isAssetAccessBlocked, () => ReleaseAsync(lease));
+                return new DriverWotBindingChannel(form, connection.Asset, tag, td.Name, _isAssetAccessBlocked, () => ReleaseAsync(lease), _thingDescriptions.DataTypeOf(form));
             }
             catch
             {

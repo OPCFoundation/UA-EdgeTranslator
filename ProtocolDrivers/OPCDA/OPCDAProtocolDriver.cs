@@ -367,6 +367,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                 Type = isArray ? TypeEnum.Array : type.SchemaType,
                 ReadOnly = !writable,
                 Observable = readable,
+                OpcUaType = type == OpcDaTypes.UI8 ? Property.UInt64MapToType : null,
                 Minimum = isArray ? null : type.Minimum,
                 Maximum = isArray ? null : type.Maximum,
                 Items = isArray ? new ArrayItems { Type = type.SchemaType, Minimum = type.Minimum, Maximum = type.Maximum } : null,

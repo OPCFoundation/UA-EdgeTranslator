@@ -93,6 +93,8 @@ namespace Opc.Ua.Edge.Translator.Tests
             Assert.Equal(EIPTypeString.WORD, types["Bits16"]);
             Assert.Equal(EIPTypeString.DWORD, types["Bits32"]);
             Assert.Equal(EIPTypeString.LWORD, types["Bits64"]);
+            Assert.Equal(["Bits64", "Word64"], td.Properties.Where(p => p.Value.OpcUaType == Property.UInt64MapToType).Select(p => p.Key).Order());
+            Assert.Null(td.Properties["Big"].OpcUaType);
 
             EIPForm form = FormOf(td.Properties["Counter"]);
             Assert.Equal("Counter", form.Href);

@@ -37,6 +37,28 @@ namespace Opc.Ua.Edge.Translator.WotCon
             }
         }
 
+        // The DataType the values of a property form are converted to; forms of properties
+        // whose Variable keeps its own DataType have no entry.
+        private readonly System.Runtime.CompilerServices.ConditionalWeakTable<global::Opc.Ua.WotCon.Bindings.WotCompiledForm, object> _dataTypeOfForm = new();
+
+        /// <summary>Records the DataType of the Variable <paramref name="form"/> feeds.</summary>
+        public void SetDataType(global::Opc.Ua.WotCon.Bindings.WotCompiledForm form, NodeId dataType)
+        {
+            if (form != null)
+            {
+                _dataTypeOfForm.AddOrUpdate(form, dataType);
+            }
+        }
+
+        /// <summary>
+        /// Returns the DataType recorded for <paramref name="form"/>, or <see cref="NodeId.Null"/>
+        /// when its values are not to be converted.
+        /// </summary>
+        public NodeId DataTypeOf(global::Opc.Ua.WotCon.Bindings.WotCompiledForm form)
+        {
+            return form != null && _dataTypeOfForm.TryGetValue(form, out object dataType) ? (NodeId)dataType : NodeId.Null;
+        }
+
         /// <summary>Returns the registry resource <paramref name="form"/> was planned for, if known.</summary>
         public string ResourceOf(global::Opc.Ua.WotCon.Bindings.WotCompiledForm form)
         {

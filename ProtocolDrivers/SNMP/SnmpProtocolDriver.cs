@@ -334,6 +334,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                     ReadOnly = !writable,
                     Observable = true,
                     Description = oid,
+                    OpcUaType = xsdType == TypeString.UnsignedLong ? Property.UInt64MapToType : null,
                     Forms =
                     [
                         new JObject

@@ -156,6 +156,32 @@ namespace Opc.Ua.Edge.Translator.Tests
             Assert.Null(RockwellCsvImporter.ParseDimensions(text));
         }
 
+        [Fact]
+        public void Unsigned_64_bit_tags_are_mapped_to_UInt64()
+        {
+            string csv = Path.Combine(Path.GetTempPath(), "rockwell-unsigned-" + Guid.NewGuid().ToString("N") + ".csv");
+            File.WriteAllLines(csv, new[]
+            {
+                "TYPE,SCOPE,NAME,DESCRIPTION,DATATYPE,SPECIFIER,ATTRIBUTES",
+                "TAG,,Signed,\"\",\"LINT\",\"\",\"(Constant := false, ExternalAccess := Read/Write)\"",
+                "TAG,,Unsigned,\"\",\"ULINT\",\"\",\"(Constant := false, ExternalAccess := Read/Write)\"",
+                "TAG,,Bits,\"\",\"LWORD[4]\",\"\",\"(Constant := false, ExternalAccess := Read/Write)\""
+            });
+
+            try
+            {
+                var properties = RockwellCsvImporter.Import(csv).ThingModel.Properties;
+
+                Assert.Null(properties["Signed"].OpcUaType);
+                Assert.Equal(Property.UInt64MapToType, properties["Unsigned"].OpcUaType);
+                Assert.Equal(TypeEnum.Array, properties["Bits"].Type);
+                Assert.Equal(Property.UInt64MapToType, properties["Bits"].OpcUaType);
+            }
+            finally
+            {
+                File.Delete(csv);
+            }
+        }
 
         [Fact]
         public void External_access_sets_read_only_and_operations()

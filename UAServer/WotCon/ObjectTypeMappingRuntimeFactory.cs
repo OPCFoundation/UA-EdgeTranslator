@@ -58,9 +58,9 @@ namespace Opc.Ua.Edge.Translator.WotCon
             for (int i = 0; i < bindingPlans.Count; i++)
             {
                 await PlaceMappedTargetsAsync(builder, bindingPlans[i], cancellationToken).ConfigureAwait(false);
-                ShapeArrayProperties(builder, bindingPlans[i]);
+                var dataTypes = ShapeProperties(builder, bindingPlans[i]);
                 rewritten[i] = Rewrite(bindingPlans[i]);
-                RecordResource(rewritten[i]);
+                RecordResource(rewritten[i], dataTypes);
             }
 
             return await _inner.CreateAsync(builder, new ArrayOf<WotBindingPlan>(rewritten), cancellationToken).ConfigureAwait(false);
@@ -201,19 +201,23 @@ namespace Opc.Ua.Edge.Translator.WotCon
         /// data schema is an <c>array</c> holds a whole array, so its Variable is made
         /// one-dimensional (of the <c>items</c> type, sized by <c>maxItems</c>) before the
         /// runtime wires it; otherwise writes of the array are rejected as type mismatches.
+        /// A property without a <c>uav:mapToType</c> gets the DataType of its WoT type,
+        /// as the WoT 1.02 asset does (see <see cref="WotTypeMapping"/>).
         /// </summary>
-        private void ShapeArrayProperties(INodeManagerBuilder builder, WotBindingPlan plan)
+        /// <returns>The DataType, by property name, that driver values are converted to.</returns>
+        private System.Collections.Generic.Dictionary<string, NodeId> ShapeProperties(INodeManagerBuilder builder, WotBindingPlan plan)
         {
+            var dataTypes = new System.Collections.Generic.Dictionary<string, NodeId>(StringComparer.Ordinal);
             if (plan == null || plan.IsDeclarationContext || plan.CompiledForms.IsDefaultOrEmpty
                 || builder.NodeManager is not AsyncCustomNodeManager manager)
             {
-                return;
+                return dataTypes;
             }
 
             Models.ThingDescription td = _thingDescriptions?.GetOrCreate(plan.ResourceXid, string.Empty);
             if (td?.Properties == null)
             {
-                return;
+                return dataTypes;
             }
 
             var shaped = new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
@@ -221,26 +225,69 @@ namespace Opc.Ua.Edge.Translator.WotCon
             {
                 if (form?.AffordanceKind != WotAffordanceKind.Property
                     || !td.Properties.TryGetValue(form.AffordanceName, out Models.Property property)
-                    || property.Type != Models.TypeEnum.Array
                     || !shaped.Add(form.AffordanceName))
                 {
                     continue;
                 }
 
+                bool isArray = property.Type == Models.TypeEnum.Array;
+                bool isMapped = !string.IsNullOrEmpty(form.TargetMapping?.TargetTypeNodeId);
+                bool isField = !string.IsNullOrEmpty(form.TargetMapping?.FieldPath);
+                NodeId mappedType = MappedType(builder, form);
+                bool isElementary = WotTypeMapping.IsElementaryDataType(mappedType, builder.Context.TypeTable);
+                if (!isArray && (isField || (isMapped && !isElementary)))
+                {
+                    continue;
+                }
+
+                // The elements of an array of structures have the mapped structure DataType.
+                NodeId dataType = isElementary || (property.Items?.Type == Models.TypeEnum.Object && !mappedType.IsNull)
+                    ? mappedType
+                    : WotTypeMapping.ToDataType(property);
+                if (!isField && (!isMapped || isElementary))
+                {
+                    dataTypes[form.AffordanceName] = dataType;
+                    if (!string.IsNullOrWhiteSpace(form.TargetMapping?.TargetNodeId))
+                    {
+                        _resolver.ValueTypes[form.TargetMapping.TargetNodeId] = (dataType, isArray ? ValueRanks.OneDimension : ValueRanks.Scalar);
+                    }
+                }
+
                 foreach (NodeState node in PredefinedNodes(manager))
                 {
-                    if (node is BaseVariableState variable && IsTarget(builder, variable, form))
+                    if (node is not BaseVariableState variable || !IsTarget(builder, variable, form))
                     {
-                        NodeId structureType = StructureElementType(builder, form, property);
-                        variable.DataType = structureType.IsNull ? ElementDataType(property.Items?.Type) : structureType;
+                        continue;
+                    }
+
+                    if (isArray)
+                    {
+                        variable.DataType = dataType;
                         variable.ValueRank = ValueRanks.OneDimension;
                         variable.ArrayDimensions = property.MaxItems is int length && length > 0
                             ? new ArrayOf<uint>(new[] { (uint)length })
                             : default;
                     }
+                    else if (IsProjectedDefault(variable.DataType))
+                    {
+                        variable.DataType = dataType;
+                    }
+                    else if (variable.DataType != dataType)
+                    {
+                        // An existing target that declares a specific DataType keeps it.
+                        dataTypes.Remove(form.AffordanceName);
+                    }
                 }
             }
+
+            return dataTypes;
         }
+
+        /// <summary>
+        /// The abstract DataTypes the registry projects <c>number</c>, <c>integer</c> and untyped properties with.
+        /// </summary>
+        private static bool IsProjectedDefault(NodeId dataType) =>
+            dataType.IsNull || dataType == DataTypeIds.Number || dataType == DataTypeIds.Integer || dataType == DataTypeIds.BaseDataType;
 
         /// <summary>
         /// True when <paramref name="variable"/> is the one <paramref name="form"/> feeds:
@@ -266,13 +313,12 @@ namespace Opc.Ua.Edge.Translator.WotCon
         }
 
         /// <summary>
-        /// The structure DataType of an array of structures: the mapping's
-        /// <c>uav:mapToType</c>, or <see cref="NodeId.Null"/> when the elements are not structures or no type is mapped.
+        /// The type the mapping's <c>uav:mapToType</c> names, or <see cref="NodeId.Null"/> without a resolvable one.
         /// </summary>
-        private static NodeId StructureElementType(INodeManagerBuilder builder, WotCompiledForm form, Models.Property property)
+        private static NodeId MappedType(INodeManagerBuilder builder, WotCompiledForm form)
         {
             string typeId = form.TargetMapping?.TargetTypeNodeId;
-            if (property.Items?.Type != Models.TypeEnum.Object || string.IsNullOrWhiteSpace(typeId))
+            if (string.IsNullOrWhiteSpace(typeId))
             {
                 return NodeId.Null;
             }
@@ -285,18 +331,6 @@ namespace Opc.Ua.Edge.Translator.WotCon
             {
                 return NodeId.Null;
             }
-        }
-
-        private static NodeId ElementDataType(Models.TypeEnum? itemType)
-        {
-            return itemType switch
-            {
-                Models.TypeEnum.Boolean => DataTypeIds.Boolean,
-                Models.TypeEnum.Integer => DataTypeIds.Integer,
-                Models.TypeEnum.Number => DataTypeIds.Number,
-                Models.TypeEnum.String => DataTypeIds.String,
-                _ => DataTypeIds.BaseDataType
-            };
         }
 
         private static System.Collections.Generic.IEnumerable<NodeState> PredefinedNodes(AsyncCustomNodeManager manager)
@@ -335,10 +369,10 @@ namespace Opc.Ua.Edge.Translator.WotCon
         }
 
         /// <summary>
-        /// Records the plan's registry resource against each of its final compiled forms;
-        /// the runtime opens channels with exactly these instances.
+        /// Records the plan's registry resource, and the DataType of its property, against each
+        /// of its final compiled forms; the runtime opens channels with exactly these instances.
         /// </summary>
-        private void RecordResource(WotBindingPlan plan)
+        private void RecordResource(WotBindingPlan plan, System.Collections.Generic.Dictionary<string, NodeId> dataTypes)
         {
             if (_thingDescriptions == null || plan == null || plan.CompiledForms.IsDefaultOrEmpty)
             {
@@ -348,6 +382,10 @@ namespace Opc.Ua.Edge.Translator.WotCon
             foreach (WotCompiledForm form in plan.CompiledForms)
             {
                 _thingDescriptions.SetResource(form, plan.ResourceXid);
+                if (form.AffordanceKind == WotAffordanceKind.Property && dataTypes.TryGetValue(form.AffordanceName, out NodeId dataType))
+                {
+                    _thingDescriptions.SetDataType(form, dataType);
+                }
             }
         }
 
