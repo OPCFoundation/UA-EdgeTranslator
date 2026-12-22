@@ -588,6 +588,11 @@ namespace Opc.Ua.Edge.Translator.Models
                 return addressProblem;
             }
 
+            if (!address.Device.IsAvailableOn(settings.Series))
+            {
+                return $"Controllers of the {McSettings.SeriesName(settings.Series)} series do not support the device {address.Device.Name}.";
+            }
+
             if (type.HasValue && McDataTypes.IsString(type.Value) && !address.Length.HasValue)
             {
                 return $"A {Type} needs its declared length, in the href as in D300:{type}(20) or with mcv:length.";
@@ -882,6 +887,12 @@ namespace Opc.Ua.Edge.Translator.Models
             return name != null && s_byName.TryGetValue(name, out device);
         }
 
+        /// <summary>False for a device that controllers of <paramref name="series"/> do not have: ZR on iQ-F.</summary>
+        public bool IsAvailableOn(McSeries series)
+        {
+            return series != McSeries.IqF || Name != "ZR";
+        }
+
         /// <summary>
         /// The radix of the address notation of the device numbers, the notation of GX Works2 and GX Works3, on a
         /// controller of <paramref name="series"/>.
@@ -898,8 +909,8 @@ namespace Opc.Ua.Edge.Translator.Models
 
         /// <summary>
         /// The radix of the device number digits of a request in ASCII code: those of the address notation, except
-        /// that ZR is hexadecimal (decimal on iQ-F), and that X and Y of iQ-F are hexadecimal with <c>ascii</c>
-        /// and octal with <c>asciiOctal</c>.
+        /// that ZR is hexadecimal, and that X and Y of iQ-F are hexadecimal with <c>ascii</c> and octal with
+        /// <c>asciiOctal</c>.
         /// </summary>
         public int AsciiRadix(McSettings settings)
         {
@@ -909,12 +920,7 @@ namespace Opc.Ua.Edge.Translator.Models
                 return settings.DataCode == McDataCode.AsciiOctal ? 8 : 16;
             }
 
-            if (Name == "ZR")
-            {
-                return series == McSeries.IqF ? 10 : 16;
-            }
-
-            return Radix(series);
+            return Name == "ZR" ? 16 : Radix(series);
         }
 
         /// <summary>Writes a device number in the address notation of the device.</summary>
@@ -1429,7 +1435,7 @@ namespace Opc.Ua.Edge.Translator.Models
 
             if (settings.Series == McSeries.IqF && settings.Frame == McFrameFormat.Frame4E)
             {
-                return $"Controllers of the iQ-F series support only the 3E frame, so {FrameTerm} must not be 4E.";
+                return $"Of the frame types of the binding, controllers of the iQ-F series support only the 3E frame, so {FrameTerm} must not be 4E.";
             }
 
             if (settings.DataCode == McDataCode.AsciiOctal && settings.Series != McSeries.IqF)

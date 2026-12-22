@@ -216,14 +216,16 @@ namespace Opc.Ua.Edge.Translator.Tests
                 + "Speed,Word [Signed],VAR_GLOBAL,D10,0,,\"Speed, in rpm\"\n"
                 + "Inputs,Bit(0..7),VAR_GLOBAL,X0,,,\n"
                 + "Elapsed,Word [Signed],VAR_GLOBAL,STN10,,,\n"
-                + "Step,Bit,VAR_GLOBAL,S20,,,\n",
+                + "Step,Bit,VAR_GLOBAL,S20,,,\n"
+                + "Recipe,Word [Signed],VAR_GLOBAL,ZR100,,,\n",
                 new UTF8Encoding(true));
             try
             {
                 GxWorks3LabelImporter.Result result = Assert.IsType<GxWorks3LabelImporter.Result>(GxWorks3LabelImporter.Import(csv, McSeries.IqF));
                 JObject tm = JObject.Parse(GxWorks3LabelImporter.Serialize(result));
 
-                Assert.Empty(result.Skipped);
+                Assert.Equal("Recipe: Controllers of the iQ-F series do not support the device ZR.", Assert.Single(result.Skipped));
+                Assert.Null(tm["properties"]["Recipe"]);
                 Assert.Equal("iQ-F", (string)tm[McSettings.SeriesTerm]);
                 Assert.Equal("./D10:INT", (string)tm["properties"]["Speed"]["forms"][0]["href"]);
                 Assert.Equal("Speed, in rpm", (string)tm["properties"]["Speed"]["description"]);
