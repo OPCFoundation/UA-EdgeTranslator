@@ -141,7 +141,6 @@ namespace UAEdgeTranslator.Tests
         [InlineData("B", 0x2Fu, "iQ-R", "ascii", "B*00002F")]
         [InlineData("ZR", 100u, "Q", "ascii", "ZR000064")]
         [InlineData("ZR", 100u, "iQ-R", "ascii", "ZR000064")]
-        [InlineData("ZR", 100u, "iQ-F", "ascii", "ZR000100")]
         [InlineData("S", 20u, "Q", "ascii", "S*000020")]
         [InlineData("STS", 5u, "Q", "ascii", "SS000005")]
         [InlineData("STC", 5u, "Q", "ascii", "SC000005")]
@@ -449,10 +448,38 @@ namespace UAEdgeTranslator.Tests
             Assert.Null(Form("./D1000000:INT").Validate());
             Assert.Null(Form("./WFFFFFF:INT").Validate(ascii));
 
-            // ZR is hexadecimal in ASCII code, except on iQ-F
+            // ZR is hexadecimal in ASCII code
             Assert.Null(Form("./ZR16777215:INT").Validate(ascii));
-            Assert.Null(Form("./ZR999999:INT").Validate(Settings("3E", "ascii", "iQ-F")));
-            Assert.NotNull(Form("./ZR1000000:INT").Validate(Settings("3E", "ascii", "iQ-F")));
+        }
+
+        [Theory]
+        [InlineData("./ZR100:INT", "{}")]
+        [InlineData("./", """{"mcv:device":"ZR","mcv:deviceNumber":100,"mcv:type":"mcv:INT"}""")]
+        [InlineData("./ZR100", """{"mcv:structureDefinition":""" + Motor + "}")]
+        public void ZR_is_rejected_on_iQ_F_only(string href, string terms)
+        {
+            foreach (string dataCode in new[] { "binary", "ascii", "asciiOctal" })
+            {
+                Assert.Contains("iQ-F series do not support the device ZR", Form(href, terms).Validate(Settings("3E", dataCode, "iQ-F")), StringComparison.Ordinal);
+            }
+
+            foreach (string series in new[] { "iQ-R", "iQ-L", "Q", "L", "QnA" })
+            {
+                Assert.Null(Form(href, terms).Validate(Settings("3E", "binary", series)));
+            }
+        }
+
+        [Fact]
+        public void CreateTag_rejects_ZR_on_iQ_F()
+        {
+            ThingDescription iqF = Td(Base, """ "mcv:series":"iQ-F", """);
+            const string legacy = """{"href":"ZR100?2","op":["readproperty"],"type":"xsd:integer"}""";
+
+            Assert.Throws<ArgumentException>(() => CreateTag(iqF, BindingForm("./ZR100:INT")));
+            Assert.Throws<ArgumentException>(() => CreateTag(iqF, legacy));
+            Assert.NotNull(CreateTag(iqF, BindingForm("./R100:INT")));
+            Assert.NotNull(CreateTag(Td(Base), BindingForm("./ZR100:INT")));
+            Assert.NotNull(CreateTag(Td(Base), legacy));
         }
 
         [Theory]
