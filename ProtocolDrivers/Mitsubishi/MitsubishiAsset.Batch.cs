@@ -24,7 +24,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         private const ushort CommandNotSupported = 0xC059;
 
         // contacts and coils of timers, retentive timers and counters
-        private static readonly HashSet<string> s_singleDevices = new(StringComparer.Ordinal) { "TS", "TC", "SS", "SC", "CS", "CC" };
+        private static readonly HashSet<string> s_singleDevices = new(StringComparer.Ordinal) { "TS", "TC", "STS", "STC", "CS", "CC" };
 
         // tags the controller rejected in a batch, which then use Batch Read and Batch Write until the next connect
         private readonly ConcurrentDictionary<string, bool> _singleTags = new(StringComparer.Ordinal);
@@ -94,7 +94,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
 
                 McAddress address = parsed.Address;
                 McBlock block = ReadBlock(address, out int bitOffset);
-                if (_blockReadRefused || !Batchable(tags[i], address) || (block.Points > McCommands.MaxBlockPoints))
+                if (_blockReadRefused || !Batchable(tags[i], address) || (block.Points > BlockPointLimit))
                 {
                     singles.Add(i);
                     continue;
@@ -103,7 +103,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                 batched.Add(new BatchItem { Index = i, Tag = tags[i], Parsed = parsed, Block = block, BitOffset = bitOffset });
             }
 
-            foreach (Chunk chunk in Pack(batched, write: false))
+            foreach (Chunk chunk in Pack(batched, write: false, BlockPointLimit))
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 ushort[] words;
@@ -197,7 +197,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                     }
                     else
                     {
-                        if (_blockWriteRefused || (address.WordCount + 4 > McCommands.MaxBlockPoints))
+                        if (_blockWriteRefused || (address.WordCount + 4 > BlockPointLimit))
                         {
                             singles.Add(i);
                             continue;
@@ -214,7 +214,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                 }
             }
 
-            foreach (Chunk chunk in Pack(blocks, write: true))
+            foreach (Chunk chunk in Pack(blocks, write: true, BlockPointLimit))
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 List<ushort[]> wordData = new();
@@ -305,11 +305,17 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         }
 
         /// <summary>
+        /// The points of one Multiple Block Batch Read or Write: <see cref="McCommands.MaxBlockPoints"/>, and no
+        /// more than a Batch Read transfers on the series in the data code.
+        /// </summary>
+        private int BlockPointLimit => Math.Min(McCommands.MaxBlockPoints, _settings.MaxWords);
+
+        /// <summary>
         /// Packs blocks into requests of at most <see cref="McCommands.MaxBlocks"/> blocks and
-        /// <see cref="McCommands.MaxBlockPoints"/> points, a write counting four points per block; tags of the
+        /// <paramref name="maxPoints"/> points, a write counting four points per block; tags of the
         /// same block share it.
         /// </summary>
-        private static List<Chunk> Pack(List<BatchItem> items, bool write)
+        private static List<Chunk> Pack(List<BatchItem> items, bool write, int maxPoints)
         {
             List<Chunk> chunks = new();
             Chunk current = new();
@@ -320,7 +326,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                 {
                     int blocks = current.WordBlocks.Count + current.BitBlocks.Count + 1;
                     int points = current.Points + item.Block.Points + (write ? 4 : 0);
-                    if ((blocks > McCommands.MaxBlocks) || (points > McCommands.MaxBlockPoints))
+                    if ((blocks > McCommands.MaxBlocks) || (points > maxPoints))
                     {
                         chunks.Add(current);
                         current = new Chunk();

@@ -69,7 +69,9 @@ namespace UAEdgeTranslator.Tests
         [InlineData("3E", "binary", "Q")]
         [InlineData("4E", "binary", "iQ-R")]
         [InlineData("3E", "ascii", "Q")]
-        [InlineData("4E", "ascii", "iQ-F")]
+        [InlineData("3E", "ascii", "iQ-F")]
+        [InlineData("3E", "asciiOctal", "iQ-F")]
+        [InlineData("3E", "binary", "QnA")]
         public async Task A_batch_is_read_with_one_multiple_block_request(string frame, string dataCode, string series)
         {
             FakeMcPlc plc = new(Settings(frame, dataCode, series));

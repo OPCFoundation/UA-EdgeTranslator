@@ -28,7 +28,10 @@ namespace Opc.Ua.Edge.Translator.Tools
         /// <summary>The base of the Thing Model; the placeholders are filled in on onboarding.</summary>
         public const string BaseTemplate = "mc://{{address}}:{{port}}/";
 
-        /// <summary>The default length of a GX Works3 string, in characters.</summary>
+        /// <summary>
+        /// The default length of a GX Works3 string: 32 single-byte characters, which is 32 bytes for a STRING
+        /// and 32 UTF-16 code units for a WSTRING, the units of <c>mcv:length</c>.
+        /// </summary>
         public const int DefaultStringLength = 32;
 
         private const string LabelNameColumn = "label name";
@@ -88,7 +91,10 @@ namespace Opc.Ua.Edge.Translator.Tools
             /// <summary>The MC protocol data type; null for a structured type or a type the binding has no type for.</summary>
             public McDataType? Type { get; set; }
 
-            /// <summary>The length of a STRING or WSTRING, in characters.</summary>
+            /// <summary>
+            /// The <c>mcv:length</c> of a STRING, in bytes, or of a WSTRING, in UTF-16 code units. GX Works3 declares
+            /// <c>String(n)</c> with n single-byte characters and <c>String [Unicode](n)</c> with n code units, so n is taken as is.
+            /// </summary>
             public int? Length { get; set; }
 
             /// <summary>The number of elements of an array, all dimensions flattened; null for a single value.</summary>

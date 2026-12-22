@@ -134,13 +134,21 @@ namespace UAEdgeTranslator.Tests
         }
 
         [Theory]
-        [InlineData("SM", 400u, "Q", "SM000400")]
-        [InlineData("X", 15u, "Q", "X*00000F")]
-        [InlineData("X", 15u, "iQ-F", "X*000017")]
-        [InlineData("B", 0x2Fu, "iQ-R", "B*00002F")]
-        public void Ascii_device_code_and_number_follow_the_device_notation(string device, uint number, string series, string expected)
+        [InlineData("SM", 400u, "Q", "ascii", "SM000400")]
+        [InlineData("X", 15u, "Q", "ascii", "X*00000F")]
+        [InlineData("X", 15u, "iQ-F", "ascii", "X*00000F")]
+        [InlineData("X", 15u, "iQ-F", "asciiOctal", "X*000017")]
+        [InlineData("B", 0x2Fu, "iQ-R", "ascii", "B*00002F")]
+        [InlineData("ZR", 100u, "Q", "ascii", "ZR000064")]
+        [InlineData("ZR", 100u, "iQ-R", "ascii", "ZR000064")]
+        [InlineData("ZR", 100u, "iQ-F", "ascii", "ZR000100")]
+        [InlineData("S", 20u, "Q", "ascii", "S*000020")]
+        [InlineData("STS", 5u, "Q", "ascii", "SS000005")]
+        [InlineData("STC", 5u, "Q", "ascii", "SC000005")]
+        [InlineData("STN", 5u, "Q", "ascii", "SN000005")]
+        public void Ascii_device_code_and_number_follow_the_device_notation(string device, uint number, string series, string dataCode, string expected)
         {
-            McSettings settings = Settings("3E", "ascii", series);
+            McSettings settings = Settings("3E", dataCode, series);
 
             string frame = Encoding.ASCII.GetString(McFrames.BuildRequest(settings, Route(), 0, 0x0010, McCommands.BatchRead, McCommands.BitUnits, Device(device), number, 1));
 
@@ -259,6 +267,10 @@ namespace UAEdgeTranslator.Tests
         [InlineData("DX10:BOOL", "DX", 0x10u, McDataType.BOOL, null)]
         [InlineData("DY1F:BOOL", "DY", 0x1Fu, McDataType.BOOL, null)]
         [InlineData("ZR100:LREAL", "ZR", 100u, McDataType.LREAL, null)]
+        [InlineData("S20:BOOL", "S", 20u, McDataType.BOOL, null)]
+        [InlineData("STS5:BOOL", "STS", 5u, McDataType.BOOL, null)]
+        [InlineData("STC5:BOOL", "STC", 5u, McDataType.BOOL, null)]
+        [InlineData("STN5:INT", "STN", 5u, McDataType.INT, null)]
         [InlineData("R10:REAL", "R", 10u, McDataType.REAL, null)]
         [InlineData("TN5:INT", "TN", 5u, McDataType.INT, null)]
         [InlineData("TS5:BOOL", "TS", 5u, McDataType.BOOL, null)]
@@ -284,7 +296,9 @@ namespace UAEdgeTranslator.Tests
         [InlineData("d100:INT")]
         [InlineData("D100:int")]
         [InlineData("D100:FLOAT")]
-        [InlineData("S10:BOOL")]
+        [InlineData("SS10:BOOL")]
+        [InlineData("SN5:INT")]
+        [InlineData("S1A:BOOL")]
         [InlineData("Q100:INT")]
         [InlineData("D1A:INT")]
         [InlineData("X1G:BOOL")]
@@ -312,6 +326,29 @@ namespace UAEdgeTranslator.Tests
             Assert.Null(McAddress.TryParse("B1F:BOOL", McSeries.IqF, out _));
         }
 
+        [Fact]
+        public void Retentive_timers_are_named_STS_STC_and_STN()
+        {
+            Assert.Contains("STN5", McAddress.TryParse("SN5:INT", McSeries.Q, out _), StringComparison.Ordinal);
+            Assert.Contains("STS10", McAddress.TryParse("SS10:BOOL", McSeries.Q, out _), StringComparison.Ordinal);
+
+            // legacy hrefs keep the former names
+            Assert.Null(McAddress.TryParseLegacy("sn5", out McDevice device, out uint number));
+            Assert.Equal("STN", device.Name);
+            Assert.Equal(5u, number);
+        }
+
+        [Fact]
+        public void Longest_device_name_wins()
+        {
+            Assert.Null(McAddress.TryParse("SB10:BOOL", McSeries.Q, out McAddress link));
+            Assert.Equal("SB", link.Device.Name);
+            Assert.Null(McAddress.TryParse("STS10:BOOL", McSeries.Q, out McAddress timer));
+            Assert.Equal("STS", timer.Device.Name);
+            Assert.Null(McAddress.TryParse("S10:BOOL", McSeries.Q, out McAddress step));
+            Assert.Equal("S", step.Device.Name);
+        }
+
         // forms
 
         [Fact]
@@ -334,7 +371,7 @@ namespace UAEdgeTranslator.Tests
 
         [Theory]
         [InlineData("./D100:BOOL", "{}", "word device")]
-        [InlineData("./S10:BOOL", "{}", "supported device")]
+        [InlineData("./K10:BOOL", "{}", "supported device")]
         [InlineData("./D100:INT", """{"op":["invokeaction"]}""", "no MC protocol mapping")]
         [InlineData("./D100:INT", """{"op":["unobserveproperty"]}""", "observeproperty")]
         [InlineData("./D100:INT", """{"op":"readproperty"}""", null)]
@@ -357,7 +394,7 @@ namespace UAEdgeTranslator.Tests
         [InlineData("./D100:INT", """{"mcv:device":"W","mcv:deviceNumber":100}""", "different locations")]
         [InlineData("TankLevel", """{"mcv:type":"mcv:INT","mcv:deviceNumber":100}""", "requires mcv:device")]
         [InlineData("TankLevel", """{"mcv:type":"mcv:INT","mcv:device":"D"}""", "mcv:deviceNumber is required")]
-        [InlineData("TankLevel", """{"mcv:type":"mcv:INT","mcv:device":"S","mcv:deviceNumber":1}""", "not supported")]
+        [InlineData("TankLevel", """{"mcv:type":"mcv:INT","mcv:device":"K","mcv:deviceNumber":1}""", "not supported")]
         [InlineData("TankLevel", """{"mcv:type":"mcv:STRING","mcv:device":"D","mcv:deviceNumber":300}""", "mcv:length is required")]
         [InlineData("TankLevel", """{"mcv:type":"mcv:INT"}""", "names no device address")]
         [InlineData("./D0:WSTRING(959)", """{"mcv:type":"mcv:WSTRING"}""", null)]
@@ -411,6 +448,31 @@ namespace UAEdgeTranslator.Tests
             Assert.Contains("ASCII", Form("./D1000000:INT").Validate(ascii), StringComparison.Ordinal);
             Assert.Null(Form("./D1000000:INT").Validate());
             Assert.Null(Form("./WFFFFFF:INT").Validate(ascii));
+
+            // ZR is hexadecimal in ASCII code, except on iQ-F
+            Assert.Null(Form("./ZR16777215:INT").Validate(ascii));
+            Assert.Null(Form("./ZR999999:INT").Validate(Settings("3E", "ascii", "iQ-F")));
+            Assert.NotNull(Form("./ZR1000000:INT").Validate(Settings("3E", "ascii", "iQ-F")));
+        }
+
+        [Theory]
+        [InlineData("iQ-R", "binary", 960, 7168)]
+        [InlineData("Q", "ascii", 960, 3584)]
+        [InlineData("iQ-F", "binary", 960, 3584)]
+        [InlineData("iQ-F", "ascii", 480, 1792)]
+        [InlineData("iQ-F", "asciiOctal", 480, 1792)]
+        [InlineData("QnA", "binary", 480, 3584)]
+        [InlineData("QnA", "ascii", 480, 1792)]
+        public void Transfer_limits_depend_on_series_and_data_code(string series, string dataCode, int words, int bits)
+        {
+            McSettings settings = Settings("3E", dataCode, series);
+            Assert.Equal(words, settings.MaxWords);
+            Assert.Equal(bits, settings.MaxBits);
+
+            Assert.Null(Form("./D0:INT", $$"""{"mcv:elementCount":{{words}}}""").Validate(settings));
+            Assert.Contains($"{words} words", Form("./D0:INT", $$"""{"mcv:elementCount":{{words + 1}}}""").Validate(settings), StringComparison.Ordinal);
+            Assert.Null(Form("./M0:BOOL", $$"""{"mcv:elementCount":{{bits}}}""").Validate(settings));
+            Assert.Contains("does not fit", Form("./M0:BOOL", $$"""{"mcv:elementCount":{{bits + 1}}}""").Validate(settings), StringComparison.Ordinal);
         }
 
         [Fact]
@@ -455,7 +517,7 @@ namespace UAEdgeTranslator.Tests
         [InlineData("D5", "xsd:boolean")]
         [InlineData("D300", "xsd:string")]
         [InlineData("D300?1", "xsd:string")]
-        [InlineData("S10", "xsd:boolean")]
+        [InlineData("K10", "xsd:boolean")]
         [InlineData("Q100?4", "xsd:float")]
         [InlineData("100?4", "xsd:float")]
         [InlineData("D100?3", "xsd:integer")]
@@ -489,6 +551,10 @@ namespace UAEdgeTranslator.Tests
             Assert.Equal(McDataCode.Binary, defaults.DataCode);
             Assert.Equal(1023, defaults.IoNumber);
             Assert.Equal(0, defaults.ModuleStation);
+
+            McSettings octal = McSettings.FromThingDescription(Td(Base, """ "mcv:series":"iQ-F","mcv:dataCode":"asciiOctal", """));
+            Assert.Equal(McDataCode.AsciiOctal, octal.DataCode);
+            Assert.True(octal.IsAscii);
         }
 
         [Theory]
@@ -497,6 +563,9 @@ namespace UAEdgeTranslator.Tests
         [InlineData(""" "mcv:dataCode":"hex", """)]
         [InlineData(""" "mcv:ioNumber":65536, """)]
         [InlineData(""" "mcv:moduleStation":-1, """)]
+        [InlineData(""" "mcv:series":"iQ-F","mcv:frame":"4E", """)]
+        [InlineData(""" "mcv:series":"Q","mcv:dataCode":"asciiOctal", """)]
+        [InlineData(""" "mcv:dataCode":"asciiOctal", """)]
         public void Invalid_thing_terms_are_rejected(string terms)
         {
             Assert.Throws<ArgumentException>(() => McSettings.FromThingDescription(Td(Base, terms)));
@@ -735,7 +804,7 @@ namespace UAEdgeTranslator.Tests
             Assert.True(plc.Bits[("X", 0x1F)]);
 
             await Assert.ThrowsAsync<ArgumentException>(() => asset.ReadAsync(LegacyTag("D5", "Boolean")));
-            await Assert.ThrowsAsync<ArgumentException>(() => asset.ReadAsync(LegacyTag("S10", "Boolean")));
+            await Assert.ThrowsAsync<ArgumentException>(() => asset.ReadAsync(LegacyTag("K10", "Boolean")));
             Assert.Equal(3, plc.Requests.Count);
         }
 
@@ -964,7 +1033,7 @@ namespace UAEdgeTranslator.Tests
         [Fact]
         public async Task Tags_created_by_the_driver_are_served_by_the_asset()
         {
-            ThingDescription td = Td(Base, """ "mcv:series":"iQ-F","mcv:frame":"4E","mcv:dataCode":"ascii", """);
+            ThingDescription td = Td(Base, """ "mcv:series":"iQ-F","mcv:frame":"3E","mcv:dataCode":"asciiOctal", """);
             AssetTag tag = CreateTag(td, BindingForm("./Y17:BOOL"));
             FakeMcPlc plc = new(McSettings.FromThingDescription(td));
             await using MitsubishiAsset asset = new(plc.Client());
@@ -1567,7 +1636,7 @@ namespace UAEdgeTranslator.Tests
             public byte[] Handle(byte[] frame)
             {
                 bool fourE = Settings.Frame == McFrameFormat.Frame4E;
-                bool ascii = Settings.DataCode == McDataCode.Ascii;
+                bool ascii = Settings.IsAscii;
                 ushort serial;
                 int network, station, ioNumber, moduleStation, points;
                 ushort command, subcommand, timer;
@@ -1604,7 +1673,7 @@ namespace UAEdgeTranslator.Tests
 
                     string code = s.Substring(p + 26, 2);
                     device = McDevice.All.Single(d => d.AsciiCode == code);
-                    number = Convert.ToUInt32(s.Substring(p + 28, 6), device.Radix(Settings.Series));
+                    number = Convert.ToUInt32(s.Substring(p + 28, 6), device.AsciiRadix(Settings));
                     points = Hex(s, p + 34, 4);
                     string data = s.Substring(p + 38);
                     if (command == McCommands.BatchWrite)
@@ -1828,7 +1897,7 @@ namespace UAEdgeTranslator.Tests
             private byte[] Respond(ushort serial, int network, int station, int ioNumber, int moduleStation, ushort command, ushort subcommand, ushort endCode, List<ushort> readWords, List<bool> readBits)
             {
                 bool fourE = Settings.Frame == McFrameFormat.Frame4E;
-                if (Settings.DataCode == McDataCode.Ascii)
+                if (Settings.IsAscii)
                 {
                     StringBuilder body = new();
                     body.Append(endCode.ToString("X4", CultureInfo.InvariantCulture));
@@ -1921,7 +1990,7 @@ namespace UAEdgeTranslator.Tests
                     {
                         string code = text.Substring(_position, 2);
                         McDevice device = McDevice.All.Single(d => d.AsciiCode == code);
-                        uint number = Convert.ToUInt32(text.Substring(_position + 2, 6), device.Radix(plc.Settings.Series));
+                        uint number = Convert.ToUInt32(text.Substring(_position + 2, 6), device.AsciiRadix(plc.Settings));
                         _position += 8;
                         return (device, number);
                     }

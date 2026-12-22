@@ -214,7 +214,9 @@ namespace Opc.Ua.Edge.Translator.Tests
                 csv,
                 "Label Name,Data Type,Class,Assign (Device/Label),Initial Value,Constant,Comment\n"
                 + "Speed,Word [Signed],VAR_GLOBAL,D10,0,,\"Speed, in rpm\"\n"
-                + "Inputs,Bit(0..7),VAR_GLOBAL,X0,,,\n",
+                + "Inputs,Bit(0..7),VAR_GLOBAL,X0,,,\n"
+                + "Elapsed,Word [Signed],VAR_GLOBAL,STN10,,,\n"
+                + "Step,Bit,VAR_GLOBAL,S20,,,\n",
                 new UTF8Encoding(true));
             try
             {
@@ -227,6 +229,10 @@ namespace Opc.Ua.Edge.Translator.Tests
                 Assert.Equal("Speed, in rpm", (string)tm["properties"]["Speed"]["description"]);
                 Assert.Equal("./X0:BOOL", (string)tm["properties"]["Inputs"]["forms"][0]["href"]);
                 Assert.True((bool)tm["properties"]["Inputs"]["readOnly"]);
+                Assert.Equal("./STN10:INT", (string)tm["properties"]["Elapsed"]["forms"][0]["href"]);
+                Assert.False((bool)tm["properties"]["Elapsed"]["readOnly"]);
+                Assert.Equal("./S20:BOOL", (string)tm["properties"]["Step"]["forms"][0]["href"]);
+                Assert.False((bool)tm["properties"]["Step"]["readOnly"]);
             }
             finally
             {
@@ -240,6 +246,12 @@ namespace Opc.Ua.Edge.Translator.Tests
         [InlineData("d100", McSeries.IqR, null)]
         [InlineData("Q100", McSeries.IqR, "no supported device")]
         [InlineData("D100Z0", McSeries.IqR, "decimal")]
+        [InlineData("STN10", McSeries.IqR, null)]
+        [InlineData("STS10", McSeries.IqR, null)]
+        [InlineData("STC10", McSeries.IqF, null)]
+        [InlineData("S20", McSeries.IqF, null)]
+        [InlineData("SB1F", McSeries.IqR, null)]
+        [InlineData("SN10", McSeries.IqR, "named STN in this binding")]
         public void Device_assignments_are_read_in_the_notation_of_the_series(string assignment, McSeries series, string problem)
         {
             string result = GxWorks3LabelImporter.ParseAssignment(assignment, series, out McDevice device, out string text);
@@ -248,6 +260,8 @@ namespace Opc.Ua.Edge.Translator.Tests
             {
                 Assert.Null(result);
                 Assert.NotNull(device);
+                Assert.StartsWith(device.Name, text, StringComparison.Ordinal);
+                Assert.True(char.IsDigit(text[device.Name.Length]), "the device name is followed by its number");
                 Assert.Equal(assignment.ToUpperInvariant(), text);
             }
             else

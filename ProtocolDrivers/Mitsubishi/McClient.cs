@@ -111,7 +111,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             ArgumentNullException.ThrowIfNull(route);
             ArgumentNullException.ThrowIfNull(device);
 
-            if (settings.DataCode == McDataCode.Ascii)
+            if (settings.IsAscii)
             {
                 return BuildAsciiRequest(settings, route, serial, timer, command, subcommand, device, number, points, words, bits);
             }
@@ -177,7 +177,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             ArgumentNullException.ThrowIfNull(route);
             ArgumentNullException.ThrowIfNull(points);
 
-            if (settings.DataCode == McDataCode.Ascii)
+            if (settings.IsAscii)
             {
                 StringBuilder text = new();
                 text.Append(Hex(McCommands.RandomWrite, 4)).Append(Hex(McCommands.BitUnits, 4)).Append(Hex((uint)points.Count, 2));
@@ -219,7 +219,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             ArgumentNullException.ThrowIfNull(wordBlocks);
             ArgumentNullException.ThrowIfNull(bitBlocks);
 
-            if (settings.DataCode == McDataCode.Ascii)
+            if (settings.IsAscii)
             {
                 StringBuilder text = new();
                 text.Append(Hex(command, 4)).Append(Hex(McCommands.WordUnits, 4))
@@ -245,7 +245,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             ArgumentNullException.ThrowIfNull(settings);
             ArgumentNullException.ThrowIfNull(route);
 
-            if (settings.DataCode == McDataCode.Ascii)
+            if (settings.IsAscii)
             {
                 StringBuilder text = new();
                 text.Append(Hex(McCommands.ReadCpuModel, 4)).Append(Hex(0, 4));
@@ -262,14 +262,14 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         public static McCpuModel DecodeCpuModel(McSettings settings, ReadOnlySpan<byte> data)
         {
             ArgumentNullException.ThrowIfNull(settings);
-            int codeLength = settings.DataCode == McDataCode.Ascii ? 4 : 2;
+            int codeLength = settings.IsAscii ? 4 : 2;
             if (data.Length != 16 + codeLength)
             {
                 throw new InvalidDataException($"The controller answered Read CPU model name with {data.Length} bytes instead of {16 + codeLength}.");
             }
 
             string name = Encoding.ASCII.GetString(data.Slice(0, 16)).Trim('\0', ' ');
-            ushort code = settings.DataCode == McDataCode.Ascii
+            ushort code = settings.IsAscii
                 ? (ushort)ParseHex(Encoding.ASCII.GetString(data.Slice(16, 4)).AsSpan())
                 : (ushort)(data[16] | (data[17] << 8));
             return new McCpuModel(name, code);
@@ -329,13 +329,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         private static void AppendAsciiDevice(StringBuilder text, McSettings settings, McDevice device, uint number)
         {
             ArgumentNullException.ThrowIfNull(device);
-            string digits = device.FormatNumber(number, settings.Series);
-            if (digits.Length > 6)
-            {
-                throw new ArgumentOutOfRangeException(nameof(number), $"The device number {digits} of {device.Name} does not fit in the six characters of ASCII code.");
-            }
-
-            text.Append(device.AsciiCode).Append(digits.PadLeft(6, '0'));
+            text.Append(device.AsciiCode).Append(device.FormatAsciiNumber(number, settings));
         }
 
         private static byte[] BinaryFrame(McSettings settings, McEndpoint route, ushort serial, ushort timer, MemoryStream body)
@@ -379,14 +373,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         {
             StringBuilder body = new();
             body.Append(Hex(command, 4)).Append(Hex(subcommand, 4)).Append(device.AsciiCode);
-
-            string digits = device.FormatNumber(number, settings.Series);
-            if (digits.Length > 6)
-            {
-                throw new ArgumentOutOfRangeException(nameof(number), $"The device number {digits} of {device.Name} does not fit in the six characters of ASCII code.");
-            }
-
-            body.Append(digits.PadLeft(6, '0')).Append(Hex((uint)points, 4));
+            body.Append(device.FormatAsciiNumber(number, settings)).Append(Hex((uint)points, 4));
 
             if (words != null)
             {
@@ -425,7 +412,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         {
             ArgumentNullException.ThrowIfNull(settings);
             bool fourE = settings.Frame == McFrameFormat.Frame4E;
-            if (settings.DataCode == McDataCode.Ascii)
+            if (settings.IsAscii)
             {
                 return fourE ? AsciiHeader4E : AsciiHeader3E;
             }
@@ -446,7 +433,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             }
 
             bool fourE = settings.Frame == McFrameFormat.Frame4E;
-            if (settings.DataCode == McDataCode.Ascii)
+            if (settings.IsAscii)
             {
                 string text = Encoding.ASCII.GetString(header);
                 if (!text.StartsWith(fourE ? "D400" : "D000", StringComparison.Ordinal))
@@ -491,7 +478,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         public static ushort ParseEndCode(McSettings settings, ReadOnlySpan<byte> rest, out ReadOnlySpan<byte> data)
         {
             ArgumentNullException.ThrowIfNull(settings);
-            if (settings.DataCode == McDataCode.Ascii)
+            if (settings.IsAscii)
             {
                 data = rest.Slice(4);
                 return (ushort)ParseHex(Encoding.ASCII.GetString(rest.Slice(0, 4)).AsSpan());
@@ -505,7 +492,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         public static ushort[] DecodeWords(McSettings settings, ReadOnlySpan<byte> data, int count)
         {
             ArgumentNullException.ThrowIfNull(settings);
-            int size = settings.DataCode == McDataCode.Ascii ? 4 : 2;
+            int size = settings.IsAscii ? 4 : 2;
             if (data.Length != count * size)
             {
                 throw new InvalidDataException($"The controller returned {data.Length / size} words instead of {count}.");
@@ -514,7 +501,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             ushort[] words = new ushort[count];
             for (int i = 0; i < count; i++)
             {
-                words[i] = settings.DataCode == McDataCode.Ascii
+                words[i] = settings.IsAscii
                     ? (ushort)ParseHex(Encoding.ASCII.GetString(data.Slice(i * 4, 4)).AsSpan())
                     : (ushort)(data[i * 2] | (data[(i * 2) + 1] << 8));
             }
@@ -527,7 +514,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         {
             ArgumentNullException.ThrowIfNull(settings);
             bool[] bits = new bool[count];
-            if (settings.DataCode == McDataCode.Ascii)
+            if (settings.IsAscii)
             {
                 if (data.Length != count)
                 {

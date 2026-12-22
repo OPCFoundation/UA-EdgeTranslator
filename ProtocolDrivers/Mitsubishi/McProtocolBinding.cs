@@ -41,10 +41,16 @@ namespace Opc.Ua.Edge.Translator.Models
         /// <summary>The response timeout when <c>mcv:timeout</c> is absent, in milliseconds.</summary>
         public const long DefaultTimeout = 5000;
 
-        /// <summary>The most words a single Batch Read or Batch Write request transfers.</summary>
+        /// <summary>
+        /// The most words a single Batch Read or Batch Write request transfers on any series; see
+        /// <see cref="McSettings.MaxWords"/> for the limit of a controller.
+        /// </summary>
         public const int MaxWords = 960;
 
-        /// <summary>The most bits a single Batch Read or Batch Write request transfers.</summary>
+        /// <summary>
+        /// The most bits a single Batch Read or Batch Write request transfers on any series; see
+        /// <see cref="McSettings.MaxBits"/> for the limit of a controller.
+        /// </summary>
         public const int MaxBits = 7168;
 
         /// <summary>The unit of the monitoring timer, in milliseconds.</summary>
@@ -94,7 +100,7 @@ namespace Opc.Ua.Edge.Translator.Models
         [JsonProperty("mcv:deviceNumber", NullValueHandling = NullValueHandling.Ignore)]
         public long? DeviceNumber { get; set; }
 
-        /// <summary>Declared length of a STRING or WSTRING value, in characters.</summary>
+        /// <summary>Declared length of a STRING value, in bytes, or of a WSTRING value, in UTF-16 code units.</summary>
         [JsonProperty("mcv:length", NullValueHandling = NullValueHandling.Ignore)]
         public long? Length { get; set; }
 
@@ -584,7 +590,7 @@ namespace Opc.Ua.Edge.Translator.Models
 
             if (type.HasValue && McDataTypes.IsString(type.Value) && !address.Length.HasValue)
             {
-                return $"A {Type} needs its length in characters, in the href as in D300:{type}(20) or with mcv:length.";
+                return $"A {Type} needs its declared length, in the href as in D300:{type}(20) or with mcv:length.";
             }
 
             string what = ElementCount.HasValue ? $"An array of {ElementCount} {TypeLabel}" : $"A {TypeLabel}";
@@ -595,21 +601,21 @@ namespace Opc.Ua.Edge.Translator.Models
                     return $"The word device {address.Device.Name} holds no mcv:BOOL; a mcv:BOOL must be addressed in a bit device.";
                 }
 
-                if (address.Count > MaxBits)
+                if (address.Count > settings.MaxBits)
                 {
-                    return $"{what} of {address.Count} bits does not fit in a single Batch Read or Batch Write request of at most {MaxBits} bits; the binding does not split values.";
+                    return $"{what} of {address.Count} bits does not fit in a single Batch Read or Batch Write request of at most {settings.MaxBits} bits {settings.LimitContext}; the binding does not split values.";
                 }
             }
-            else if (address.WordCount > MaxWords)
+            else if (address.WordCount > settings.MaxWords)
             {
-                return $"{what} of {address.WordCount} words does not fit in a single Batch Read or Batch Write request of at most {MaxWords} words; the binding does not split values.";
+                return $"{what} of {address.WordCount} words does not fit in a single Batch Read or Batch Write request of at most {settings.MaxWords} words {settings.LimitContext}; the binding does not split values.";
             }
 
             long last = address.LastDeviceNumber;
             long highest = settings.HighestDeviceNumber(address.Device);
             if (last > highest)
             {
-                string notation = settings.DataCode == McDataCode.Ascii ? " in the six characters of ASCII code" : string.Empty;
+                string notation = settings.IsAscii ? " in the six characters of ASCII code" : string.Empty;
                 return $"The value at {address.ToString(settings.Series)} ends at device number {address.Device.FormatNumber((uint)Math.Min(last, uint.MaxValue), settings.Series)}, beyond the highest device number{notation}, {address.Device.FormatNumber((uint)highest, settings.Series)}.";
             }
 
@@ -808,14 +814,15 @@ namespace Opc.Ua.Edge.Translator.Models
             new McDevice("F", 0x93, true, false),
             new McDevice("V", 0x94, true, false),
             new McDevice("B", 0xA0, true, true),
+            new McDevice("S", 0x98, true, false),
             new McDevice("SM", 0x91, true, false),
             new McDevice("SB", 0xA1, true, true),
             new McDevice("DX", 0xA2, true, true),
             new McDevice("DY", 0xA3, true, true),
             new McDevice("TS", 0xC1, true, false),
             new McDevice("TC", 0xC0, true, false),
-            new McDevice("SS", 0xC7, true, false),
-            new McDevice("SC", 0xC6, true, false),
+            new McDevice("STS", 0xC7, true, false, "SS"),
+            new McDevice("STC", 0xC6, true, false, "SC"),
             new McDevice("CS", 0xC4, true, false),
             new McDevice("CC", 0xC3, true, false),
             new McDevice("D", 0xA8, false, false),
@@ -825,19 +832,23 @@ namespace Opc.Ua.Edge.Translator.Models
             new McDevice("SD", 0xA9, false, false),
             new McDevice("SW", 0xB5, false, true),
             new McDevice("TN", 0xC2, false, false),
-            new McDevice("SN", 0xC8, false, false),
+            new McDevice("STN", 0xC8, false, false, "SN"),
             new McDevice("CN", 0xC5, false, false),
             new McDevice("Z", 0xCC, false, false)
         };
 
         private static readonly Dictionary<string, McDevice> s_byName = s_devices.ToDictionary(d => d.Name, StringComparer.Ordinal);
 
-        private McDevice(string name, byte code, bool isBit, bool isHexadecimal)
+        /// <summary>The longest device name, which address parsing tries first.</summary>
+        public static readonly int MaxNameLength = s_devices.Max(d => d.Name.Length);
+
+        private McDevice(string name, byte code, bool isBit, bool isHexadecimal, string asciiCode = null)
         {
             Name = name;
             Code = code;
             IsBit = isBit;
             IsHexadecimal = isHexadecimal;
+            AsciiCode = asciiCode ?? (name.Length == 1 ? name + "*" : name);
         }
 
         /// <summary>The device name, such as <c>D</c> or <c>SM</c>.</summary>
@@ -852,8 +863,11 @@ namespace Opc.Ua.Edge.Translator.Models
         /// <summary>True when device numbers are hexadecimal (on iQ-F, X and Y are octal instead).</summary>
         public bool IsHexadecimal { get; }
 
-        /// <summary>The device code in ASCII code: two characters, such as <c>D*</c> or <c>SM</c>.</summary>
-        public string AsciiCode => Name.Length == 1 ? Name + "*" : Name;
+        /// <summary>
+        /// The device code in ASCII code of the Q/L format: two characters, such as <c>D*</c> or <c>SM</c>; the
+        /// retentive timer devices STS, STC and STN have the codes SS, SC and SN.
+        /// </summary>
+        public string AsciiCode { get; }
 
         /// <summary>Every device of the binding.</summary>
         public static IReadOnlyList<McDevice> All => s_devices;
@@ -868,7 +882,10 @@ namespace Opc.Ua.Edge.Translator.Models
             return name != null && s_byName.TryGetValue(name, out device);
         }
 
-        /// <summary>The radix of the device numbers on a controller of <paramref name="series"/>.</summary>
+        /// <summary>
+        /// The radix of the address notation of the device numbers, the notation of GX Works2 and GX Works3, on a
+        /// controller of <paramref name="series"/>.
+        /// </summary>
         public int Radix(McSeries series)
         {
             if (series == McSeries.IqF && (Name == "X" || Name == "Y"))
@@ -879,10 +896,48 @@ namespace Opc.Ua.Edge.Translator.Models
             return IsHexadecimal ? 16 : 10;
         }
 
-        /// <summary>Writes a device number in the notation of the device.</summary>
+        /// <summary>
+        /// The radix of the device number digits of a request in ASCII code: those of the address notation, except
+        /// that ZR is hexadecimal (decimal on iQ-F), and that X and Y of iQ-F are hexadecimal with <c>ascii</c>
+        /// and octal with <c>asciiOctal</c>.
+        /// </summary>
+        public int AsciiRadix(McSettings settings)
+        {
+            McSeries series = (settings ?? throw new ArgumentNullException(nameof(settings))).Series;
+            if (series == McSeries.IqF && (Name == "X" || Name == "Y"))
+            {
+                return settings.DataCode == McDataCode.AsciiOctal ? 8 : 16;
+            }
+
+            if (Name == "ZR")
+            {
+                return series == McSeries.IqF ? 10 : 16;
+            }
+
+            return Radix(series);
+        }
+
+        /// <summary>Writes a device number in the address notation of the device.</summary>
         public string FormatNumber(uint number, McSeries series)
         {
-            switch (Radix(series))
+            return Format(number, Radix(series));
+        }
+
+        /// <summary>Writes the six device number digits of a request in ASCII code.</summary>
+        public string FormatAsciiNumber(uint number, McSettings settings)
+        {
+            string digits = Format(number, AsciiRadix(settings));
+            if (digits.Length > 6)
+            {
+                throw new ArgumentOutOfRangeException(nameof(number), $"The device number {FormatNumber(number, settings.Series)} of {Name} does not fit in the six characters of ASCII code.");
+            }
+
+            return digits.PadLeft(6, '0');
+        }
+
+        private static string Format(uint number, int radix)
+        {
+            switch (radix)
             {
                 case 16: return number.ToString("X", CultureInfo.InvariantCulture);
                 case 8: return Convert.ToString((long)number, 8);
@@ -971,7 +1026,7 @@ namespace Opc.Ua.Edge.Translator.Models
         /// <summary>The elementary type of the value or of its elements; WORD for a structure.</summary>
         public McDataType Type { get; }
 
-        /// <summary>The declared length of a string in characters, or null.</summary>
+        /// <summary>The declared length of a STRING in bytes or of a WSTRING in UTF-16 code units, or null.</summary>
         public int? Length { get; }
 
         /// <summary>The number of elements of an array, or null for a single value.</summary>
@@ -1126,6 +1181,11 @@ namespace Opc.Ua.Edge.Translator.Models
         public static string TryParseLegacy(string text, out McDevice device, out uint number)
         {
             string device_ = (text ?? string.Empty).Trim().TrimStart('/').ToUpperInvariant();
+            if (TryRenamed(device_, out string renamed))
+            {
+                device_ = renamed;
+            }
+
             return TryParseDevice(device_, McSeries.Q, out device, out number);
         }
 
@@ -1140,8 +1200,8 @@ namespace Opc.Ua.Edge.Translator.Models
             number = 0;
             McDevice invalidNumber = null;
 
-            // two-letter devices first, so that SB10 is SB 0x10 rather than an S device
-            foreach (int prefix in new[] { 2, 1 })
+            // the longest device name first, so that SB10 is SB 0x10 and STN5 is STN 5 rather than an S device
+            for (int prefix = McDevice.MaxNameLength; prefix > 0; prefix--)
             {
                 if (text.Length <= prefix || !McDevice.TryGet(text.Substring(0, prefix), out McDevice candidate))
                 {
@@ -1155,6 +1215,11 @@ namespace Opc.Ua.Edge.Translator.Models
                 }
 
                 invalidNumber = invalidNumber ?? candidate;
+            }
+
+            if (TryRenamed(text, out string renamedText))
+            {
+                return $"{text}: the retentive timer device {text.Substring(0, 2)} is named {renamedText.Substring(0, 3)} in this binding, as in {renamedText}.";
             }
 
             if (invalidNumber != null)
@@ -1172,6 +1237,31 @@ namespace Opc.Ua.Edge.Translator.Models
             }
 
             return $"{text} names no supported device; the binding defines {McDevice.Names}.";
+        }
+
+        /// <summary>
+        /// Rewrites a device with the former name of a retentive timer device, such as <c>SN5</c>, to its name in the
+        /// binding, such as <c>STN5</c>.
+        /// </summary>
+        private static bool TryRenamed(string text, out string renamed)
+        {
+            renamed = null;
+            if (text == null || text.Length < 3 || !text.Skip(2).All(c => c >= '0' && c <= '9'))
+            {
+                return false;
+            }
+
+            string name;
+            switch (text.Substring(0, 2))
+            {
+                case "SS": name = "STS"; break;
+                case "SC": name = "STC"; break;
+                case "SN": name = "STN"; break;
+                default: return false;
+            }
+
+            renamed = name + text.Substring(2);
+            return true;
         }
     }
 
@@ -1197,7 +1287,12 @@ namespace Opc.Ua.Edge.Translator.Models
     public enum McDataCode
     {
         Binary,
-        Ascii
+
+        /// <summary>ASCII code; on iQ-F, the setting ASCII code (X, Y HEX).</summary>
+        Ascii,
+
+        /// <summary>ASCII code (X, Y OCT) of iQ-F, which transfers the device numbers of X and Y in octal.</summary>
+        AsciiOctal
     }
 
     /// <summary>
@@ -1227,6 +1322,31 @@ namespace Opc.Ua.Edge.Translator.Models
 
         public byte ModuleStation { get; set; }
 
+        /// <summary>True for ASCII code, with either notation of X and Y on iQ-F.</summary>
+        public bool IsAscii => DataCode != McDataCode.Binary;
+
+        /// <summary>The most words a single Batch Read or Batch Write request transfers for the series and data code.</summary>
+        public int MaxWords => (Series == McSeries.QnA) || (Series == McSeries.IqF && IsAscii) ? 480 : McForm.MaxWords;
+
+        /// <summary>The most bits a single Batch Read or Batch Write request transfers for the series and data code.</summary>
+        public int MaxBits => (Series == McSeries.QnA) || (Series == McSeries.IqF)
+            ? (IsAscii ? 1792 : 3584)
+            : (IsAscii ? 3584 : McForm.MaxBits);
+
+        /// <summary>The series and data code of the transfer limits, for messages.</summary>
+        public string LimitContext => $"on {SeriesName(Series)} in {DataCodeName(DataCode)} code";
+
+        /// <summary>The vocabulary value of a data code, such as <c>asciiOctal</c>.</summary>
+        public static string DataCodeName(McDataCode dataCode)
+        {
+            switch (dataCode)
+            {
+                case McDataCode.Ascii: return "ascii";
+                case McDataCode.AsciiOctal: return "asciiOctal";
+                default: return "binary";
+            }
+        }
+
         /// <summary>The vocabulary value of a series, such as <c>iQ-R</c>.</summary>
         public static string SeriesName(McSeries series)
         {
@@ -1235,7 +1355,7 @@ namespace Opc.Ua.Edge.Translator.Models
 
         /// <summary>
         /// The highest device number a request can carry for <paramref name="device"/>: the three bytes of the
-        /// Q/L format in binary code, and the six characters of the device's notation in ASCII code.
+        /// Q/L format in binary code, and six digits of the device's ASCII radix in ASCII code.
         /// </summary>
         public long HighestDeviceNumber(McDevice device)
         {
@@ -1244,7 +1364,7 @@ namespace Opc.Ua.Edge.Translator.Models
                 return McDevice.MaxNumber;
             }
 
-            long radix = device.Radix(Series);
+            long radix = device.AsciiRadix(this);
             return Math.Min(McDevice.MaxNumber, radix * radix * radix * radix * radix * radix - 1);
         }
 
@@ -1302,8 +1422,19 @@ namespace Opc.Ua.Edge.Translator.Models
                 {
                     case "binary": settings.DataCode = McDataCode.Binary; break;
                     case "ascii": settings.DataCode = McDataCode.Ascii; break;
-                    default: return $"{DataCodeTerm} must be binary or ascii, not {text}.";
+                    case "asciioctal": settings.DataCode = McDataCode.AsciiOctal; break;
+                    default: return $"{DataCodeTerm} must be binary, ascii or asciiOctal, not {text}.";
                 }
+            }
+
+            if (settings.Series == McSeries.IqF && settings.Frame == McFrameFormat.Frame4E)
+            {
+                return $"Controllers of the iQ-F series support only the 3E frame, so {FrameTerm} must not be 4E.";
+            }
+
+            if (settings.DataCode == McDataCode.AsciiOctal && settings.Series != McSeries.IqF)
+            {
+                return $"{DataCodeTerm} asciiOctal exists only on the iQ-F series; {SeriesTerm} must be iQ-F, not {SeriesName(settings.Series)}.";
             }
 
             text = Text(data, IoNumberTerm);
