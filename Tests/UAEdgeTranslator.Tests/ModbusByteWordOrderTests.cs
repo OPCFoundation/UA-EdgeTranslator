@@ -9,8 +9,9 @@ namespace Opc.Ua.Edge.Translator.Tests
     /// The Modbus drivers follow the W3C WoT Modbus binding for multi-register values:
     /// <c>modv:mostSignificantByte</c> orders the bytes within a register and
     /// <c>modv:mostSignificantWord</c> orders the registers, true meaning most significant
-    /// first; both default to true. A SENTRON PAC4200 sends big-endian floats (ABCD) and its Thing Description
-    /// sets both flags true; the drivers used to word-swap that into garbage.
+    /// first; both default to true. A SENTRON PAC4200 sends big-endian floats (ABCD); its sample Thing Descriptions
+    /// set <c>modv:mostSignificantByte</c> true and leave the word order at its default (see
+    /// <see cref="ModbusPac4200SampleTests"/>). The drivers used to word-swap that into garbage.
     /// </summary>
     public class ModbusByteWordOrderTests
     {

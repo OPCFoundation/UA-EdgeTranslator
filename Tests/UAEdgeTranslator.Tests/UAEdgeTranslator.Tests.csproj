@@ -115,9 +115,15 @@
     </None>
   </ItemGroup>
 
-  <!-- The hand-mapped PAC4200 sample is what suggesting mappings should reproduce. -->
+  <!-- The hand-mapped PAC4200 sample is what suggesting mappings should reproduce; all PAC4200 samples are checked for their byte and word order. -->
   <ItemGroup>
     <None Include="..\..\Samples\pac4200.td.jsonld" Link="TestData\pac4200.td.jsonld">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="..\..\Samples\pac4200.tm.jsonld" Link="TestData\pac4200.tm.jsonld">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="..\..\Samples\modbus-pac4200-sn123rtu.td.jsonld" Link="TestData\modbus-pac4200-sn123rtu.td.jsonld">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
     <None Include="bin\agents\bacnet\gaps.ps1" />
