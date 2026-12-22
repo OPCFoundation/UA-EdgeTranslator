@@ -1,22 +1,22 @@
 Summary
-  Generated on: 12/21/2026 - 19:27:22
-  Coverage date: 12/21/2026 - 19:27:19
+  Generated on: 12/22/2026 - 02:45:16
+  Coverage date: 12/22/2026 - 02:45:13
   Parser: Cobertura
   Assemblies: 18
   Classes: 226
   Files: 156
   Line coverage: 85.6%
-  Covered lines: 22348
-  Uncovered lines: 3742
+  Covered lines: 22345
+  Uncovered lines: 3745
   Coverable lines: 26090
   Total lines: 64056
   Branch coverage: 76.3% (14355 of 18790)
   Covered branches: 14355
   Total branches: 18790
   Method coverage: 93.2% (2398 of 2572)
-  Full method coverage: 66.2% (1704 of 2572)
+  Full method coverage: 66.2% (1703 of 2572)
   Covered methods: 2398
-  Fully covered methods: 1704
+  Fully covered methods: 1703
   Total methods: 2572
 
 BACNetDriver                                                           87.3%
@@ -40,7 +40,7 @@ BACNetDriver                                                           87.3%
   Opc.Ua.Edge.Translator.ProtocolDrivers.BACnetUri                     93.7%
   Opc.Ua.Edge.Translator.ProtocolDrivers.BACnetWriter                   100%
 
-Beckhoff                                                               88.7%
+Beckhoff                                                               88.6%
   Opc.Ua.Edge.Translator.Models.AdsAddress                               80%
   Opc.Ua.Edge.Translator.Models.AdsArrayDimension                      66.6%
   Opc.Ua.Edge.Translator.Models.AdsDataTypeInfo                        85.7%
@@ -53,7 +53,7 @@ Beckhoff                                                               88.7%
   Opc.Ua.Edge.Translator.ProtocolDrivers.AdsStructureTypes             91.1%
   Opc.Ua.Edge.Translator.ProtocolDrivers.AdsSumCommands                  97%
   Opc.Ua.Edge.Translator.ProtocolDrivers.AdsTypeMapping                95.8%
-  Opc.Ua.Edge.Translator.ProtocolDrivers.BeckhoffAsset                   88%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.BeckhoffAsset                 87.8%
   Opc.Ua.Edge.Translator.ProtocolDrivers.BeckhoffProtocolDriver          81%
 
 HTTPClient                                                              100%
