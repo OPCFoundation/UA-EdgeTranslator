@@ -1,23 +1,23 @@
 Summary
-  Generated on: 12/22/2026 - 06:41:38
-  Coverage date: 12/22/2026 - 06:41:35
+  Generated on: 12/22/2026 - 09:54:28
+  Coverage date: 12/22/2026 - 09:54:26
   Parser: Cobertura
   Assemblies: 18
   Classes: 230
   Files: 159
   Line coverage: 85.6%
   Covered lines: 22962
-  Uncovered lines: 3851
-  Coverable lines: 26813
-  Total lines: 65764
-  Branch coverage: 76.2% (14950 of 19611)
-  Covered branches: 14950
-  Total branches: 19611
-  Method coverage: 93.3% (2471 of 2646)
-  Full method coverage: 66% (1748 of 2646)
-  Covered methods: 2471
-  Fully covered methods: 1748
-  Total methods: 2646
+  Uncovered lines: 3852
+  Coverable lines: 26814
+  Total lines: 65770
+  Branch coverage: 76.2% (14951 of 19613)
+  Covered branches: 14951
+  Total branches: 19613
+  Method coverage: 93.3% (2472 of 2647)
+  Full method coverage: 66% (1749 of 2647)
+  Covered methods: 2472
+  Fully covered methods: 1749
+  Total methods: 2647
 
 BACNetDriver                                                           87.3%
   Opc.Ua.Edge.Translator.ProtocolDrivers.BACNetAsset                   75.5%
@@ -98,13 +98,13 @@ Matter                                                                 88.7%
   Opc.Ua.Edge.Translator.ProtocolDrivers.MatterProtocolBinding           96%
   Opc.Ua.Edge.Translator.ProtocolDrivers.MatterProtocolDriver          86.3%
 
-Mitsubishi                                                             82.1%
+Mitsubishi                                                             82.2%
   Opc.Ua.Edge.Translator.Models.McAddress                              92.1%
   Opc.Ua.Edge.Translator.Models.McDataTypes                              76%
-  Opc.Ua.Edge.Translator.Models.McDevice                               96.2%
+  Opc.Ua.Edge.Translator.Models.McDevice                               96.1%
   Opc.Ua.Edge.Translator.Models.McEndpoint                               85%
   Opc.Ua.Edge.Translator.Models.McFieldDefinition                      82.1%
-  Opc.Ua.Edge.Translator.Models.McForm                                 94.6%
+  Opc.Ua.Edge.Translator.Models.McForm                                 94.7%
   Opc.Ua.Edge.Translator.Models.McOpConverter                          86.6%
   Opc.Ua.Edge.Translator.Models.McSettings                             93.9%
   Opc.Ua.Edge.Translator.Models.McStructureDefinition                  89.2%
@@ -276,7 +276,7 @@ UAEdgeTranslator                                                       83.2%
   Opc.Ua.Edge.Translator.WotCon.DriverWotBindingChannel                90.9%
   Opc.Ua.Edge.Translator.WotCon.DriverWotBindingExecutor               86.8%
   Opc.Ua.Edge.Translator.WotCon.LeasingWotBlobResourceStore            92.7%
-  Opc.Ua.Edge.Translator.WotCon.ObjectTypeMappingRuntimeFactory        91.7%
+  Opc.Ua.Edge.Translator.WotCon.ObjectTypeMappingRuntimeFactory        91.1%
   Opc.Ua.Edge.Translator.WotCon.ProvisioningGate                        100%
   Opc.Ua.Edge.Translator.WotCon.ThingDescriptionCache                    96%
   Opc.Ua.Edge.Translator.WotCon.WotAssetReconnector                      79%
