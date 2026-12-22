@@ -96,6 +96,10 @@ jobs:
             | helm registry login "${REGISTRY}" \
                 --username "${{ github.actor }}" --password-stdin
 
+      # GHCR can answer "not found" when Helm tags a manifest it has only just
+      # uploaded. Only the push is retried: the same archive has the same digest,
+      # so a retry finds the uploaded manifest and tags it. Packaging again would
+      # give a new digest, and the same race.
       - name: Package and push chart
         if: >-
           startsWith(github.ref, 'refs/tags/v')
@@ -106,4 +110,14 @@ jobs:
           helm package "${CHART_DIR}" \
             --version "${chart_version}" \
             --app-version "${{ steps.ver.outputs.app }}"
-          helm push "ua-edgetranslator-${chart_version}.tgz" "${{ steps.oci.outputs.repo }}"
+          for delay in 5 10 20 40 60 0; do
+            if helm push "ua-edgetranslator-${chart_version}.tgz" "${{ steps.oci.outputs.repo }}"; then
+              exit 0
+            fi
+            if [[ "${delay}" -gt 0 ]]; then
+              echo "::warning::helm push failed; retrying in ${delay}s"
+              sleep "${delay}"
+            fi
+          done
+          echo "::error::helm push failed after 6 attempts"
+          exit 1
