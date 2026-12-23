@@ -1,6 +1,6 @@
 Summary
-  Generated on: 12/22/2026 - 20:28:38
-  Coverage date: 12/22/2026 - 20:28:35
+  Generated on: 12/23/2026 - 07:03:08
+  Coverage date: 12/23/2026 - 07:03:05
   Parser: Cobertura
   Assemblies: 18
   Classes: 233
@@ -10,8 +10,8 @@ Summary
   Uncovered lines: 3830
   Coverable lines: 26949
   Total lines: 66520
-  Branch coverage: 76.6% (15180 of 19816)
-  Covered branches: 15180
+  Branch coverage: 76.5% (15176 of 19816)
+  Covered branches: 15176
   Total branches: 19816
   Method coverage: 93.4% (2498 of 2672)
   Full method coverage: 66.3% (1774 of 2672)
