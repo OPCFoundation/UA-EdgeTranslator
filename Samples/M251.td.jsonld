@@ -1,0 +1,1205 @@
+{
+  "@context": [
+    "https://www.w3.org/2022/wot/td/v1.1",
+    {
+      "modv": "https://www.w3.org/2019/wot/modbus#"
+    }
+  ],
+  "id": "urn:M251",
+  "securityDefinitions": {
+    "nosec_sc": {
+      "scheme": "nosec"
+    }
+  },
+  "security": [
+    "nosec_sc"
+  ],
+  "@type": [
+    "Thing"
+  ],
+  "name": "SE-M251-PLC",
+  "base": "modbus+tcp://192.168.178.5:502/255",
+  "title": "M251",
+  "properties": {
+    "Amplitude": {
+      "type": "integer",
+      "description": "Amplitude of Sine_INT, Triangle_INT and Wave_INT",
+      "readOnly": false,
+      "observable": true,
+      "minimum": -32768,
+      "maximum": 32767,
+      "forms": [
+        {
+          "href": "0?quantity=1",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "modv:type": "xsd:short",
+          "modv:entity": "HoldingRegister",
+          "modv:mostSignificantByte": true,
+          "modv:pollingTime": 1000
+        }
+      ]
+    },
+    "Sine_Period_ms": {
+      "type": "integer",
+      "description": "Period of the sine waves, in ms (at least 100)",
+      "readOnly": false,
+      "observable": true,
+      "minimum": 0,
+      "maximum": 65535,
+      "forms": [
+        {
+          "href": "1?quantity=1",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "modv:type": "xsd:unsignedShort",
+          "modv:entity": "HoldingRegister",
+          "modv:mostSignificantByte": true,
+          "modv:pollingTime": 1000
+        }
+      ]
+    },
+    "Control_Word": {
+      "type": "integer",
+      "description": "Bit 0 freezes the waves, bit 1 resets the counters (self-clearing), bit 2 inverts the square wave",
+      "readOnly": false,
+      "observable": true,
+      "minimum": 0,
+      "maximum": 65535,
+      "forms": [
+        {
+          "href": "2?quantity=1",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "modv:type": "xsd:unsignedShort",
+          "modv:entity": "HoldingRegister",
+          "modv:mostSignificantByte": true,
+          "modv:pollingTime": 1000
+        }
+      ]
+    },
+    "Echo_In": {
+      "type": "integer",
+      "description": "Echoed negated into Echo_Out",
+      "readOnly": false,
+      "observable": true,
+      "minimum": -32768,
+      "maximum": 32767,
+      "forms": [
+        {
+          "href": "3?quantity=1",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "modv:type": "xsd:short",
+          "modv:entity": "HoldingRegister",
+          "modv:mostSignificantByte": true,
+          "modv:pollingTime": 1000
+        }
+      ]
+    },
+    "Offset_DINT": {
+      "type": "integer",
+      "description": "Added to Sine_DINT (%MW4..%MW5)",
+      "readOnly": false,
+      "observable": true,
+      "minimum": -2147483648,
+      "maximum": 2147483647,
+      "forms": [
+        {
+          "href": "4?quantity=2",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "modv:type": "xsd:integer",
+          "modv:entity": "HoldingRegister",
+          "modv:mostSignificantByte": true,
+          "modv:mostSignificantWord": false,
+          "modv:pollingTime": 1000
+        }
+      ]
+    },
+    "Gain_REAL": {
+      "type": "number",
+      "description": "Scales Sine_REAL and Sine_LREAL (%MW6..%MW7)",
+      "readOnly": false,
+      "observable": true,
+      "forms": [
+        {
+          "href": "6?quantity=2",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "modv:type": "xsd:float",
+          "modv:entity": "HoldingRegister",
+          "modv:mostSignificantByte": true,
+          "modv:mostSignificantWord": false,
+          "modv:pollingTime": 1000
+        }
+      ]
+    },
+    "Setpoint_LREAL": {
+      "type": "number",
+      "description": "Echoed doubled into Echo_LREAL (%MW8..%MW11)",
+      "readOnly": false,
+      "observable": true,
+      "forms": [
+        {
+          "href": "8?quantity=4",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "modv:type": "xsd:double",
+          "modv:entity": "HoldingRegister",
+          "modv:mostSignificantByte": true,
+          "modv:mostSignificantWord": false,
+          "modv:pollingTime": 1000
+        }
+      ]
+    },
+    "Clock_Set_DT": {
+      "type": "integer",
+      "description": "Start of the simulated clock; write the current date and time to set it (%MW12..%MW13) (DATE_AND_TIME, in seconds since 1970-01-01 00:00:00)",
+      "readOnly": false,
+      "observable": true,
+      "minimum": 0,
+      "maximum": 4294967295,
+      "forms": [
+        {
+          "href": "12?quantity=2",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "modv:type": "xsd:unsignedInt",
+          "modv:entity": "HoldingRegister",
+          "modv:mostSignificantByte": true,
+          "modv:mostSignificantWord": false,
+          "modv:pollingTime": 1000
+        }
+      ]
+    },
+    "Axis_Command": {
+      "type": "object",
+      "description": "Axis_Live follows Enabled, Velocity and Name; Fault above 1000 mm/s (%MW16..%MW31)",
+      "readOnly": false,
+      "observable": true,
+      "forms": [
+        {
+          "href": "16?quantity=16",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "modv:entity": "HoldingRegister",
+          "modv:structureDefinition": {
+            "modv:typeName": "ST_Axis",
+            "modv:byteSize": 32,
+            "modv:fields": [
+              {
+                "modv:name": "Position",
+                "modv:type": "xsd:float",
+                "modv:byteOffset": 0,
+                "description": "Position in mm (byte 0)"
+              },
+              {
+                "modv:name": "Velocity",
+                "modv:type": "xsd:float",
+                "modv:byteOffset": 4,
+                "description": "Velocity in mm/s (byte 4)"
+              },
+              {
+                "modv:name": "Torque",
+                "modv:type": "xsd:short",
+                "modv:byteOffset": 8,
+                "description": "Torque in 0.1 % of the rated torque (byte 8)"
+              },
+              {
+                "modv:name": "Enabled",
+                "modv:type": "xsd:boolean",
+                "modv:byteOffset": 10,
+                "description": "TRUE while the axis is enabled (byte 10)"
+              },
+              {
+                "modv:name": "State",
+                "modv:type": "xsd:short",
+                "modv:byteOffset": 12,
+                "description": "0 Idle, 1 Running, 2 Fault (byte 12)"
+              },
+              {
+                "modv:name": "Moves",
+                "modv:type": "xsd:unsignedInt",
+                "modv:byteOffset": 16,
+                "description": "Number of times the axis was enabled (byte 16)"
+              },
+              {
+                "modv:name": "Name",
+                "modv:type": "xsd:string",
+                "modv:byteOffset": 20,
+                "modv:length": 12,
+                "description": "Name of the axis (bytes 20..31)"
+              }
+            ]
+          },
+          "modv:mostSignificantByte": true,
+          "modv:mostSignificantWord": false,
+          "modv:pollingTime": 1000
+        }
+      ]
+    },
+    "Sine_INT": {
+      "type": "integer",
+      "description": "Sine wave, +/- Amplitude",
+      "readOnly": false,
+      "observable": true,
+      "minimum": -32768,
+      "maximum": 32767,
+      "forms": [
+        {
+          "href": "1000?quantity=1",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "modv:type": "xsd:short",
+          "modv:entity": "HoldingRegister",
+          "modv:mostSignificantByte": true,
+          "modv:pollingTime": 1000
+        }
+      ]
+    },
+    "Saw_UINT": {
+      "type": "integer",
+      "description": "Sawtooth, 0..65535 in 5 s",
+      "readOnly": false,
+      "observable": true,
+      "minimum": 0,
+      "maximum": 65535,
+      "forms": [
+        {
+          "href": "1001?quantity=1",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "modv:type": "xsd:unsignedShort",
+          "modv:entity": "HoldingRegister",
+          "modv:mostSignificantByte": true,
+          "modv:pollingTime": 1000
+        }
+      ]
+    },
+    "Square_WORD": {
+      "type": "integer",
+      "description": "Square wave, 16#00FF and 16#FF00 every second; shows the byte order",
+      "readOnly": false,
+      "observable": true,
+      "minimum": 0,
+      "maximum": 65535,
+      "forms": [
+        {
+          "href": "1002?quantity=1",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "modv:type": "xsd:unsignedShort",
+          "modv:entity": "HoldingRegister",
+          "modv:mostSignificantByte": true,
+          "modv:pollingTime": 1000
+        }
+      ]
+    },
+    "Triangle_INT": {
+      "type": "integer",
+      "description": "Triangle wave, +/- Amplitude in 6 s",
+      "readOnly": false,
+      "observable": true,
+      "minimum": -32768,
+      "maximum": 32767,
+      "forms": [
+        {
+          "href": "1003?quantity=1",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "modv:type": "xsd:short",
+          "modv:entity": "HoldingRegister",
+          "modv:mostSignificantByte": true,
+          "modv:pollingTime": 1000
+        }
+      ]
+    },
+    "Flags_WORD": {
+      "type": "integer",
+      "description": "BOOLs packed into a word: bit 0 square, bit 1 sine positive, bit 2 heartbeat 1 Hz, bit 3 frozen, bit 4 clock set in the last 5 s",
+      "readOnly": false,
+      "observable": true,
+      "minimum": 0,
+      "maximum": 65535,
+      "forms": [
+        {
+          "href": "1004?quantity=1",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "modv:type": "xsd:unsignedShort",
+          "modv:entity": "HoldingRegister",
+          "modv:mostSignificantByte": true,
+          "modv:pollingTime": 1000
+        }
+      ]
+    },
+    "Walking_Bit": {
+      "type": "integer",
+      "description": "One bit walks from bit 0 to bit 15, 100 ms per step",
+      "readOnly": false,
+      "observable": true,
+      "minimum": 0,
+      "maximum": 65535,
+      "forms": [
+        {
+          "href": "1005?quantity=1",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "modv:type": "xsd:unsignedShort",
+          "modv:entity": "HoldingRegister",
+          "modv:mostSignificantByte": true,
+          "modv:pollingTime": 1000
+        }
+      ]
+    },
+    "Byte_Saw": {
+      "type": "integer",
+      "description": "BYTE sawtooth 0..255, mirrored into a word",
+      "readOnly": false,
+      "observable": true,
+      "minimum": -32768,
+      "maximum": 32767,
+      "forms": [
+        {
+          "href": "1006?quantity=1",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "modv:type": "xsd:short",
+          "modv:entity": "HoldingRegister",
+          "modv:mostSignificantByte": true,
+          "modv:pollingTime": 1000
+        }
+      ]
+    },
+    "SInt_Sine": {
+      "type": "integer",
+      "description": "SINT sine wave -127..127, mirrored into a word",
+      "readOnly": false,
+      "observable": true,
+      "minimum": -32768,
+      "maximum": 32767,
+      "forms": [
+        {
+          "href": "1007?quantity=1",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "modv:type": "xsd:short",
+          "modv:entity": "HoldingRegister",
+          "modv:mostSignificantByte": true,
+          "modv:pollingTime": 1000
+        }
+      ]
+    },
+    "USInt_Triangle": {
+      "type": "integer",
+      "description": "USINT triangle wave 0..255, mirrored into a word",
+      "readOnly": false,
+      "observable": true,
+      "minimum": -32768,
+      "maximum": 32767,
+      "forms": [
+        {
+          "href": "1008?quantity=1",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "modv:type": "xsd:short",
+          "modv:entity": "HoldingRegister",
+          "modv:mostSignificantByte": true,
+          "modv:pollingTime": 1000
+        }
+      ]
+    },
+    "Echo_Out": {
+      "type": "integer",
+      "description": "Negated Echo_In",
+      "readOnly": false,
+      "observable": true,
+      "minimum": -32768,
+      "maximum": 32767,
+      "forms": [
+        {
+          "href": "1009?quantity=1",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "modv:type": "xsd:short",
+          "modv:entity": "HoldingRegister",
+          "modv:mostSignificantByte": true,
+          "modv:pollingTime": 1000
+        }
+      ]
+    },
+    "Text_Chars": {
+      "type": "array",
+      "description": "Character codes of a STRING marquee, one character per word, scrolling every 250 ms",
+      "readOnly": false,
+      "observable": true,
+      "items": {
+        "type": "integer",
+        "minimum": -32768,
+        "maximum": 32767
+      },
+      "minItems": 8,
+      "maxItems": 8,
+      "forms": [
+        {
+          "href": "1010?quantity=8",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "modv:type": "xsd:short",
+          "modv:entity": "HoldingRegister",
+          "modv:elementCount": 8,
+          "modv:mostSignificantByte": true,
+          "modv:pollingTime": 1000
+        }
+      ]
+    },
+    "Wave_INT": {
+      "type": "array",
+      "description": "Sine waves phase-shifted by 45 degrees each, +/- Amplitude",
+      "readOnly": false,
+      "observable": true,
+      "items": {
+        "type": "integer",
+        "minimum": -32768,
+        "maximum": 32767
+      },
+      "minItems": 8,
+      "maxItems": 8,
+      "forms": [
+        {
+          "href": "1020?quantity=8",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "modv:type": "xsd:short",
+          "modv:entity": "HoldingRegister",
+          "modv:elementCount": 8,
+          "modv:mostSignificantByte": true,
+          "modv:pollingTime": 1000
+        }
+      ]
+    },
+    "Wave_REAL": {
+      "type": "array",
+      "description": "Sine waves with periods of 1, 2, 4 and 8 s, +/- 1.0 (%MW1028..%MW1035)",
+      "readOnly": false,
+      "observable": true,
+      "items": {
+        "type": "number"
+      },
+      "minItems": 4,
+      "maxItems": 4,
+      "forms": [
+        {
+          "href": "1028?quantity=8",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "modv:type": "xsd:float",
+          "modv:entity": "HoldingRegister",
+          "modv:elementCount": 4,
+          "modv:mostSignificantByte": true,
+          "modv:mostSignificantWord": false,
+          "modv:pollingTime": 1000
+        }
+      ]
+    },
+    "Sine_DINT": {
+      "type": "integer",
+      "description": "Sine wave, +/- 1000000, plus Offset_DINT (%MW1036..%MW1037)",
+      "readOnly": false,
+      "observable": true,
+      "minimum": -2147483648,
+      "maximum": 2147483647,
+      "forms": [
+        {
+          "href": "1036?quantity=2",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "modv:type": "xsd:integer",
+          "modv:entity": "HoldingRegister",
+          "modv:mostSignificantByte": true,
+          "modv:mostSignificantWord": false,
+          "modv:pollingTime": 1000
+        }
+      ]
+    },
+    "Saw_UDINT": {
+      "type": "integer",
+      "description": "Sawtooth, 0..4000000000 in 5 s (%MW1038..%MW1039)",
+      "readOnly": false,
+      "observable": true,
+      "minimum": 0,
+      "maximum": 4294967295,
+      "forms": [
+        {
+          "href": "1038?quantity=2",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "modv:type": "xsd:unsignedInt",
+          "modv:entity": "HoldingRegister",
+          "modv:mostSignificantByte": true,
+          "modv:mostSignificantWord": false,
+          "modv:pollingTime": 1000
+        }
+      ]
+    },
+    "Random_DWORD": {
+      "type": "integer",
+      "description": "xorshift32 pseudo-random number, new every cycle (%MW1040..%MW1041)",
+      "readOnly": false,
+      "observable": true,
+      "minimum": 0,
+      "maximum": 4294967295,
+      "forms": [
+        {
+          "href": "1040?quantity=2",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "modv:type": "xsd:unsignedInt",
+          "modv:entity": "HoldingRegister",
+          "modv:mostSignificantByte": true,
+          "modv:mostSignificantWord": false,
+          "modv:pollingTime": 1000
+        }
+      ]
+    },
+    "Sine_REAL": {
+      "type": "number",
+      "description": "Sine wave, +/- 100.0 times Gain_REAL (%MW1042..%MW1043)",
+      "readOnly": false,
+      "observable": true,
+      "forms": [
+        {
+          "href": "1042?quantity=2",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "modv:type": "xsd:float",
+          "modv:entity": "HoldingRegister",
+          "modv:mostSignificantByte": true,
+          "modv:mostSignificantWord": false,
+          "modv:pollingTime": 1000
+        }
+      ]
+    },
+    "Random_REAL": {
+      "type": "number",
+      "description": "Random_DWORD scaled to 0.0..1.0 (%MW1044..%MW1045)",
+      "readOnly": false,
+      "observable": true,
+      "forms": [
+        {
+          "href": "1044?quantity=2",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "modv:type": "xsd:float",
+          "modv:entity": "HoldingRegister",
+          "modv:mostSignificantByte": true,
+          "modv:mostSignificantWord": false,
+          "modv:pollingTime": 1000
+        }
+      ]
+    },
+    "Uptime_TIME": {
+      "type": "integer",
+      "description": "TIME() since the controller started (%MW1046..%MW1047) (TIME, in milliseconds)",
+      "readOnly": false,
+      "observable": true,
+      "minimum": 0,
+      "maximum": 4294967295,
+      "forms": [
+        {
+          "href": "1046?quantity=2",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "modv:type": "xsd:unsignedInt",
+          "modv:entity": "HoldingRegister",
+          "modv:mostSignificantByte": true,
+          "modv:mostSignificantWord": false,
+          "modv:pollingTime": 1000
+        }
+      ]
+    },
+    "Cycle_Count": {
+      "type": "integer",
+      "description": "MAST cycles since the last reset (%MW1048..%MW1049)",
+      "readOnly": false,
+      "observable": true,
+      "minimum": 0,
+      "maximum": 4294967295,
+      "forms": [
+        {
+          "href": "1048?quantity=2",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "modv:type": "xsd:unsignedInt",
+          "modv:entity": "HoldingRegister",
+          "modv:mostSignificantByte": true,
+          "modv:mostSignificantWord": false,
+          "modv:pollingTime": 1000
+        }
+      ]
+    },
+    "Sine_LREAL": {
+      "type": "number",
+      "description": "Sine wave, +/- 1.0 times Gain_REAL (%MW1056..%MW1059)",
+      "readOnly": false,
+      "observable": true,
+      "forms": [
+        {
+          "href": "1056?quantity=4",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "modv:type": "xsd:double",
+          "modv:entity": "HoldingRegister",
+          "modv:mostSignificantByte": true,
+          "modv:mostSignificantWord": false,
+          "modv:pollingTime": 1000
+        }
+      ]
+    },
+    "Saw_LINT": {
+      "type": "integer",
+      "description": "Sawtooth, -1E15..+1E15 in 5 s (%MW1060..%MW1063)",
+      "readOnly": false,
+      "observable": true,
+      "minimum": -9223372036854775808,
+      "maximum": 9223372036854775807,
+      "forms": [
+        {
+          "href": "1060?quantity=4",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "modv:type": "xsd:long",
+          "modv:entity": "HoldingRegister",
+          "modv:mostSignificantByte": true,
+          "modv:mostSignificantWord": false,
+          "modv:pollingTime": 1000
+        }
+      ]
+    },
+    "Counter_ULINT": {
+      "type": "integer",
+      "uav:mapToType": "nsu=http://opcfoundation.org/UA/;i=9",
+      "description": "Adds 16#1_0000_0001 every cycle, so both 32-bit halves count (%MW1064..%MW1067)",
+      "readOnly": false,
+      "observable": true,
+      "minimum": 0,
+      "forms": [
+        {
+          "href": "1064?quantity=4",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "modv:type": "xsd:unsignedLong",
+          "modv:entity": "HoldingRegister",
+          "modv:mostSignificantByte": true,
+          "modv:mostSignificantWord": false,
+          "modv:pollingTime": 1000
+        }
+      ]
+    },
+    "Pattern_LWORD": {
+      "type": "integer",
+      "uav:mapToType": "nsu=http://opcfoundation.org/UA/;i=9",
+      "description": "16#8000_0000_0000_0001 rotated left by one bit every 100 ms (%MW1068..%MW1071)",
+      "readOnly": false,
+      "observable": true,
+      "minimum": 0,
+      "forms": [
+        {
+          "href": "1068?quantity=4",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "modv:type": "xsd:unsignedLong",
+          "modv:entity": "HoldingRegister",
+          "modv:mostSignificantByte": true,
+          "modv:mostSignificantWord": false,
+          "modv:pollingTime": 1000
+        }
+      ]
+    },
+    "Uptime_LTIME": {
+      "type": "integer",
+      "uav:mapToType": "nsu=http://opcfoundation.org/UA/;i=9",
+      "description": "Uptime_TIME as LTIME, in ns (%MW1072..%MW1075) (LTIME, in nanoseconds)",
+      "readOnly": false,
+      "observable": true,
+      "minimum": 0,
+      "forms": [
+        {
+          "href": "1072?quantity=4",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "modv:type": "xsd:unsignedLong",
+          "modv:entity": "HoldingRegister",
+          "modv:mostSignificantByte": true,
+          "modv:mostSignificantWord": false,
+          "modv:pollingTime": 1000
+        }
+      ]
+    },
+    "Echo_LREAL": {
+      "type": "number",
+      "description": "Setpoint_LREAL times 2 (%MW1076..%MW1079)",
+      "readOnly": false,
+      "observable": true,
+      "forms": [
+        {
+          "href": "1076?quantity=4",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "modv:type": "xsd:double",
+          "modv:entity": "HoldingRegister",
+          "modv:mostSignificantByte": true,
+          "modv:mostSignificantWord": false,
+          "modv:pollingTime": 1000
+        }
+      ]
+    },
+    "Axis_Live": {
+      "type": "object",
+      "description": "Axis that moves at Axis_Command.Velocity while Axis_Command.Enabled is set (%MW1080..%MW1095)",
+      "readOnly": false,
+      "observable": true,
+      "forms": [
+        {
+          "href": "1080?quantity=16",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "modv:entity": "HoldingRegister",
+          "modv:structureDefinition": {
+            "modv:typeName": "ST_Axis",
+            "modv:byteSize": 32,
+            "modv:fields": [
+              {
+                "modv:name": "Position",
+                "modv:type": "xsd:float",
+                "modv:byteOffset": 0,
+                "description": "Position in mm (byte 0)"
+              },
+              {
+                "modv:name": "Velocity",
+                "modv:type": "xsd:float",
+                "modv:byteOffset": 4,
+                "description": "Velocity in mm/s (byte 4)"
+              },
+              {
+                "modv:name": "Torque",
+                "modv:type": "xsd:short",
+                "modv:byteOffset": 8,
+                "description": "Torque in 0.1 % of the rated torque (byte 8)"
+              },
+              {
+                "modv:name": "Enabled",
+                "modv:type": "xsd:boolean",
+                "modv:byteOffset": 10,
+                "description": "TRUE while the axis is enabled (byte 10)"
+              },
+              {
+                "modv:name": "State",
+                "modv:type": "xsd:short",
+                "modv:byteOffset": 12,
+                "description": "0 Idle, 1 Running, 2 Fault (byte 12)"
+              },
+              {
+                "modv:name": "Moves",
+                "modv:type": "xsd:unsignedInt",
+                "modv:byteOffset": 16,
+                "description": "Number of times the axis was enabled (byte 16)"
+              },
+              {
+                "modv:name": "Name",
+                "modv:type": "xsd:string",
+                "modv:byteOffset": 20,
+                "modv:length": 12,
+                "description": "Name of the axis (bytes 20..31)"
+              }
+            ]
+          },
+          "modv:mostSignificantByte": true,
+          "modv:mostSignificantWord": false,
+          "modv:pollingTime": 1000
+        }
+      ]
+    },
+    "Cell": {
+      "type": "object",
+      "description": "Nested structure with an LREAL, a copy of Axis_Live and an INT array (%MW1096..%MW1123)",
+      "readOnly": false,
+      "observable": true,
+      "forms": [
+        {
+          "href": "1096?quantity=28",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "modv:entity": "HoldingRegister",
+          "modv:structureDefinition": {
+            "modv:typeName": "ST_Cell",
+            "modv:byteSize": 56,
+            "modv:fields": [
+              {
+                "modv:name": "Alarm",
+                "modv:type": "xsd:boolean",
+                "modv:byteOffset": 0,
+                "description": "TRUE while Random_REAL is above 0.95 (byte 0)"
+              },
+              {
+                "modv:name": "Energy_kWh",
+                "modv:type": "xsd:double",
+                "modv:byteOffset": 8,
+                "description": "Sine_REAL in kW integrated over time (byte 8)"
+              },
+              {
+                "modv:name": "Axis",
+                "modv:structureDefinition": {
+                  "modv:typeName": "ST_Axis",
+                  "modv:byteSize": 32,
+                  "modv:fields": [
+                    {
+                      "modv:name": "Position",
+                      "modv:type": "xsd:float",
+                      "modv:byteOffset": 0,
+                      "description": "Position in mm (byte 0)"
+                    },
+                    {
+                      "modv:name": "Velocity",
+                      "modv:type": "xsd:float",
+                      "modv:byteOffset": 4,
+                      "description": "Velocity in mm/s (byte 4)"
+                    },
+                    {
+                      "modv:name": "Torque",
+                      "modv:type": "xsd:short",
+                      "modv:byteOffset": 8,
+                      "description": "Torque in 0.1 % of the rated torque (byte 8)"
+                    },
+                    {
+                      "modv:name": "Enabled",
+                      "modv:type": "xsd:boolean",
+                      "modv:byteOffset": 10,
+                      "description": "TRUE while the axis is enabled (byte 10)"
+                    },
+                    {
+                      "modv:name": "State",
+                      "modv:type": "xsd:short",
+                      "modv:byteOffset": 12,
+                      "description": "0 Idle, 1 Running, 2 Fault (byte 12)"
+                    },
+                    {
+                      "modv:name": "Moves",
+                      "modv:type": "xsd:unsignedInt",
+                      "modv:byteOffset": 16,
+                      "description": "Number of times the axis was enabled (byte 16)"
+                    },
+                    {
+                      "modv:name": "Name",
+                      "modv:type": "xsd:string",
+                      "modv:byteOffset": 20,
+                      "modv:length": 12,
+                      "description": "Name of the axis (bytes 20..31)"
+                    }
+                  ]
+                },
+                "modv:byteOffset": 16,
+                "description": "Copy of Axis_Live (bytes 16..47)"
+              },
+              {
+                "modv:name": "Temperatures",
+                "modv:type": "xsd:short",
+                "modv:byteOffset": 48,
+                "modv:elementCount": 4,
+                "description": "Zone temperatures in 0.1 degrees Celsius, 90 degrees apart (bytes 48..55)"
+              }
+            ]
+          },
+          "modv:mostSignificantByte": true,
+          "modv:mostSignificantWord": false,
+          "modv:pollingTime": 1000
+        }
+      ]
+    },
+    "Axes": {
+      "type": "array",
+      "description": "Three axes on sine waves 120 degrees apart (%MW1124..%MW1171)",
+      "readOnly": false,
+      "observable": true,
+      "items": {
+        "type": "object"
+      },
+      "minItems": 3,
+      "maxItems": 3,
+      "forms": [
+        {
+          "href": "1124?quantity=48",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "modv:entity": "HoldingRegister",
+          "modv:elementCount": 3,
+          "modv:structureDefinition": {
+            "modv:typeName": "ST_Axis",
+            "modv:byteSize": 32,
+            "modv:fields": [
+              {
+                "modv:name": "Position",
+                "modv:type": "xsd:float",
+                "modv:byteOffset": 0,
+                "description": "Position in mm (byte 0)"
+              },
+              {
+                "modv:name": "Velocity",
+                "modv:type": "xsd:float",
+                "modv:byteOffset": 4,
+                "description": "Velocity in mm/s (byte 4)"
+              },
+              {
+                "modv:name": "Torque",
+                "modv:type": "xsd:short",
+                "modv:byteOffset": 8,
+                "description": "Torque in 0.1 % of the rated torque (byte 8)"
+              },
+              {
+                "modv:name": "Enabled",
+                "modv:type": "xsd:boolean",
+                "modv:byteOffset": 10,
+                "description": "TRUE while the axis is enabled (byte 10)"
+              },
+              {
+                "modv:name": "State",
+                "modv:type": "xsd:short",
+                "modv:byteOffset": 12,
+                "description": "0 Idle, 1 Running, 2 Fault (byte 12)"
+              },
+              {
+                "modv:name": "Moves",
+                "modv:type": "xsd:unsignedInt",
+                "modv:byteOffset": 16,
+                "description": "Number of times the axis was enabled (byte 16)"
+              },
+              {
+                "modv:name": "Name",
+                "modv:type": "xsd:string",
+                "modv:byteOffset": 20,
+                "modv:length": 12,
+                "description": "Name of the axis (bytes 20..31)"
+              }
+            ]
+          },
+          "modv:mostSignificantByte": true,
+          "modv:mostSignificantWord": false,
+          "modv:pollingTime": 1000
+        }
+      ]
+    },
+    "Matrix_INT": {
+      "type": "array",
+      "description": "Row * 100 + column * 10 + seconds MOD 10 (%MW1172..%MW1183) (ARRAY[0..2,0..3], flattened row by row)",
+      "readOnly": false,
+      "observable": true,
+      "items": {
+        "type": "integer",
+        "minimum": -32768,
+        "maximum": 32767
+      },
+      "minItems": 12,
+      "maxItems": 12,
+      "forms": [
+        {
+          "href": "1172?quantity=12",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "modv:type": "xsd:short",
+          "modv:entity": "HoldingRegister",
+          "modv:elementCount": 12,
+          "modv:mostSignificantByte": true,
+          "modv:pollingTime": 1000
+        }
+      ]
+    },
+    "Clock_DATE": {
+      "type": "integer",
+      "description": "Date of the simulated clock (%MW1184..%MW1185) (DATE, in seconds since 1970-01-01)",
+      "readOnly": false,
+      "observable": true,
+      "minimum": 0,
+      "maximum": 4294967295,
+      "forms": [
+        {
+          "href": "1184?quantity=2",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "modv:type": "xsd:unsignedInt",
+          "modv:entity": "HoldingRegister",
+          "modv:mostSignificantByte": true,
+          "modv:mostSignificantWord": false,
+          "modv:pollingTime": 1000
+        }
+      ]
+    },
+    "Clock_TOD": {
+      "type": "integer",
+      "description": "Time of day of the simulated clock (%MW1188..%MW1189) (TIME_OF_DAY, in milliseconds since midnight)",
+      "readOnly": false,
+      "observable": true,
+      "minimum": 0,
+      "maximum": 4294967295,
+      "forms": [
+        {
+          "href": "1188?quantity=2",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "modv:type": "xsd:unsignedInt",
+          "modv:entity": "HoldingRegister",
+          "modv:mostSignificantByte": true,
+          "modv:mostSignificantWord": false,
+          "modv:pollingTime": 1000
+        }
+      ]
+    },
+    "Clock_DT": {
+      "type": "integer",
+      "description": "Simulated clock: Clock_Set_DT plus the time since it was written (%MW1192..%MW1193) (DATE_AND_TIME, in seconds since 1970-01-01 00:00:00)",
+      "readOnly": false,
+      "observable": true,
+      "minimum": 0,
+      "maximum": 4294967295,
+      "forms": [
+        {
+          "href": "1192?quantity=2",
+          "op": [
+            "readproperty",
+            "writeproperty",
+            "observeproperty"
+          ],
+          "modv:type": "xsd:unsignedInt",
+          "modv:entity": "HoldingRegister",
+          "modv:mostSignificantByte": true,
+          "modv:mostSignificantWord": false,
+          "modv:pollingTime": 1000
+        }
+      ]
+    }
+  },
+  "actions": {}
+}
