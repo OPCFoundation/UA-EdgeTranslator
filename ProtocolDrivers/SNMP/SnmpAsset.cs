@@ -286,9 +286,9 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
 
         private object Decode(SnmpTagAddress address, Variable variable, string xsdType)
         {
-            if ((variable == null) || (variable.Id.ToString() != address.Oid))
+            if (variable.Id.ToString() != address.Oid)
             {
-                throw new InvalidOperationException($"The agent answered for {variable?.Id.ToString() ?? "nothing"} instead of {address.Oid}.");
+                throw new InvalidOperationException($"The agent answered for {variable.Id} instead of {address.Oid}.");
             }
 
             if (SnmpSyntax.IsValueSyntax(variable.Data.TypeCode))

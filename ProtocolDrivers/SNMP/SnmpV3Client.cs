@@ -56,7 +56,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         public IPEndPoint Agent { get; }
 
         /// <summary>The engine id of the agent, once discovered.</summary>
-        public string EngineId => _report?.Parameters?.EngineId?.ToHexString();
+        public string EngineId => _report?.Parameters?.EngineId.ToHexString();
 
         /// <summary>Discovers the engine of the agent, also when it is known already.</summary>
         public Task DiscoverAsync(CancellationToken cancellationToken = default)
@@ -150,8 +150,8 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                 ISnmpPdu pdu = reply.Pdu();
                 if (pdu.TypeCode == SnmpType.ReportPdu)
                 {
-                    ObjectIdentifier reason = pdu.Variables.FirstOrDefault()?.Id;
-                    bool stale = (reason != null) && (reason.Equals(Messenger.NotInTimeWindow) || reason.Equals(Messenger.UnknownEngineId));
+                    ObjectIdentifier? reason = pdu.Variables.Count == 0 ? null : pdu.Variables[0].Id;
+                    bool stale = reason.HasValue && (reason.Value.Equals(Messenger.NotInTimeWindow) || reason.Value.Equals(Messenger.UnknownEngineId));
                     if (stale && !rediscovered)
                     {
                         // the agent rebooted or its clock moved on: learn its engine boots and time again
@@ -160,7 +160,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                         continue;
                     }
 
-                    string message = reason == null ? "The agent rejected the request with an empty report." : Messenger.GetErrorMessage(reason);
+                    string message = reason.HasValue ? Messenger.GetErrorMessage(reason.Value) : "The agent rejected the request with an empty report.";
                     throw new SnmpSecurityException($"The SNMPv3 agent {Agent} rejected the request of user '{_settings.UserName}' ({_settings.SecurityLevel}): {message}");
                 }
 
