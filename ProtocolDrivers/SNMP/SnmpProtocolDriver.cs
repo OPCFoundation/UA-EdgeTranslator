@@ -134,7 +134,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                 try
                 {
                     ISnmpMessage message = MessageFactory.ParseMessages(buffer, 0, received.ReceivedBytes, new Lextm.SharpSnmpLib.Security.UserRegistry()).FirstOrDefault();
-                    if ((message is ReportMessage) && (received.RemoteEndPoint is IPEndPoint agent))
+                    if ((message?.Pdu().TypeCode == SnmpType.ReportPdu) && (received.RemoteEndPoint is IPEndPoint agent))
                     {
                         agents.Add(new SnmpEndpoint(agent.Address.ToString(), agent.Port).ToBaseUri());
                     }
@@ -245,7 +245,8 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                 return null;
             }
 
-            Variable chassis = entPhysicalClasses.FirstOrDefault(v => v.Data is Integer32 value && value.ToInt32() == EntPhysicalClassChassis);
+            Variable? chassis = entPhysicalClasses.Where(v => v.Data is Integer32 value && value.ToInt32() == EntPhysicalClassChassis)
+                .Select(v => (Variable?)v).FirstOrDefault();
             return (chassis ?? entPhysicalClasses[0]).Id.ToNumerical()[^1];
         }
 

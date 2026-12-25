@@ -228,6 +228,17 @@ namespace Opc.Ua.Edge.Translator.Tests
     public class SnmpAssetTests
     {
         [Fact]
+        public async Task Engine_id_is_available_after_discovery()
+        {
+            using SnmpTestAgent agent = new();
+            using SnmpV3Client client = new(agent.Endpoint, SnmpTestAgent.Settings());
+
+            Assert.Null(client.EngineId);
+            await client.DiscoverAsync();
+            Assert.False(string.IsNullOrEmpty(client.EngineId));
+        }
+
+        [Fact]
         public async Task Connecting_discovers_the_engine_and_checks_the_credentials()
         {
             using SnmpTestAgent agent = new();

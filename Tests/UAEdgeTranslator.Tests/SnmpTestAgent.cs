@@ -238,7 +238,7 @@ namespace Opc.Ua.Edge.Translator.Tests
 
                     case SnmpType.GetBulkRequestPdu:
                         // SharpSnmpLib carries max-repetitions in the error-index field of a GetBulk PDU.
-                        int repetitions = Math.Max(1, ((GetBulkRequestPdu)pdu).ErrorIndex.ToInt32());
+                        int repetitions = Math.Max(1, pdu.ErrorIndex.ToInt32());
                         ObjectIdentifier cursor = pdu.Variables[0].Id;
                         for (int i = 0; i < repetitions; i++)
                         {
@@ -283,7 +283,7 @@ namespace Opc.Ua.Edge.Translator.Tests
 
             ResponseMessage response = new(
                 VersionCode.V3,
-                new Header(new Integer32(messageId), new Integer32(Messenger.MaxMessageSize), _privacy.ToSecurityLevel()),
+                new Header(new Integer32(messageId), new Integer32(Messenger.MaxMessageSize), PrivacyProviderExtension.ToSecurityLevel(_privacy)),
                 new SecurityParameters(EngineId, new Integer32(1), new Integer32(EngineTime), new OctetString(userName), _privacy.AuthenticationProvider.CleanDigest, _privacy.Salt),
                 new Scope(EngineId, request.Scope.ContextName, new ResponsePdu(request.RequestId(), status, index, variables)),
                 _privacy,
