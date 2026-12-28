@@ -1,22 +1,22 @@
 Summary
-  Generated on: 12/28/2026 - 15:01:04
-  Coverage date: 12/28/2026 - 15:01:01
+  Generated on: 12/28/2026 - 15:35:09
+  Coverage date: 12/28/2026 - 15:35:06
   Parser: Cobertura
   Assemblies: 18
   Classes: 261
   Files: 185
   Line coverage: 87.4%
-  Covered lines: 26032
-  Uncovered lines: 3745
-  Coverable lines: 29777
-  Total lines: 72207
-  Branch coverage: 78.1% (16576 of 21220)
-  Covered branches: 16576
+  Covered lines: 26037
+  Uncovered lines: 3744
+  Coverable lines: 29781
+  Total lines: 72214
+  Branch coverage: 78.1% (16578 of 21220)
+  Covered branches: 16578
   Total branches: 21220
   Method coverage: 94.4% (2835 of 3003)
-  Full method coverage: 69.7% (2095 of 3003)
+  Full method coverage: 69.7% (2096 of 3003)
   Covered methods: 2835
-  Fully covered methods: 2095
+  Fully covered methods: 2096
   Total methods: 3003
 
 BACNetDriver                                                           87.3%
@@ -270,7 +270,7 @@ UAEdgeTranslator                                                       87.8%
   Opc.Ua.Edge.Translator.PubSub.ManagementCommands                      100%
   Opc.Ua.Edge.Translator.PubSub.MessageStore                           95.5%
   Opc.Ua.Edge.Translator.PubSub.MqttBrokerClient                        100%
-  Opc.Ua.Edge.Translator.PubSub.NatsBrokerClient                       97.9%
+  Opc.Ua.Edge.Translator.PubSub.NatsBrokerClient                         99%
   Opc.Ua.Edge.Translator.PubSub.PausedNodes                             100%
   Opc.Ua.Edge.Translator.PubSub.PublishedDataSet                        100%
   Opc.Ua.Edge.Translator.PubSub.PublishedNodeId                         100%
