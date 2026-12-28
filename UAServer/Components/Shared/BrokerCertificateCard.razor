@@ -1,0 +1,71 @@
+@*
+    Uploads the client certificate used by the brokers that are set to use a custom one.
+*@
+@using System.IO
+@using System.Security.Cryptography
+@using Opc.Ua.Edge.Translator.PubSub
+
+<h2 class="section-title">Custom client certificate</h2>
+<div class="card">
+    <div class="card-body">
+        <p class="muted">
+            Used by the brokers with <span class="mono">USE_CUSTOM_CERTIFICATE</span> turned on. Upload a PKCS#12 file (.pfx or .p12) with its private key;
+            it is stored without a password in the settings folder.
+        </p>
+        <p>Current certificate: <span class="mono">@(_subject ?? "none")</span></p>
+        @if (!string.IsNullOrEmpty(_message))
+        {
+            <div class="banner @(_success ? "banner-success" : "banner-warning")">@_message</div>
+        }
+        <div class="certificate-upload">
+            <input class="setting-input mono" type="password" autocomplete="new-password" placeholder="password of the file" aria-label="Password of the certificate file" @bind="_password" @bind:event="oninput" />
+            <label class="btn-refresh">
+                <span>Upload certificate</span>
+                <InputFile @key="_inputKey" OnChange="UploadAsync" accept=".pfx,.p12" style="display:none" />
+            </label>
+        </div>
+    </div>
+</div>
+
+@code {
+    private const long MaxFileSize = 1024 * 1024;
+
+    private string _subject;
+    private string _password;
+    private string _message;
+    private bool _success;
+    private Guid _inputKey = Guid.NewGuid();
+
+    protected override void OnInitialized() => _subject = BrokerClientCertificate.GetSubject();
+
+    private async Task UploadAsync(InputFileChangeEventArgs e)
+    {
+        try
+        {
+            using var content = new MemoryStream();
+            await using (Stream upload = e.File.OpenReadStream(MaxFileSize))
+            {
+                await upload.CopyToAsync(content);
+            }
+
+            _subject = await BrokerClientCertificate.SaveAsync(content.ToArray(), _password);
+            if (PubSubService.Current is PubSubService service)
+            {
+                await service.RestartAsync();
+            }
+
+            _success = true;
+            _message = $"{e.File.Name} was saved.";
+        }
+        catch (Exception ex) when (ex is CryptographicException or IOException or UnauthorizedAccessException)
+        {
+            _success = false;
+            _message = $"{e.File.Name} could not be used: {ex.Message}";
+        }
+        finally
+        {
+            _password = null;
+            _inputKey = Guid.NewGuid();
+        }
+    }
+}

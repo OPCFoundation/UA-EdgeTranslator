@@ -29,6 +29,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="UAEdgeTranslator.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Compile Remove="drivers\**" />
     <Content Remove="drivers\**" />
     <EmbeddedResource Remove="drivers\**" />
@@ -57,6 +61,15 @@
     <PackageReference Include="Serilog.Sinks.Console" />
     <PackageReference Include="Serilog.Sinks.File" />
     <PackageReference Include="Sigstore" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Broker clients of the Publishing and Control features. Private for the same reason as
+         ProjectionSuggestions below: they must not end up in the protocol driver folders. Publish
+         is needed as "dotnet publish" leaves private packages out otherwise. -->
+    <PackageReference Include="MQTTnet" PrivateAssets="all" Publish="true" />
+    <PackageReference Include="Confluent.Kafka" PrivateAssets="all" Publish="true" />
+    <PackageReference Include="NATS.Client.Core" PrivateAssets="all" Publish="true" />
   </ItemGroup>
 
   <ItemGroup>

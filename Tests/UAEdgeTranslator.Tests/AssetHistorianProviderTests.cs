@@ -225,7 +225,83 @@ namespace Opc.Ua.Edge.Translator.Tests
             Assert.Equal(new[] { 0d, 2d }, values.ToArray().Select(v => (double)v.WrappedValue.AsBoxedObject()));
         }
 
-        private sealed class FakeHistorian : IHistoricalAsset
+        [Fact]
+        public async Task Modified_values_carry_who_changed_them_and_continue_page_by_page()
+        {
+            _historian.Capabilities = new AssetHistoryCapabilities { ReadModified = true, MaxReturnValues = 2 };
+            AssetHistoryEditType[] edits = [AssetHistoryEditType.Insert, AssetHistoryEditType.Replace, AssetHistoryEditType.Update, AssetHistoryEditType.Delete];
+            for (int i = 0; i < edits.Length; i++)
+            {
+                _historian.Modified.Add(new AssetModifiedValue(_historian.Values[i], s_t0.AddHours(i), edits[i], "operator" + i));
+            }
+
+            var request = new HistorianModifiedReadRequest { NodeId = s_node, StartTime = s_t0, EndTime = s_t0.AddMinutes(1), IsForward = true };
+
+            List<ModifiedDataValue> read = new();
+            HistorianResumeToken token = default;
+            int pages = 0;
+            do
+            {
+                HistorianPage<ModifiedDataValue> page = await _provider.ReadModifiedAsync(null, request, token, default);
+                read.AddRange(page.Values.ToArray());
+                token = page.NextToken;
+                pages++;
+            }
+            while (!token.IsEmpty && pages < 10);
+
+            Assert.Equal(2, pages);
+            Assert.Equal([0d, 1d, 2d, 3d], read.Select(v => (double)v.Value.WrappedValue.AsBoxedObject()));
+            Assert.Equal(
+                [HistoryUpdateType.Insert, HistoryUpdateType.Replace, HistoryUpdateType.Update, HistoryUpdateType.Delete],
+                read.Select(v => v.Info.UpdateType));
+            Assert.Equal("operator3", read[3].Info.UserName);
+            Assert.Equal(s_t0.AddHours(3), (DateTime)read[3].Info.ModificationTime);
+        }
+
+        [Fact]
+        public async Task A_processed_read_the_historian_cut_short_continues_with_the_next_interval()
+        {
+            _historian.Capabilities = new AssetHistoryCapabilities { Aggregates = new[] { "Average" } };
+            _historian.MoreProcessedData = true;
+            var request = new HistorianProcessedReadRequest
+            {
+                NodeId = s_node,
+                AggregateId = ObjectIds.AggregateFunction_Average,
+                StartTime = s_t0,
+                EndTime = s_t0.AddSeconds(20),
+                ProcessingInterval = 10000,
+                Configuration = new AggregateConfiguration()
+            };
+
+            HistorianPage<DataValue> first = await _provider.ReadProcessedAsync(null, request, default, default);
+            Assert.False(first.NextToken.IsEmpty);
+            HistorianPage<DataValue> second = await _provider.ReadProcessedAsync(null, request, first.NextToken, default);
+
+            Assert.Equal(s_t0.AddSeconds(10), (DateTime)Assert.Single(second.Values.ToArray()).SourceTimestamp);
+            Assert.True(second.NextToken.IsEmpty);
+        }
+
+        [Fact]
+        public async Task Replace_and_delete_reach_the_historian()
+        {
+            DataValue[] values = { new DataValue(Variant.From(1.5), StatusCodes.Good, s_t0) };
+            await _provider.ReplaceAsync(null, s_node, values.ToArrayOf(), default);
+            Assert.Equal(AssetHistoryUpdateType.Replace, _historian.UpdateType);
+
+            _historian.DeleteStatus = StatusCodes.BadNoData.Code;
+            HistorianUpdateOutcome<DataValue> deleted = await _provider.DeleteRawAsync(null, s_node, s_t0, DateTimeUtc.MinValue, false, default);
+            Assert.Equal((s_t0, (DateTime?)null), _historian.Deleted);
+            Assert.Equal(StatusCodes.BadNoData.Code, Assert.Single(deleted.OperationResults.ToArray()).Code);
+
+            HistorianUpdateOutcome<DataValue> modified = await _provider.DeleteRawAsync(null, s_node, s_t0, s_t0.AddSeconds(1), true, default);
+            Assert.Equal(StatusCodes.BadHistoryOperationUnsupported.Code, Assert.Single(modified.OperationResults.ToArray()).Code);
+
+            HistorianUpdateOutcome<DataValue> atTime = await _provider.DeleteAtTimeAsync(null, s_node, new DateTimeUtc[] { s_t0, s_t0.AddSeconds(2) }.ToArrayOf(), default);
+            Assert.Equal([s_t0, s_t0.AddSeconds(2)], _historian.DeletedTimes);
+            Assert.Equal([0u, 0u], atTime.OperationResults.ToArray().Select(s => s.Code));
+        }
+
+        internal sealed class FakeHistorian : IHistoricalAsset
         {
             public List<AssetValue> Values { get; } = new();
 
@@ -234,6 +310,16 @@ namespace Opc.Ua.Edge.Translator.Tests
             public AssetHistoryCapabilities Capabilities { get; set; } = new() { Historizing = true };
 
             public uint ReadStatus { get; set; }
+
+            public List<AssetModifiedValue> Modified { get; } = new();
+
+            public bool MoreProcessedData { get; set; }
+
+            public uint DeleteStatus { get; set; }
+
+            public (DateTime? Start, DateTime? End) Deleted { get; private set; }
+
+            public IReadOnlyList<DateTime> DeletedTimes { get; private set; }
 
             public string Aggregate { get; private set; }
 
@@ -275,13 +361,17 @@ namespace Opc.Ua.Edge.Translator.Tests
             }
 
             public Task<AssetHistoryReadResult<AssetModifiedValue>> ReadModifiedAsync(AssetTag tag, DateTime? startTime, DateTime? endTime, uint maxValues, CancellationToken cancellationToken = default)
-                => Task.FromResult(new AssetHistoryReadResult<AssetModifiedValue>(0, null));
+            {
+                List<AssetModifiedValue> all = Modified.Where(v => !startTime.HasValue || v.Value.SourceTimestamp >= startTime).ToList();
+                bool more = maxValues != 0 && all.Count > maxValues;
+                return Task.FromResult(new AssetHistoryReadResult<AssetModifiedValue>(0, more ? all.Take((int)maxValues).ToList() : all, more));
+            }
 
             public Task<AssetHistoryReadResult<AssetValue>> ReadProcessedAsync(AssetTag tag, DateTime startTime, DateTime endTime, TimeSpan processingInterval, string aggregate, CancellationToken cancellationToken = default)
             {
                 Aggregate = aggregate;
                 Interval = processingInterval;
-                return Task.FromResult(new AssetHistoryReadResult<AssetValue>(0, new[] { new AssetValue(2.0, 0, startTime) }));
+                return Task.FromResult(new AssetHistoryReadResult<AssetValue>(0, new[] { new AssetValue(2.0, 0, startTime) }, MoreProcessedData));
             }
 
             public Task<AssetHistoryReadResult<AssetValue>> ReadAtTimeAsync(AssetTag tag, IReadOnlyList<DateTime> timestamps, CancellationToken cancellationToken = default)
@@ -294,10 +384,17 @@ namespace Opc.Ua.Edge.Translator.Tests
                 return Task.FromResult(UpdateResults ?? (IReadOnlyList<uint>)values.Select(_ => 0u).ToList());
             }
 
-            public Task<uint> DeleteRawAsync(AssetTag tag, DateTime? startTime, DateTime? endTime, CancellationToken cancellationToken = default) => Task.FromResult(0u);
+            public Task<uint> DeleteRawAsync(AssetTag tag, DateTime? startTime, DateTime? endTime, CancellationToken cancellationToken = default)
+            {
+                Deleted = (startTime, endTime);
+                return Task.FromResult(DeleteStatus);
+            }
 
             public Task<IReadOnlyList<uint>> DeleteAtTimeAsync(AssetTag tag, IReadOnlyList<DateTime> timestamps, CancellationToken cancellationToken = default)
-                => Task.FromResult<IReadOnlyList<uint>>(timestamps.Select(_ => 0u).ToList());
+            {
+                DeletedTimes = timestamps;
+                return Task.FromResult<IReadOnlyList<uint>>(timestamps.Select(_ => 0u).ToList());
+            }
 
             public string GetRemoteEndpoint() => "fake";
 

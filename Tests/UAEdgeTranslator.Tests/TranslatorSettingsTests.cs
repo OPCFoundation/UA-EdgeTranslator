@@ -73,6 +73,39 @@ namespace Opc.Ua.Edge.Translator.Tests
         }
 
         [Fact]
+        public void SetAll_ChangesAndResetsSeveralSettings()
+        {
+            Environment.SetEnvironmentVariable(Plain, "ns=1;s=EnvRole");
+            TranslatorSettings settings = NewLoaded();
+            Assert.True(settings.Set(Plain, "ns=1;s=SavedRole").Success);
+
+            SettingChangeResult result = settings.SetAll(new Dictionary<string, string> { [Plain] = null, [Secret] = "key" });
+
+            Assert.True(result.Success, result.Message);
+            Assert.Equal("ns=1;s=EnvRole", Environment.GetEnvironmentVariable(Plain));
+            Assert.Equal("key", Environment.GetEnvironmentVariable(Secret));
+            Assert.False(settings.Get(Plain).IsPersisted);
+            Assert.Equal([Secret], JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(FilePath)).Keys);
+        }
+
+        [Fact]
+        public void SetAll_ChangesNothing_WhenOneSettingIsRefused()
+        {
+            TranslatorSettings settings = NewLoaded();
+
+            Assert.False(settings.SetAll(new Dictionary<string, string> { [Secret] = "key", ["NO_SUCH_SETTING"] = "1" }).Success);
+            Assert.False(settings.SetAll(new Dictionary<string, string> { [Secret] = "key", ["PUBLISHING_MODE"] = "sometimes" }).Success);
+            Assert.False(settings.SetAll(new Dictionary<string, string> { [Secret] = "key", ["PUBLISHING_SEND_INTERVAL"] = "soon" }).Success);
+
+            // The settings file cannot be written: a directory has its name.
+            Directory.CreateDirectory(FilePath);
+            Assert.Contains("Could not save", settings.SetAll(new Dictionary<string, string> { [Secret] = "key" }).Message, StringComparison.Ordinal);
+
+            Assert.Null(Environment.GetEnvironmentVariable(Secret));
+            Assert.False(settings.Get(Secret).IsPersisted);
+        }
+
+        [Fact]
         public void Set_PersistsAndAppliesToEnvironment()
         {
             Environment.SetEnvironmentVariable(Plain, "ns=1;s=EnvRole");

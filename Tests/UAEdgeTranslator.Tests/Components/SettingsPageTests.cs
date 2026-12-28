@@ -4,6 +4,7 @@ namespace Opc.Ua.Edge.Translator.Tests.Components
     using Bunit;
     using Microsoft.Extensions.DependencyInjection;
     using Opc.Ua.Edge.Translator.Components.Pages;
+    using Opc.Ua.Edge.Translator.PubSub;
     using System;
     using System.Collections.Generic;
     using System.IO;
@@ -84,12 +85,12 @@ namespace Opc.Ua.Edge.Translator.Tests.Components
 
             IRenderedComponent<Settings> page = RenderPage();
 
-            foreach (string category in TranslatorSettings.Categories)
-            {
-                Assert.Contains(page.FindAll("h2.section-title"), h => h.TextContent == category);
-            }
-
-            Assert.Equal(TranslatorSettings.Definitions.Count, page.FindAll("tbody tr").Count);
+            // The settings of Publishing and Control are on their own pages.
+            string[] elsewhere = [.. PubSubSettings.PublishingCategories, .. PubSubSettings.ControlCategories];
+            Assert.Equal(TranslatorSettings.Categories.Except(elsewhere), page.FindAll("h2.section-title").Select(h => h.TextContent));
+            Assert.Equal(TranslatorSettings.Definitions.Count(d => !elsewhere.Contains(d.Category)), page.FindAll("tbody tr").Count);
+            Assert.NotNull(page.Find("a[href=publishing]"));
+            Assert.NotNull(page.Find("a[href=control]"));
             Assert.Contains(FilePath, page.Markup, StringComparison.Ordinal);
 
             IElement environmentRow = Row(page, "UACLUsername");
@@ -132,6 +133,69 @@ namespace Opc.Ua.Edge.Translator.Tests.Components
             Assert.Equal("Saved", row.QuerySelector(".pill-blue").TextContent);
             Assert.Contains("ns=1;s=Operators", row.QuerySelector(".setting-value").TextContent, StringComparison.Ordinal);
             Assert.Contains(row.QuerySelectorAll("button"), b => b.TextContent == "Reset");
+        }
+
+        [Theory]
+        [InlineData("IGNORE_PROVISIONING_MODE", null)]
+        [InlineData("DISABLE_ASSET_CONNECTION_TEST", null)]
+        [InlineData("DELETE_WOT_FILE_ON_ASSET_DELETE", "0")]
+        public void A_switch_is_saved_right_away(string name, string off)
+        {
+            IRenderedComponent<Settings> page = RenderPage();
+            IElement toggle = Row(page, name).QuerySelector("input[role=switch]");
+            Assert.False(toggle.HasAttribute("checked"));
+            Assert.Equal(name, toggle.GetAttribute("aria-label"));
+            Assert.DoesNotContain(Row(page, name).QuerySelectorAll("button"), b => b.TextContent == "Edit");
+
+            toggle.Change(true);
+
+            Assert.Contains($"{name} saved. The change is in effect.", page.Find(".banner-success").TextContent, StringComparison.Ordinal);
+            Assert.Equal("1", Environment.GetEnvironmentVariable(name));
+            Assert.True(Row(page, name).QuerySelector("input[role=switch]").HasAttribute("checked"));
+
+            Row(page, name).QuerySelector("input[role=switch]").Change(false);
+
+            // Some variables turn their feature on with any value, so off means unset.
+            Assert.Equal(off, Environment.GetEnvironmentVariable(name));
+            Assert.False(Row(page, name).QuerySelector("input[role=switch]").HasAttribute("checked"));
+            Assert.Equal("Saved", Row(page, name).QuerySelector(".pill-blue").TextContent);
+        }
+
+        [Fact]
+        public void A_switch_shows_what_the_environment_value_really_does()
+        {
+            Environment.SetEnvironmentVariable("IGNORE_PROVISIONING_MODE", "0");
+            Environment.SetEnvironmentVariable("DELETE_WOT_FILE_ON_ASSET_DELETE", "0");
+            Environment.SetEnvironmentVariable("DISABLE_WOTCON_REGISTRY", "true");
+
+            IRenderedComponent<Settings> page = RenderPage();
+
+            Assert.True(Row(page, "IGNORE_PROVISIONING_MODE").QuerySelector("input[role=switch]").HasAttribute("checked"));
+            Assert.False(Row(page, "DELETE_WOT_FILE_ON_ASSET_DELETE").QuerySelector("input[role=switch]").HasAttribute("checked"));
+
+            Row(page, "DISABLE_WOTCON_REGISTRY").QuerySelector("input[role=switch]").Change(false);
+
+            Assert.Null(Environment.GetEnvironmentVariable("DISABLE_WOTCON_REGISTRY"));
+            Assert.Contains("Environment: true", Row(page, "DISABLE_WOTCON_REGISTRY").TextContent, StringComparison.Ordinal);
+            Assert.Contains("DISABLE_WOTCON_REGISTRY", page.Find(".banner-warning").TextContent, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void A_switch_that_cannot_be_saved_stays_as_it_was()
+        {
+            IRenderedComponent<Settings> page = RenderPage();
+            File.WriteAllText(_directory, "in the way");
+            try
+            {
+                Row(page, "DELETE_WOT_FILE_ON_ASSET_DELETE").QuerySelector("input[role=switch]").Change(true);
+
+                Assert.Contains("Could not save", page.Find(".banner-warning").TextContent, StringComparison.Ordinal);
+                Assert.False(Row(page, "DELETE_WOT_FILE_ON_ASSET_DELETE").QuerySelector("input[role=switch]").HasAttribute("checked"));
+            }
+            finally
+            {
+                File.Delete(_directory);
+            }
         }
 
         [Fact]

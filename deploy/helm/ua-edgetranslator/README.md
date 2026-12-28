@@ -124,6 +124,12 @@ credentials:
 
 `credentials.create` and `credentials.existingSecret` are mutually exclusive.
 
+To publish asset data to MQTT, Kafka or NATS brokers, or to accept commands from
+them, set the `PUBLISHING_*`, `CONTROL_ENABLED` and `PUBSUB_*` variables with
+`extraEnv` and add the broker passwords, such as `PUBSUB_DATA_PASSWORD`, to
+`credentials.extraKeys`. The variables are described in the
+[main README](../../../README.md#publishing-and-control-over-mqtt-kafka-and-nats).
+
 ## RBAC
 
 * `serviceAccount.create=true` (default) creates a dedicated ServiceAccount with

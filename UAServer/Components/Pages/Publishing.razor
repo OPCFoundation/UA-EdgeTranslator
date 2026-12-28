@@ -1,0 +1,152 @@
+@page "/publishing"
+@using Microsoft.AspNetCore.Components.Sections
+@using Opc.Ua.Edge.Translator.PubSub
+@using Opc.Ua.Edge.Translator.WotCon
+@implements IDisposable
+
+<PageTitle>Publishing &middot; UA Edge Translator</PageTitle>
+
+<PageHeader Title="Publishing" Subtitle="OPC UA PubSub telemetry to MQTT, Kafka and NATS brokers" OnRefresh="Reload">
+    <Actions>
+        <SectionOutlet SectionName="@PubSubSettingsForm.SaveSection" />
+    </Actions>
+</PageHeader>
+
+<SectionOutlet SectionName="@PubSubSettingsForm.MessageSection" />
+
+<div class="banner banner-info">
+    When publishing is enabled, everything the assets' WoT files describe is sent to the data broker as OPC UA PubSub JSON messages.
+    Values are polled at the interval their WoT file specifies.
+</div>
+
+@if (!string.IsNullOrEmpty(_error))
+{
+    <div class="banner banner-warning"><strong>Not running</strong> &mdash; @_error</div>
+}
+
+@if (_enabled && _blocked)
+{
+    <div class="banner banner-warning">
+        <strong>Provisioning mode</strong> &mdash; no asset data is published until an issuer certificate is present or <span class="mono">IGNORE_PROVISIONING_MODE</span> is set.
+    </div>
+}
+
+@if (_paused > 0)
+{
+    <div class="banner banner-warning">
+        <strong>@_paused paused</strong> &mdash; publishing these nodes was stopped with a command.
+        <button type="button" class="btn-refresh" @onclick="ResumeAll">Resume all</button>
+    </div>
+}
+
+<h2 class="section-title">Diagnostics</h2>
+@if (_diagnostics == null)
+{
+    <div class="card"><div class="card-body"><p class="muted">Publishing is off.</p></div></div>
+}
+else
+{
+    <div class="stat-grid">
+        <div class="stat"><span class="stat-label">Published nodes</span><span class="stat-value">@_nodes.ToString("N0")</span></div>
+        <div class="stat"><span class="stat-label">Messages sent</span><span class="stat-value">@_diagnostics.SentMessages.ToString("N0")</span></div>
+        <div class="stat"><span class="stat-label">Values queued</span><span class="stat-value">@_queued.ToString("N0")</span></div>
+        <div class="stat"><span class="stat-label">Messages stored</span><span class="stat-value">@_stored.ToString("N0")</span></div>
+    </div>
+    <div class="card">
+        <div class="card-body">
+            <div class="kv-table">
+                @Row("Running since", _diagnostics.StartedAt.ToString("u"))
+                @Row("Last message", _diagnostics.LastSentAt?.ToString("u") ?? "none yet")
+                @Row("Bytes sent", _diagnostics.SentBytes.ToString("N0"))
+                @Row("Messages per second", _diagnostics.MessagesPerSecond.ToString("N1"))
+                @Row("Values per second", _diagnostics.ValuesPerSecond.ToString("N1"))
+                @Row("Values per message", _diagnostics.AverageValuesPerMessage.ToString("N1"))
+                @Row("Average broker latency", $"{_diagnostics.AverageLatency:N1} ms")
+                @Row("Values accepted", _diagnostics.Enqueued.ToString("N0"))
+                @Row("Events accepted", _diagnostics.Events.ToString("N0"))
+                @Row("Values dropped (queue full)", _diagnostics.EnqueueFailures.ToString("N0"))
+                @Row("Values dropped (too large)", _diagnostics.TooLarge.ToString("N0"))
+                @Row("Failed sends", _diagnostics.SendFailures.ToString("N0"))
+                @Row("Missed send intervals", _diagnostics.MissedSendIntervals.ToString("N0"))
+                @Row("Stored messages dropped", _dropped.ToString("N0"))
+            </div>
+        </div>
+    </div>
+}
+
+<h2 class="section-title">Connections</h2>
+<BrokerPaths Status="_paths" Paths="[PubSubPath.Data, PubSubPath.Metadata]" />
+
+<PubSubSettingsForm Categories="PubSubSettings.PublishingCategories" OnSaved="Reload" />
+<BrokerCertificateCard />
+
+@code {
+    private PublisherDiagnostics _diagnostics;
+    private IReadOnlyList<PubSubPathStatus> _paths = [];
+    private string _error;
+    private bool _enabled;
+    private bool _blocked;
+    private int _paused;
+    private int _nodes;
+    private int _queued;
+    private int _stored;
+    private long _dropped;
+    private PeriodicTimer _timer;
+
+    protected override void OnInitialized()
+    {
+        Reload();
+        _timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+        _ = RefreshLoopAsync();
+    }
+
+    private async Task RefreshLoopAsync()
+    {
+        try
+        {
+            while (await _timer.WaitForNextTickAsync())
+            {
+                await InvokeAsync(() =>
+                {
+                    Reload();
+                    StateHasChanged();
+                });
+            }
+        }
+        catch (ObjectDisposedException)
+        {
+            // The page was closed.
+        }
+    }
+
+    private void Reload()
+    {
+        _blocked = ProvisioningGate.IsAssetAccessBlocked();
+        PubSubService service = PubSubService.Current;
+        if (service == null)
+        {
+            return;
+        }
+
+        _diagnostics = service.PublisherDiagnostics;
+        _paths = service.GetPathStatus();
+        _enabled = service.Settings.PublishingEnabled;
+        _error = _enabled ? service.ConfigurationError : null;
+        _paused = service.PausedNodeCount;
+        _nodes = service.PublishedNodeCount;
+        _queued = service.QueueCount;
+        _stored = service.StoredMessageCount;
+        _dropped = service.DroppedMessageCount;
+    }
+
+    private void ResumeAll()
+    {
+        PubSubService.Current?.ResumeAllNodes();
+        Reload();
+    }
+
+    private static RenderFragment Row(string name, string value) =>
+        @<div class="kv-row"><span class="kv-key">@name</span><span class="kv-value">@value</span></div>;
+
+    public void Dispose() => _timer?.Dispose();
+}

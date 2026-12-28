@@ -206,6 +206,10 @@ a {
     gap: 10px;
 }
 
+    .page-actions button {
+        white-space: nowrap;
+    }
+
 /* ---------- Buttons ---------- */
 .btn-refresh {
     display: inline-flex;
@@ -1112,6 +1116,94 @@ a {
 
 .setting-value {
     word-break: break-all;
+}
+
+.setting-input {
+    width: 100%;
+    max-width: 420px;
+    box-sizing: border-box;
+    padding: 8px 10px;
+    border: 1px solid var(--separator);
+    border-radius: var(--radius-md);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 13px;
+}
+
+    .setting-input:focus {
+        outline: none;
+        border-color: var(--accent);
+    }
+
+.btn-clear {
+    margin-top: 6px;
+}
+
+/* The type selector outranks the dark theme's rule for inputs. */
+input.toggle-switch[type="checkbox"] {
+    appearance: none;
+    -webkit-appearance: none;
+    position: relative;
+    display: inline-block;
+    width: 44px;
+    height: 26px;
+    margin: 0;
+    border-radius: 13px;
+    border: none;
+    background: rgba(120, 120, 128, 0.32);
+    vertical-align: middle;
+    cursor: pointer;
+    transition: background 0.2s ease;
+}
+
+    input.toggle-switch[type="checkbox"]::before {
+        content: "";
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        background: #fff;
+        box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2), 0 0 1px rgba(0, 0, 0, 0.3);
+        transition: transform 0.2s ease;
+    }
+
+    input.toggle-switch[type="checkbox"]:checked {
+        background: var(--green);
+    }
+
+        input.toggle-switch[type="checkbox"]:checked::before {
+            transform: translateX(18px);
+        }
+
+    input.toggle-switch[type="checkbox"]:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+    }
+
+    input.toggle-switch[type="checkbox"]:disabled {
+        opacity: 0.5;
+        cursor: default;
+    }
+
+/* High contrast modes replace the backgrounds the switch is drawn with. */
+@media (forced-colors: active) {
+    input.toggle-switch[type="checkbox"] {
+        appearance: auto;
+        -webkit-appearance: auto;
+    }
+
+        input.toggle-switch[type="checkbox"]::before {
+            content: none;
+        }
+}
+
+.certificate-upload {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
 }
 
 .copilot-model-in-use {

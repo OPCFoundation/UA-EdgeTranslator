@@ -72,6 +72,7 @@ namespace Opc.Ua.Edge.Translator
             }
 
             Server.ReportEvent(e);
+            PublishAlarm(assetId, source, alarm, e);
         }
 
         private static bool IsConditionEvent(AlarmEvent alarm) =>

@@ -1,0 +1,202 @@
+@*
+    Edits the settings of the given categories together. Saving applies them right away by
+    starting Publishing and Control again. The page places the save button and the result
+    with section outlets named SaveSection and MessageSection.
+*@
+@using Microsoft.AspNetCore.Components.Sections
+@using Opc.Ua.Edge.Translator.PubSub
+@inject TranslatorSettings Store
+
+<SectionContent SectionName="@SaveSection">
+    <button type="submit" form="@FormId" class="btn-refresh" disabled="@_busy">@(_busy ? "Applying\u2026" : "Save and apply")</button>
+</SectionContent>
+
+<SectionContent SectionName="@MessageSection">
+    @if (!string.IsNullOrEmpty(_message))
+    {
+        <div class="banner @(_success ? "banner-success" : "banner-warning")" role="status">@_message</div>
+    }
+</SectionContent>
+
+<form id="@FormId" @onsubmit="SaveAsync">
+    @foreach (string category in Categories)
+    {
+        <h2 class="section-title">@category</h2>
+        <div class="card table-card">
+            <table class="data-table settings-table">
+                <thead>
+                    <tr>
+                        <th>Setting</th>
+                        <th>Value</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (SettingState state in _states.Where(s => s.Definition.Category == category))
+                    {
+                        <tr @key="state.Name">
+                            <td>
+                                <label class="mono strong" for="@state.Name">@state.Name</label>
+                                <div class="muted setting-description">@state.Definition.Description</div>
+                            </td>
+                            <td>@RenderInput(state)</td>
+                            <td class="table-action">
+                                @if (state.IsPersisted)
+                                {
+                                    <button type="button" class="btn-refresh" disabled="@_busy" @onclick="() => ResetAsync(state.Name)" title="Remove the saved value and use the environment value">Reset</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</form>
+
+@code {
+    public const string SaveSection = "pubsub-save";
+    public const string MessageSection = "pubsub-message";
+    private const string FormId = "pubsub-settings";
+
+    /// <summary>The setting categories to edit.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<string> Categories { get; set; }
+
+    /// <summary>Called after settings were saved and applied.</summary>
+    [Parameter] public EventCallback OnSaved { get; set; }
+
+    private readonly Dictionary<string, string> _values = new();
+    private readonly HashSet<string> _cleared = new();
+    private List<SettingState> _states = new();
+    private bool _busy;
+    private bool _success;
+    private string _message;
+
+    protected override void OnInitialized() => Load();
+
+    private void Load()
+    {
+        _states = Store.GetAll().Where(s => Categories.Contains(s.Definition.Category)).ToList();
+        _values.Clear();
+        _cleared.Clear();
+        foreach (SettingState state in _states)
+        {
+            _values[state.Name] = Displayed(state);
+        }
+    }
+
+    private RenderFragment RenderInput(SettingState state) => __builder =>
+    {
+        SettingDefinition definition = state.Definition;
+        if (definition.IsSwitch)
+        {
+            <ToggleSwitch Id="@state.Name" Disabled="@_busy" Value="@definition.IsOn(_values[state.Name])" ValueChanged="on => _values[state.Name] = definition.SwitchValue(on)" />
+        }
+        else if (definition.Choices != null)
+        {
+            <select id="@state.Name" class="ns-select" disabled="@_busy" @bind="_values[state.Name]">
+                @foreach (string choice in definition.Choices)
+                {
+                    <option value="@choice">@choice</option>
+                }
+            </select>
+        }
+        else if (definition.IsSecret)
+        {
+            bool isSet = state.HasValue && !_cleared.Contains(state.Name);
+            <input id="@state.Name" class="setting-input mono" type="password" autocomplete="new-password" disabled="@_busy"
+                   placeholder="@(isSet ? "unchanged" : "not set")" @bind="_values[state.Name]" @bind:event="oninput" />
+            @if (isSet)
+            {
+                <button type="button" class="btn-refresh btn-clear" disabled="@_busy" @onclick="() => _cleared.Add(state.Name)" title="Remove the password when saving">Clear</button>
+            }
+        }
+        else
+        {
+            <input id="@state.Name" class="setting-input mono" type="text" autocomplete="off" inputmode="@(definition.IsNumber ? "numeric" : null)" disabled="@_busy"
+                   placeholder="@definition.DefaultValue" @bind="_values[state.Name]" @bind:event="oninput" />
+        }
+    };
+
+    private async Task SaveAsync()
+    {
+        var changes = new Dictionary<string, string>();
+        foreach (SettingState state in _states)
+        {
+            string value = _values[state.Name]?.Trim() ?? string.Empty;
+            if (state.Definition.IsSecret)
+            {
+                if (value.Length > 0 || _cleared.Contains(state.Name))
+                {
+                    // Spaces may be part of a password.
+                    changes[state.Name] = _values[state.Name] ?? string.Empty;
+                }
+            }
+            else if (value != Displayed(state))
+            {
+                changes[state.Name] = value;
+            }
+        }
+
+        if (changes.Count == 0)
+        {
+            _success = true;
+            _message = "Nothing was changed.";
+            return;
+        }
+
+        await ApplyAsync(changes);
+    }
+
+    private Task ResetAsync(string name) => ApplyAsync(new Dictionary<string, string> { [name] = null });
+
+    private async Task ApplyAsync(Dictionary<string, string> changes)
+    {
+        _busy = true;
+        _message = null;
+        try
+        {
+            SettingChangeResult result = Store.SetAll(changes);
+            _success = result.Success;
+            _message = result.Message;
+            if (!result.Success)
+            {
+                return;
+            }
+
+            // What is still queued is sent first, which takes a moment. Leave the UI responsive.
+            await Task.Yield();
+            if (PubSubService.Current is PubSubService service)
+            {
+                await service.RestartAsync();
+            }
+
+            Load();
+            await OnSaved.InvokeAsync();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private static string Displayed(SettingState state)
+    {
+        SettingDefinition definition = state.Definition;
+        if (definition.IsSecret)
+        {
+            return string.Empty;
+        }
+
+        string value = state.EffectiveValue ?? string.Empty;
+        if (definition.IsSwitch)
+        {
+            return definition.SwitchValue(definition.IsOn(value));
+        }
+
+        // The environment may use another spelling.
+        return definition.Choices == null
+            ? value
+            : definition.Choices.FirstOrDefault(c => c.Equals(value, StringComparison.OrdinalIgnoreCase)) ?? definition.DefaultValue;
+    }
+}

@@ -5,7 +5,9 @@ namespace Opc.Ua.Edge.Translator.WotCon
     using Opc.Ua.Server;
     using Opc.Ua.Server.Fluent;
     using System;
+    using System.Collections.Generic;
     using System.Collections.Immutable;
+    using System.Linq;
     using System.Threading;
     using System.Threading.Tasks;
     using WoTBindingCapabilityEnum = global::Opc.Ua.WotCon.WoTBindingCapabilityEnum;
@@ -31,6 +33,8 @@ namespace Opc.Ua.Edge.Translator.WotCon
 
         private readonly Func<string, string> _thingIdOf;
 
+        private readonly IWotBindingExecutor _executor;
+
         /// <param name="thingDescriptions">
         /// Told which registry resource each wired form belongs to, so the executor
         /// can give drivers that resource's Thing Description.
@@ -39,12 +43,14 @@ namespace Opc.Ua.Edge.Translator.WotCon
         /// Returns the Thing id of a registry resource Xid. Used when the resource's Thing
         /// Description is not cached yet, as for a Thing materialized while it is upserted.
         /// </param>
-        public ObjectTypeMappingRuntimeFactory(IWotProjectionBindingRuntimeFactory inner, CreatingTargetVariableResolver resolver, ThingDescriptionCache thingDescriptions = null, Func<string, string> thingIdOf = null)
+        /// <param name="executor">Opens the connections Publishing and Control use; without it they do not serve the registry's Things.</param>
+        public ObjectTypeMappingRuntimeFactory(IWotProjectionBindingRuntimeFactory inner, CreatingTargetVariableResolver resolver, ThingDescriptionCache thingDescriptions = null, Func<string, string> thingIdOf = null, IWotBindingExecutor executor = null)
         {
             _inner = inner ?? throw new ArgumentNullException(nameof(inner));
             _resolver = resolver ?? throw new ArgumentNullException(nameof(resolver));
             _thingDescriptions = thingDescriptions;
             _thingIdOf = thingIdOf;
+            _executor = executor;
         }
 
         public async ValueTask<IAsyncDisposable> CreateAsync(INodeManagerBuilder builder, ArrayOf<WotBindingPlan> bindingPlans, CancellationToken cancellationToken = default)
@@ -63,7 +69,119 @@ namespace Opc.Ua.Edge.Translator.WotCon
                 RecordResource(rewritten[i], dataTypes);
             }
 
-            return await _inner.CreateAsync(builder, new ArrayOf<WotBindingPlan>(rewritten), cancellationToken).ConfigureAwait(false);
+            IAsyncDisposable runtime = await _inner.CreateAsync(builder, new ArrayOf<WotBindingPlan>(rewritten), cancellationToken).ConfigureAwait(false);
+            if (_executor == null || _thingDescriptions == null || builder.NodeManager is not AsyncCustomNodeManager manager)
+            {
+                return runtime;
+            }
+
+            var things = rewritten
+                .Where(plan => plan != null && !plan.IsDeclarationContext)
+                .Select(plan => Describe(builder, manager, plan))
+                .Where(thing => thing != null)
+                .ToList();
+            return things.Count == 0 ? runtime : new RegistryThings(runtime, _executor, things);
+        }
+
+        /// <summary>Collects what Publishing and Control need to know of the Thing of <paramref name="plan"/>.</summary>
+        private RegistryThing Describe(INodeManagerBuilder builder, AsyncCustomNodeManager manager, WotBindingPlan plan)
+        {
+            Models.ThingDescription td = _thingDescriptions.GetOrCreate(plan.ResourceXid, string.Empty);
+            string prefix = ThingObjectPrefix(plan.ResourceXid);
+            string name = string.IsNullOrEmpty(td.Name) ? td.Title : td.Name;
+            if (prefix == null || string.IsNullOrEmpty(name))
+            {
+                return null;
+            }
+
+            List<NodeState> nodes = PredefinedNodes(manager).ToList();
+            BaseObjectState thing = nodes.OfType<BaseObjectState>().FirstOrDefault(node =>
+                node.NodeId.TryGetValue(out string id) && id.StartsWith(prefix, StringComparison.Ordinal));
+            if (thing == null)
+            {
+                return null;
+            }
+
+            // What has no node of its own - an event, or a property that fills a field of a
+            // structure - is published with an ID derived from the Thing's.
+            thing.NodeId.TryGetValue(out string thingId);
+            NodeId OwnId(string affordance) => new($"{thingId}/{affordance}", thing.NodeId.NamespaceIndex);
+            T Child<T>(string affordance) where T : NodeState => nodes.OfType<T>().FirstOrDefault(node => node.BrowseName.Name == affordance && IsBelow(node, thing));
+
+            List<WotCompiledForm> forms = plan.CompiledForms.IsDefaultOrEmpty
+                ? []
+                : plan.CompiledForms.Where(form => Equals(form.Binding, DriverWotBinder.BinderIdentity)).ToList();
+            var properties = new List<RegistryProperty>();
+            foreach (IGrouping<string, WotCompiledForm> property in forms.Where(form => form.AffordanceKind == WotAffordanceKind.Property).GroupBy(form => form.AffordanceName))
+            {
+                WotCompiledForm read = property.FirstOrDefault(form => form.Operation == WoTBindingCapabilityEnum.ReadProperty)
+                    ?? property.FirstOrDefault(form => form.Operation == WoTBindingCapabilityEnum.ObserveProperty);
+                if (read == null)
+                {
+                    continue;
+                }
+
+                NodeId target = ToNodeId(builder, read.TargetMapping?.TargetNodeId);
+                bool isField = !string.IsNullOrEmpty(read.TargetMapping?.FieldPath);
+                BaseVariableState variable = nodes.OfType<BaseVariableState>().FirstOrDefault(node => node.NodeId == target) ?? Child<BaseVariableState>(property.Key);
+                NodeId dataType = _thingDescriptions.DataTypeOf(read);
+                if (dataType.IsNull && !isField)
+                {
+                    dataType = variable?.DataType ?? MappedType(builder, read);
+                }
+
+                Models.Property definition = td.Properties?.GetValueOrDefault(property.Key);
+                properties.Add(new RegistryProperty(
+                    isField || (target.IsNull && variable == null) ? OwnId(property.Key) : target.IsNull ? variable.NodeId : target,
+                    property.Key,
+                    definition?.Description,
+                    dataType,
+                    definition?.Type == Models.TypeEnum.Array ? ValueRanks.OneDimension : ValueRanks.Scalar,
+                    read,
+                    definition?.ReadOnly == true ? null : property.FirstOrDefault(form => form.Operation == WoTBindingCapabilityEnum.WriteProperty)));
+            }
+
+            var constants = new List<RegistryConstant>();
+            foreach ((string affordance, Models.Property property) in td.Properties ?? [])
+            {
+                if (property?.Const != null && !properties.Exists(p => p.Name == affordance)
+                    && UANodeManager.TryGetConstant(property, out NodeId dataType, out bool isArray, out object value))
+                {
+                    constants.Add(new RegistryConstant(
+                        Child<BaseVariableState>(affordance)?.NodeId ?? OwnId(affordance),
+                        affordance,
+                        property.Description,
+                        dataType,
+                        isArray ? ValueRanks.OneDimension : ValueRanks.Scalar,
+                        UANodeManager.ToVariant(value)));
+                }
+            }
+
+            var actions = new List<RegistryAction>();
+            foreach (WotCompiledForm form in forms.Where(form => form.Operation == WoTBindingCapabilityEnum.InvokeAction))
+            {
+                if (Child<MethodState>(form.AffordanceName) is MethodState method)
+                {
+                    actions.Add(new RegistryAction(method.Parent.NodeId, method.NodeId, form));
+                }
+            }
+
+            List<RegistryEvent> events = forms
+                .Where(form => form.Operation == WoTBindingCapabilityEnum.SubscribeEvent)
+                .Select(form => new RegistryEvent(OwnId(form.AffordanceName), form))
+                .ToList();
+            return new RegistryThing(name, properties, constants, actions, events);
+        }
+
+        private static bool IsBelow(NodeState node, NodeState ancestor)
+        {
+            NodeState parent = (node as BaseInstanceState)?.Parent;
+            while (parent != null && parent.NodeId != ancestor.NodeId)
+            {
+                parent = (parent as BaseInstanceState)?.Parent;
+            }
+
+            return parent != null;
         }
 
         /// <summary>
@@ -333,7 +451,7 @@ namespace Opc.Ua.Edge.Translator.WotCon
             }
         }
 
-        private static System.Collections.Generic.IEnumerable<NodeState> PredefinedNodes(AsyncCustomNodeManager manager)
+        internal static IEnumerable<NodeState> PredefinedNodes(AsyncCustomNodeManager manager)
         {
             if (typeof(AsyncCustomNodeManager).GetProperty("PredefinedNodes", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public)?.GetValue(manager)
                 is not System.Collections.IEnumerable entries)

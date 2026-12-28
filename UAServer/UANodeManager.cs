@@ -6,6 +6,7 @@ namespace Opc.Ua.Edge.Translator
     using Opc.Ua.Edge.Translator.Diagnostics;
     using Opc.Ua.Edge.Translator.Interfaces;
     using Opc.Ua.Edge.Translator.Models;
+    using Opc.Ua.Edge.Translator.PubSub;
     using Opc.Ua.Export;
     using Opc.Ua.Server;
     using Serilog;
@@ -1307,6 +1308,7 @@ namespace Opc.Ua.Edge.Translator
                     _uaProperties.TryRemove(key, out _);
                 }
 
+                StopPublishing(assetName);
                 RaiseModelChangedEvent(asset.NodeId, ModelChangeStructureVerbMask.NodeDeleted);
             }
             finally
@@ -2017,6 +2019,26 @@ namespace Opc.Ua.Edge.Translator
             }
         }
 
+        /// <summary>
+        /// Returns the value of a constant property and the DataType of its Variable, or false when they do not match.
+        /// </summary>
+        internal static bool TryGetConstant(Property property, out NodeId dataType, out bool isArray, out object value)
+        {
+            dataType = WotTypeMapping.ToDataType(property);
+            isArray = !property.IsTypeAbsent && property.Type == TypeEnum.Array && property.Const is JArray;
+            bool isUntypedScalar = property.IsTypeAbsent && property.Const is not JToken;
+            if ((dataType == DataTypeIds.BaseDataType && !isUntypedScalar) || (dataType == DataTypeIds.String && !isArray && property.Const is JToken))
+            {
+                // Table 14 has no mapping for objects and for arrays without an items type: expose their JSON text
+                dataType = DataTypeIds.String;
+                isArray = false;
+                value = property.Const.ToString();
+                return true;
+            }
+
+            return WotTypeMapping.TryConvert(property.Const, dataType, out value);
+        }
+
         private async Task AddConstantPropertyAsync(NodeState parent, ThingDescription td, KeyValuePair<string, Property> property)
         {
             ushort assetNamespaceIndex = (ushort)Server.NamespaceUris.GetIndex("http://opcfoundation.org/UA/" + td.Name + "/");
@@ -2025,19 +2047,7 @@ namespace Opc.Ua.Edge.Translator
             if (property.Value.Const != null)
             {
                 // create a variable with the constant value
-                NodeId dataType = WotTypeMapping.ToDataType(property.Value);
-                bool isArray = !property.Value.IsTypeAbsent && property.Value.Type == TypeEnum.Array && property.Value.Const is JArray;
-                bool isUntypedScalar = property.Value.IsTypeAbsent && property.Value.Const is not JToken;
-
-                object value;
-                if ((dataType == DataTypeIds.BaseDataType && !isUntypedScalar) || (dataType == DataTypeIds.String && !isArray && property.Value.Const is JToken))
-                {
-                    // Table 14 has no mapping for objects and for arrays without an items type: expose their JSON text
-                    dataType = DataTypeIds.String;
-                    isArray = false;
-                    value = property.Value.Const.ToString();
-                }
-                else if (!WotTypeMapping.TryConvert(property.Value.Const, dataType, out value))
+                if (!TryGetConstant(property.Value, out NodeId dataType, out bool isArray, out object value))
                 {
                     // One bad constant must not keep the rest of the asset from being onboarded.
                     Log.Logger.Error("The constant value of property {PropertyKey} of asset {AssetName} does not match its type {PropertyType}, so it is left out", property.Key, td.Name, property.Value.Type);
@@ -2052,6 +2062,7 @@ namespace Opc.Ua.Edge.Translator
 
                 await AddPredefinedNodeAsync(variable).ConfigureAwait(false);
                 _uaVariables.TryAdd($"{td.Name}:{property.Key}", variable);
+                PublishConstant(td.Name, variable);
             }
         }
 
@@ -3001,12 +3012,7 @@ namespace Opc.Ua.Edge.Translator
                         return outcome.Error;
                     }
 
-                    if (_uaVariables.TryGetValue(tag.Name, out BaseDataVariableState cached))
-                    {
-                        cached.Value = value;
-                        cached.Timestamp = DateTime.UtcNow;
-                        cached.ClearChangeMasks(SystemContext, true);
-                    }
+                    ApplyWrittenValue(indexed.AssetId, tag, value);
 
                     statusCode = outcome.Connected ? StatusCodes.Good : StatusCodes.BadDataUnavailable;
                     return ServiceResult.Good;
@@ -3200,13 +3206,14 @@ namespace Opc.Ua.Edge.Translator
         // and pushed values (IObservableAsset) arrive on different threads; the per-asset gate
         // keeps them from interleaving, as tags mapped onto fields of one structure variable
         // read-modify-write the same value.
-        private void ApplyTagValue(string assetId, AssetTag tag, object value, bool connected)
+        private void ApplyTagValue(string assetId, AssetTag tag, object value, bool connected, PublishReason reason = PublishReason.Polled)
         {
             Lock gate = _tagUpdateGates.GetOrAdd(assetId, _ => new Lock());
             lock (gate)
             {
                 UpdateUAServerVariable(tag, value, connected);
                 UpdateUAServerProperty(tag, value, connected);
+                PublishTagValue(assetId, tag, reason);
             }
         }
 
@@ -3252,7 +3259,7 @@ namespace Opc.Ua.Edge.Translator
 
             try
             {
-                ApplyTagValue(assetId, tag, e.Value, asset.IsConnected);
+                ApplyTagValue(assetId, tag, e.Value, asset.IsConnected, PublishReason.Pushed);
             }
             catch (Exception ex)
             {

@@ -40,6 +40,15 @@
   - [Asset name rules](#asset-name-rules)
   - [Property descriptions](#property-descriptions)
   - [OPC UA data types of properties](#opc-ua-data-types-of-properties)
+- [Publishing and Control over MQTT, Kafka and NATS](#publishing-and-control-over-mqtt-kafka-and-nats)
+  - [Brokers and topics](#brokers-and-topics)
+  - [Publishing asset data](#publishing-asset-data)
+  - [Format of published messages](#format-of-published-messages)
+  - [Store and forward](#store-and-forward)
+  - [Controlling assets](#controlling-assets)
+    - [Action requests](#action-requests)
+    - [Action responses](#action-responses)
+    - [Commands that control publishing](#commands-that-control-publishing)
 - [Web UI](#web-ui)
   - [Overview](#overview)
   - [OPC UA Settings](#opc-ua-settings)
@@ -47,6 +56,8 @@
   - [Assets](#assets)
   - [Protocol Drivers](#protocol-drivers)
   - [WoT Files](#wot-files)
+  - [Publishing](#publishing)
+  - [Control](#control)
   - [OPC UA Mappings](#opc-ua-mappings)
     - [How "Suggest mapping" works](#how-suggest-mapping-works)
     - [Configuring GitHub Copilot for Suggest mapping](#configuring-github-copilot-for-suggest-mapping)
@@ -101,10 +112,11 @@
   - [STRIDE Analysis of OPC UA server interface](#stride-analysis-of-opc-ua-server-interface)
   - [STRIDE Analysis of the Diagnostics Dashboard (Web UI)](#stride-analysis-of-the-diagnostics-dashboard-web-ui)
   - [STRIDE Analysis of LoRaWAN and OCPP Secure WebSocket server interfaces](#stride-analysis-of-lorawan-and-ocpp-secure-websocket-server-interfaces)
+  - [STRIDE Analysis of the MQTT, Kafka and NATS broker interfaces](#stride-analysis-of-the-mqtt-kafka-and-nats-broker-interfaces)
 
 ## Introduction
 
-Onboard and project any industrial asset to OPC UA in seconds! UA Edge Translator is a standards-based and containerized industrial connectivity edge application translating from many proprietary protocols to [OPC UA](https://opcfoundation.org/) leveraging the [W3C Web of Things (WoT)](https://www.w3.org/WoT/) thing descriptions via the [WoT-Connectivity specification](https://reference.opcfoundation.org/WoT/v100/docs/), version 1.02. Data transformation into OPC UA [Companion Specs](https://opcfoundation.org/about/opc-technologies/opc-ua/ua-companion-specifications/) is also supported. Thing Descriptions and their mappings into OPC UA Companion Specs can be generated fully automatically using GitHub Copilot directly within the UI. UA Edge Translator runs on both ARM and X64 architectures, it runs on both Windows and Linux and it runs in both Docker and Kubernetes environments.
+Onboard and project any industrial asset to OPC UA in seconds! UA Edge Translator is a standards-based and containerized industrial connectivity edge application translating from many proprietary protocols to [OPC UA](https://opcfoundation.org/) leveraging the [W3C Web of Things (WoT)](https://www.w3.org/WoT/) thing descriptions via the [WoT-Connectivity specification](https://reference.opcfoundation.org/WoT/v100/docs/), version 1.02. Data transformation into OPC UA [Companion Specs](https://opcfoundation.org/about/opc-technologies/opc-ua/ua-companion-specifications/) is also supported. Thing Descriptions and their mappings into OPC UA Companion Specs can be generated fully automatically using GitHub Copilot directly within the UI. The data of the assets can also be [published to MQTT, Kafka and NATS brokers](#publishing-and-control-over-mqtt-kafka-and-nats) as OPC UA PubSub messages, and commands received from these brokers can be executed on the assets. UA Edge Translator runs on both ARM and X64 architectures, it runs on both Windows and Linux and it runs in both Docker and Kubernetes environments.
 
 ## How It Works
 
@@ -382,6 +394,8 @@ All environment variables of UA Edge Translator itself can also be viewed and ch
 
 ## Optional Environment Variables
 
+The variables for sending asset data to, and receiving commands from, message brokers (`PUBLISHING_*`, `CONTROL_ENABLED` and `PUBSUB_*`) are described in [Publishing and Control over MQTT, Kafka and NATS](#publishing-and-control-over-mqtt-kafka-and-nats).
+
 * `APP_NAME` - OPC UA application name to use. Default is UAEdgeTranslator.
 * `UACLURL` - UA Cloud Library URL (e.g. https://uacloudlibrary.opcfoundation.org or https://cloudlib.cesmii.net).
 * `UACLUsername` - UA Cloud Library username.
@@ -500,6 +514,209 @@ The mapping applies to properties with and without `forms` (constants), the data
 
 Earlier versions exposed every scalar property with `forms` but without `uav:mapToType` as Float, and `integer` constants and action arguments as Int32. Assets onboarded with such a version get the DataTypes above when they are loaded at the next start; add `uav:mapToType` to a property to keep the former DataType.
 
+## Publishing and Control over MQTT, Kafka and NATS
+
+UA Edge Translator can send the data of its assets to a message broker and execute commands it receives from one. It includes the functionality of UA Cloud Publisher and UA Cloud Commander, but works directly on the data in the translator: no OPC UA client, no OPC UA session and no `publishednodes.json` file are involved.
+
+* **Publishing** (`PUBLISHING_ENABLED=1`) sends everything the assets' WoT files describe as [OPC UA PubSub](https://reference.opcfoundation.org/Core/Part14/v105/docs/) JSON messages: properties, constants and events.
+* **Control** (`CONTROL_ENABLED=1`) executes OPC UA PubSub action requests: read, read history, write, and call actions of the assets.
+
+Both are off by default. They are configured with the environment variables below or, without a restart, on the [Publishing](#publishing) and [Control](#control) pages of the dashboard.
+
+### Brokers and topics
+
+There are four paths, each with its own broker, protocol (`MQTT`, `Kafka` or `NATS`) and topic: `DATA`, `METADATA`, `COMMANDS` and `RESPONSES`. The settings of a path start with `PUBSUB_<path>_`, for example `PUBSUB_DATA_BROKER_URL`:
+
+| Variable `PUBSUB_<path>_...` | Default | Description |
+| --- | --- | --- |
+| `PROTOCOL` | `MQTT` | `MQTT`, `Kafka` or `NATS`. |
+| `BROKER_URL` | | Host name of the broker, optionally with a port and, for MQTT over WebSockets, the scheme `ws://` or `wss://`. Kafka accepts a comma-separated list of brokers. |
+| `BROKER_PORT` | by protocol | MQTT `8883` (`1883` without TLS), Kafka `9093` (`9092` without TLS), NATS `4222`. |
+| `USERNAME`, `PASSWORD` | | Credentials at the broker. A password without a username is used as a NATS token. |
+| `USE_TLS` | `1` | Encrypts the connection. |
+| `ALLOW_UNTRUSTED_CERTIFICATE` | `0` | Accepts any broker certificate. For testing only. |
+| `USE_CLIENT_CERTIFICATE` | `0` | Authenticates with the OPC UA application certificate. |
+| `USE_CUSTOM_CERTIFICATE` | `0` | Authenticates with the client certificate uploaded on the dashboard instead. |
+| `CREATE_SAS_TOKEN` | `0` | Creates an Azure IoT Hub SAS token from the device key in `PASSWORD` (MQTT only). |
+| `TOPIC` | `<publisher name>.<path>` | Topic, Kafka topic or NATS subject, for example `UAEdgeTranslator.data`. |
+
+A path without a `BROKER_URL` uses the broker of another path, and only its own `TOPIC` applies: metadata and commands use the data broker, and responses use the command broker. For a single broker, it is enough to configure the `DATA` path. Paths with the same broker settings share one connection.
+
+`PUBSUB_PUBLISHER_NAME` (default: `APP_NAME`) is the PublisherId of the messages and the client name at the brokers, so it must differ between translators at the same broker.
+
+A minimal configuration that publishes to an MQTT broker and accepts commands from it:
+
+```bash
+-e PUBLISHING_ENABLED=1 -e CONTROL_ENABLED=1 -e PUBSUB_DATA_BROKER_URL=mqtt.example.com -e PUBSUB_DATA_USERNAME=edge -e PUBSUB_DATA_PASSWORD=<password>
+```
+
+MQTT 5 is used, or MQTT 3.1.1 for brokers that do not support it. Data is sent with QoS 1. For Azure IoT Hub, set:
+
+| Variable | Value |
+| --- | --- |
+| `PUBSUB_PUBLISHER_NAME` | `<device ID>` |
+| `PUBSUB_DATA_BROKER_URL` | `<hub>.azure-devices.net` |
+| `PUBSUB_DATA_USERNAME` | `<hub>.azure-devices.net/<device ID>/?api-version=2018-06-30` |
+| `PUBSUB_DATA_PASSWORD` | primary key of the device |
+| `PUBSUB_DATA_CREATE_SAS_TOKEN` | `1` |
+| `PUBSUB_DATA_TOPIC`, `PUBSUB_METADATA_TOPIC` | `devices/<device ID>/messages/events/` |
+| `PUBSUB_COMMANDS_TOPIC` | `$iothub/methods/POST/#` |
+| `PUBSUB_RESPONSES_TOPIC` | `$iothub/methods/res/` |
+
+### Publishing asset data
+
+Once publishing is enabled, every property, constant and event in a WoT file is published; nothing has to be selected. Assets added, changed or deleted later are taken into account automatically. Things that only exist in the [WoT Connectivity 1.1 registry](#wot-connectivity-11-registry-preview) are published as well; the translator polls them while publishing is enabled.
+
+Values are polled at the interval in the WoT file (for example `modv:pollingTime`). `PUBLISHING_MODE` decides which of them are sent:
+
+* `change` (default): a value is sent when it or its status changes, and with `PUBLISHING_HEARTBEAT_INTERVAL` also when it stays the same for that long.
+* `interval`: a value is sent each time it is polled, i.e. at the interval in the WoT file.
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `PUBLISHING_ENABLED` | `0` | Turns publishing on. |
+| `PUBLISHING_MODE` | `change` | `change` or `interval`. |
+| `PUBLISHING_HEARTBEAT_INTERVAL` | `0` | Seconds after which an unchanged value is sent again in `change` mode; `0` turns this off. |
+| `PUBLISHING_SKIP_FIRST` | `0` | Does not send the first value of a variable after a start. |
+| `PUBLISHING_INCLUDE_ASSET_NAME` | `0` | Puts the asset name in front of the field names, as in `Pump1.Speed`. |
+| `PUBLISHING_SEND_INTERVAL` | `1` | Seconds values are collected for before a message is sent; `0` sends as soon as the queue is empty. |
+| `PUBLISHING_MESSAGE_SIZE` | `262144` | Maximum size of a message in bytes. `0` together with a send interval of `0` sends one message per value. |
+| `PUBLISHING_QUEUE_CAPACITY` | `1000` | Number of values the message queue holds; further values are dropped and counted. |
+| `PUBLISHING_STORE_LIMIT` | `1024` | Megabytes of unsent messages kept on disk, see [Store and forward](#store-and-forward). |
+| `PUBLISHING_REVERSIBLE_ENCODING` | `0` | Uses the reversible OPC UA JSON encoding, which includes the type information. |
+| `PUBLISHING_OMIT_HEADER` | `0` | Leaves out the NetworkMessage header, so that a data message is a plain JSON array. |
+| `PUBLISHING_METADATA` | `0` | Sends metadata messages, which describe the published values. |
+| `PUBLISHING_METADATA_INTERVAL` | `30` | Seconds between repeated metadata and constant values; `0` sends them once. |
+| `PUBLISHING_CLOUDEVENTS` | `0` | Sends metadata messages as [CloudEvents](https://cloudevents.io/). |
+| `PUBLISHING_STATUS_MESSAGES` | `0` | Sends status messages at the diagnostics interval. |
+| `PUBLISHING_CONNECTION_MESSAGES` | `0` | Sends a connection message whenever something new is published. |
+| `PUBLISHING_DIAGNOSTICS_MESSAGES` | `1` | Publishes the publisher's own counters along with the data. |
+| `PUBLISHING_DIAGNOSTICS_INTERVAL` | `30` | Seconds between diagnostics and status messages; `0` turns both off. |
+
+While the server is in [provisioning mode](#provisioning), no asset data is published.
+
+### Format of published messages
+
+A data message (`ua-data`) holds one entry per value. The `DataSetWriterId` identifies the variable, and `UaType` is the number of the OPC UA built-in type. As the OPC UA JSON encoding requires, 64-bit integers are strings:
+
+```json
+{
+  "MessageId": "1798288405614",
+  "MessageType": "ua-data",
+  "PublisherId": "UAEdgeTranslator",
+  "Messages": [
+    {
+      "DataSetWriterId": 63116,
+      "Timestamp": "2026-12-26T12:33:42.7089166Z",
+      "Payload": {
+        "Speed": { "UaType": 23, "Value": { "UaType": 8, "Value": "1450" } }
+      }
+    }
+  ]
+}
+```
+
+The metadata message (`ua-metadata`) of the same `DataSetWriterId` names the variable, for example `nsu=http://opcfoundation.org/UA/Pump1/;s=Speed`, and its DataType. It is sent when a variable is first published and then repeated.
+
+With `PUBLISHING_CLOUDEVENTS=1`, the header of a metadata message becomes CloudEvents attributes: `ce_` headers for Kafka, `ce-` headers for NATS and user properties for MQTT, which requires MQTT 5.
+
+### Store and forward
+
+Values are queued in memory, so a slow broker does not delay the polling of the assets. Messages the data broker does not accept are written to `settings/unsent-messages/` and sent once it is reachable again, also after a restart. When `PUBLISHING_STORE_LIMIT` is reached, the oldest messages are dropped first. A message that a connected broker refuses ten times is dropped.
+
+After an outage, current values can arrive before stored ones, so use the `Timestamp` of a value rather than the order of arrival. Metadata is not stored, because it is repeated.
+
+### Controlling assets
+
+> **Everyone who may send to the command topic can operate the assets.** Restrict access to it at the broker and use TLS.
+
+Once `CONTROL_ENABLED=1` is set, the translator subscribes to the command topic and executes one command after the other. These rules apply:
+
+* Nodes are named by namespace URI, for example `nsu=http://opcfoundation.org/UA/Pump1/;s=Speed`, as in the metadata messages. They must belong to an asset or a registry Thing of this translator.
+* Reading returns the last polled value. The values of Things that only exist in the registry are read from the asset.
+* Properties that are read-only in the WoT file cannot be written, and values must fit the DataType of the variable.
+* History can be read if the protocol driver supports it, with at most 10,000 values per command.
+* While the server is in [provisioning mode](#provisioning), commands are rejected.
+* Commands that waited longer than their timeout are discarded.
+
+#### Action requests
+
+A command is a `ua-action-request` message. `ActionTargetId` selects the operation, and `Payload` holds its parameters:
+
+```json
+{
+  "MessageId": "32235f26-4a3a-4a56-9f1f-2b6f8a2f0a11",
+  "MessageType": "ua-action-request",
+  "PublisherId": "UAEdgeTranslator",
+  "Timestamp": "2026-12-26T12:01:00Z",
+  "ResponseAddress": "my/response/topic",
+  "CorrelationData": "0RKKl/tHJHSvFF7Gp+vdBw==",
+  "RequestorId": "MyCloudApp",
+  "TimeoutHint": 15000,
+  "Messages": [
+    {
+      "DataSetWriterId": 1,
+      "ActionTargetId": 3,
+      "RequestId": 1,
+      "ActionState": 1,
+      "Payload": {
+        "NodeId": "nsu=http://opcfoundation.org/UA/Pump1/;s=Mode",
+        "ValueToWrite": { "UaType": 8, "Value": "3" }
+      }
+    }
+  ]
+}
+```
+
+| `ActionTargetId` | Operation | `Payload` |
+| --- | --- | --- |
+| 1 | Read | `NodeId` |
+| 2 | Read history | `NodeId`, `StartTime`, `EndTime` |
+| 3 | Write | `NodeId`, `ValueToWrite` |
+| 4 | Call an action | `ParentNodeId`, `MethodNodeId`, `Arguments` (a list of values) |
+
+Values are written as `{"UaType": 8, "Value": "3"}` or in the older form `{"Type": 8, "Body": 3}`; the numbers are those of the [OPC UA built-in types](https://reference.opcfoundation.org/Core/Part6/v105/docs/5.1.2). `TimeoutHint` is in milliseconds and defaults to 15 seconds. The `Endpoint` that UA Cloud Commander requires is ignored.
+
+#### Action responses
+
+The response goes to the `ResponseAddress` of the request, else to the reply topic of the MQTT or NATS message, else to `PUBSUB_RESPONSES_TOPIC`. `Status` is the OPC UA StatusCode (0 is Good); a failed command has an `Error` instead of a `Result`:
+
+```json
+{
+  "MessageId": "b0a3f9d2-6d3a-4b3f-9c7e-1f2a3b4c5d6e",
+  "MessageType": "ua-action-response",
+  "PublisherId": "UAEdgeTranslator",
+  "Timestamp": "2026-12-26T12:01:00.5123534Z",
+  "CorrelationData": "0RKKl/tHJHSvFF7Gp+vdBw==",
+  "RequestorId": "MyCloudApp",
+  "Messages": [
+    {
+      "DataSetWriterId": 1,
+      "ActionTargetId": 1,
+      "MessageType": "ua-action-response",
+      "RequestId": 1,
+      "ActionState": 2,
+      "Status": 0,
+      "Payload": { "Result": "3" }
+    }
+  ]
+}
+```
+
+#### Commands that control publishing
+
+The command topic also accepts the commands of UA Cloud Publisher, such as `{"Command": "GetPublishedNodes", "CorrelationId": "c1", "TimeStamp": "2026-12-26T12:01:00Z"}`. Because everything is published automatically, they pause and resume nodes rather than add and remove them:
+
+| `Command` | Effect |
+| --- | --- |
+| `UnpublishNodes` | Pauses the nodes in `OpcNodes` (`Id`) and `OpcEvents` (`ExpandedNodeId`). |
+| `UnpublishAllNodes` | Pauses all nodes. |
+| `PublishNodes` | Resumes the named nodes, or all when none is named. |
+| `GetPublishedNodes` | Returns the published nodes. |
+| `GetInfo` | Returns the publisher's counters. |
+
+Paused nodes stay paused after a restart (`settings/paused-nodes.json`); the [Publishing](#publishing) page shows their number and can resume them. Commands older than 15 seconds are discarded.
+
 ## Web UI
 
 Alongside the OPC UA control/data plane, UA Edge Translator hosts a lightweight **web dashboard** for observing a running instance at a glance and for performing basic management tasks. It is a Blazor Server application bundled with the server and started automatically, served over HTTP on the **fixed port `8081`**, separately from the OPC UA endpoint (`opc.tcp://<host>:4840`). Pages refresh automatically and always reflect live state.
@@ -554,6 +771,14 @@ The loaded southbound protocol drivers — one row per registered driver, showin
 The loaded Thing Descriptions. The left pane lists every `*.jsonld` file in `settings/`; selecting one shows its parsed summary (name, description, base URI, property and action counts, size and last-modified time) and the document itself in either a collapsible **Tree** view — the `properties`, `actions` and `events` maps are expanded one level by default so each affordance is visible, while everything else starts collapsed — or a **Raw** JSON-LD view. An **Import WoT File** button in the page header opens a file picker and onboards the chosen Thing Description into the running server: it is parsed, its asset and address-space nodes are created, and the file is saved to `settings/` so it persists across restarts and appears in the list. The file picker also accepts **Thing Models** (`tm:ThingModel`, for example the `*.tm.jsonld` files produced by [UA-WoTGenerator](#generating-wot-thing-descriptions-from-plc-engineering-tools) or an [LLM](#option-b-generate-the-thing-description-from-the-user-manual-using-an-llm)), and Thing Descriptions that still contain `{{placeholders}}`. These cannot be onboarded as they are, so a **Create Thing Description** dialog opens instead. It lists every placeholder found in the document with an input for its value, and asks for the Thing Description **Name**, which names the asset, its `settings/<name>.jsonld` file and its OPC UA namespace (letters, digits, `.`, `_` and `-`). The name is prefilled when the document already has one without placeholders. **Create & Import** substitutes the values, removes the `tm:ThingModel` marker, sets the name, and imports the resulting Thing Description like any other file. **Cancel** imports nothing. An **Onboard All** button onboards every file in `settings/` whose asset is not loaded yet; files whose asset (identified by the Thing Description `name`) is already onboarded are skipped, and a summary reports how many were onboarded, skipped and failed. The selected file also has a **Delete** button that offboards its asset, if loaded — removing the OPC UA nodes, disconnecting the southbound driver and pruning its mapped tags — and deletes the `*.jsonld` file from `settings/`. This is the only place the dashboard deletes Thing Description files. Both actions reuse the same onboarding/teardown code paths as the OPC UA control interface, and the list refreshes automatically.
 
 ![UA Edge Translator — WoT Files page](docs/screenshots/diagnostics-wot-files.png)
+
+### Publishing
+
+The status and configuration of [publishing](#publishing-asset-data): counters for published nodes, sent, queued and stored messages, throughput, broker latency and dropped values, the state of the data and metadata connections with the last error, and all settings of these two paths. Settings that are either on or off are switches. **Save and apply** at the top right of the page stores the settings in `settings/translator-settings.json` and applies them right away, without a restart. A client certificate for the brokers can be uploaded here as well; it is stored without a password in `settings/broker-client-certificate.pfx`, so protect the settings folder.
+
+### Control
+
+The status and configuration of [control](#controlling-assets): counters for received, succeeded, failed and discarded commands, the most recent commands with their target and result, the state of the command and response connections, and all settings of these two paths.
 
 ### OPC UA Mappings
 
@@ -647,7 +872,7 @@ The OPC UA application certificate(s) and trust lists: per-certificate details (
 
 ### Settings
 
-Every environment variable of UA Edge Translator itself, grouped by area, with its description, its effective value and where that value comes from (**Environment**, **Saved** or **Not set**). Variables read by protocol drivers are not listed, as the drivers are independent of the translator. Secrets such as passwords and keys are never shown. **Edit** saves a new value to `settings/translator-settings.json`; a saved value **takes precedence over the environment variable**, also across restarts, because it is applied to the process environment at startup before anything reads it. Saving an empty value stores the setting as unset, overriding an environment value (not allowed for `OPCUA_USERNAME`, `OPCUA_PASSWORD` and `APP_NAME`). **Reset** removes the saved value and returns to the environment value. Settings that are read on use (for example `IGNORE_PROVISIONING_MODE` or `LICENSE_KEY`) take effect immediately; settings marked **Restart** are only read at startup, and a banner lists those changed since startup. Because the file can hold secrets, it is created readable by the owner only on Linux; protect the `settings` volume accordingly.
+Every environment variable of UA Edge Translator itself, grouped by area, with its description, its effective value and where that value comes from (**Environment**, **Saved** or **Not set**). Variables read by protocol drivers are not listed, as the drivers are independent of the translator, and those for the message brokers are on the [Publishing](#publishing) and [Control](#control) pages. Secrets such as passwords and keys are never shown. Settings that are either on or off have a switch, which is saved as soon as it is flipped; **Edit** changes all others. Both save to `settings/translator-settings.json`; a saved value **takes precedence over the environment variable**, also across restarts, because it is applied to the process environment at startup before anything reads it. Saving an empty value stores the setting as unset, overriding an environment value (not allowed for `OPCUA_USERNAME`, `OPCUA_PASSWORD` and `APP_NAME`). **Reset** removes the saved value and returns to the environment value. Settings that are read on use (for example `IGNORE_PROVISIONING_MODE` or `LICENSE_KEY`) take effect immediately; settings marked **Restart** are only read at startup, and a banner lists those changed since startup. Because the file can hold secrets, it is created readable by the owner only on Linux; protect the `settings` volume accordingly.
 
 ![UA Edge Translator — Settings page](docs/screenshots/diagnostics-settings.png)
 
@@ -1444,6 +1669,7 @@ UA Edge Translator uses a zero trust security model and implements the following
 * UA Edge Translator comes with extensive logging to the console and to disk, but does not log any sensitive information such as passwords or private keys.
 * OPC UA SHA256 sign & encrypt server security policy and username/password user authentication for secure communication between clients and the UA Edge Translator OPC UA server as well as between the UA Edge Translator OPC UA client protocol driver and OPC UA assets.
 * OPC UA GDS Server Push provisioning mechanism for secure provisioning of the UA Edge Translator with issuer certificates and client certificates.
+* TLS, username/password and client certificate authentication for the connections to MQTT, Kafka and NATS brokers. Publishing and Control are off by default.
 * Secure WebSockets using TLS for secure communication with LoRaWAN Network Server and OCPP Central System.
 * Matter Fabric persistence of certificates and keys in the /app/pki folder for secure communication with Matter assets.
 * Protocol drivers are loaded as DLLs at runtime and drivers considered insecure can be easily turned off by removing the respective DLL from the "drivers" folder.
@@ -1473,3 +1699,11 @@ UA Edge Translator uses a zero trust security model and implements the following
 * Information Disclosure: Mitigated by TLS encryption for the LoRaWAN Network and OCPP Central System.
 * Denial of Service: Mitigated by secure WebSocket communication and retry/backoff mechanisms in the code.
 * Elevation of Privilege: Mitigated by TLS client certificate authentication for the LoRaWAN Network and secure WebSocket communication for OCPP.
+
+### STRIDE Analysis of the MQTT, Kafka and NATS broker interfaces
+* Spoofing: Mitigated by validating the broker's TLS certificate and by authenticating with a username/password, SAS token or client certificate. The sender of a command is not authenticated by UA Edge Translator itself, so restrict who may send to the command topic at the broker.
+* Tampering: Mitigated by TLS encryption between UA Edge Translator and the broker. Messages are not signed end to end, so the broker must be trusted.
+* Repudiation: Mitigated by append-only logging of every executed command with its target and result.
+* Information Disclosure: Mitigated by TLS encryption, which is on by default, and by the broker's access control on the data and response topics. Unsent messages in `settings/unsent-messages/` are not encrypted; protect the `settings` volume accordingly.
+* Denial of Service: Mitigated by limits on the message queue, the stored messages, the waiting commands and the number of history values per command, and by discarding outdated commands.
+* Elevation of Privilege: Commands cannot write read-only variables, reach anything but the assets, or change the configuration, and are rejected in provisioning mode. Everyone who may send commands can operate the assets.

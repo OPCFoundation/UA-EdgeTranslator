@@ -272,6 +272,174 @@ namespace Opc.Ua.Edge.Translator.Tests
             Assert.Contains("?quantity=28", ModbusStructureCodec.Validate(tag), StringComparison.Ordinal);
         }
 
+        private static ModbusFieldDefinition Field(string name, string type, long? offset) => new() { Name = name, Type = type, ByteOffset = offset };
+
+        private static AssetTag EveryType(bool swapPerWord) => new()
+        {
+            Name = "all",
+            Entity = "HoldingRegister",
+            Address = "0?quantity=30",
+            SwapPerWord = swapPerWord,
+            Structure = new ModbusStructureDefinition
+            {
+                TypeName = "Everything",
+                ByteSize = 60,
+                Fields =
+                [
+                    Field("Bool", "xsd:boolean", 0),
+                    Field("SByte", "xsd:byte", 1),
+                    Field("Byte", "xsd:unsignedByte", 2),
+                    Field("Int16", "xsd:short", 4),
+                    Field("UInt16", "xsd:unsignedShort", 6),
+                    Field("Int32", "xsd:int", 8),
+                    Field("UInt32", "xsd:unsignedInt", 12),
+                    Field("Int64", "xsd:long", 16),
+                    Field("UInt64", "xsd:unsignedLong", 24),
+                    Field("Float", "xsd:float", 32),
+                    Field("Double", "xsd:double", 40),
+                    new() { Name = "Text", Type = "xsd:string", ByteOffset = 48, Length = 6 },
+                    new() { Name = "Pair", Type = "xsd:short", ByteOffset = 54, ElementCount = 2 }
+                ]
+            }
+        };
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Every_field_type_keeps_its_largest_value(bool swapPerWord)
+        {
+            AssetTag tag = EveryType(swapPerWord);
+            Dictionary<string, object> values = new()
+            {
+                ["Bool"] = true, ["SByte"] = sbyte.MinValue, ["Byte"] = byte.MaxValue, ["Int16"] = short.MinValue, ["UInt16"] = ushort.MaxValue,
+                ["Int32"] = int.MinValue, ["UInt32"] = uint.MaxValue, ["Int64"] = long.MinValue, ["UInt64"] = ulong.MaxValue,
+                ["Float"] = float.MaxValue, ["Double"] = double.MaxValue, ["Text"] = "Größe", ["Pair"] = new short[] { 1, -1 }
+            };
+
+            Assert.Null(ModbusStructureCodec.Validate(tag));
+            Dictionary<string, object> decoded = Assert.IsType<Dictionary<string, object>>(ModbusStructureCodec.Decode(tag, ModbusStructureCodec.Encode(tag, values)));
+
+            Assert.Equal(values, decoded);
+        }
+
+        [Fact]
+        public void The_binary_body_of_every_field_type_is_read()
+        {
+            List<byte> body = [1, 0x80, 255];
+            body.AddRange(BitConverter.GetBytes(short.MinValue));
+            body.AddRange(BitConverter.GetBytes(ushort.MaxValue));
+            body.AddRange(BitConverter.GetBytes(int.MinValue));
+            body.AddRange(BitConverter.GetBytes(uint.MaxValue));
+            body.AddRange(BitConverter.GetBytes(long.MinValue));
+            body.AddRange(BitConverter.GetBytes(ulong.MaxValue));
+            body.AddRange(BitConverter.GetBytes(1.5f));
+            body.AddRange(BitConverter.GetBytes(2.5));
+            body.AddRange(BitConverter.GetBytes(-1));
+            int array = body.Count;
+            body.AddRange(BitConverter.GetBytes(2));
+            body.AddRange(BitConverter.GetBytes((short)3));
+            body.AddRange(BitConverter.GetBytes((short)4));
+            ModbusStructureDefinition definition = EveryType(false).Structure;
+
+            Dictionary<string, object> read = ModbusStructureCodec.ReadBody(definition, [.. body], "all");
+
+            Assert.Equal(sbyte.MinValue, read["SByte"]);
+            Assert.Equal(long.MinValue, read["Int64"]);
+            Assert.Equal(ulong.MaxValue, read["UInt64"]);
+            Assert.Equal(2.5, read["Double"]);
+            Assert.Null(read["Text"]);
+            Assert.Equal(new object[] { (short)3, (short)4 }, read["Pair"]);
+            Assert.Contains("ends before", Assert.Throws<ArgumentException>(() => ModbusStructureCodec.ReadBody(definition, [.. body.Take(20)], "all")).Message, StringComparison.Ordinal);
+            body[array] = 3;
+            Assert.Contains("expected 2 values, not 3", Assert.Throws<ArgumentException>(() => ModbusStructureCodec.ReadBody(definition, [.. body], "all")).Message, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void Structure_values_of_the_wrong_shape_are_rejected_with_the_field_at_fault()
+        {
+            AssetTag tag = EveryType(false);
+            string Reject(object value) => Assert.ThrowsAny<ArgumentException>(() => ModbusStructureCodec.Encode(tag, value)).Message;
+
+            Assert.Contains("No Everything value", Reject(null), StringComparison.Ordinal);
+            Assert.Contains("expected a Everything structure", Reject(5), StringComparison.Ordinal);
+            Assert.Contains("is not a JSON object", Reject("{oops"), StringComparison.Ordinal);
+            Assert.Contains("given more than once", Reject("{\"Bool\":true,\"bool\":false}"), StringComparison.Ordinal);
+            Assert.Contains("all.Int32: expected a single xsd:int value", Reject(new Dictionary<string, object> { ["Int32"] = new[] { 1 } }), StringComparison.Ordinal);
+            Assert.Contains("all.Float: ", Reject(new Dictionary<string, object> { ["Float"] = 1e300 }), StringComparison.Ordinal);
+            Assert.Contains("all.Byte: ", Reject(new Dictionary<string, object> { ["Byte"] = 256 }), StringComparison.Ordinal);
+            Assert.Contains("all.Pair: expected an array", Reject("{\"Pair\":\"[1,\"}"), StringComparison.Ordinal);
+            Assert.Contains("all.Pair: expected an array", Reject("{\"Pair\":7}"), StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void Invalid_structure_definitions_are_rejected_with_the_reason()
+        {
+            static ModbusStructureDefinition With(params ModbusFieldDefinition[] fields) => new() { TypeName = "T", ByteSize = 8, Fields = [.. fields] };
+
+            ModbusStructureDefinition nested = With(Field("A", "xsd:int", 0));
+            for (int i = 0; i < ModbusStructureDefinition.MaxDepth; i++)
+            {
+                nested = With(new ModbusFieldDefinition { Name = "N", ByteOffset = 0, StructureDefinition = nested });
+            }
+
+            (string Reason, ModbusStructureDefinition Definition)[] cases =
+            [
+                ("must not be nested more than", nested),
+                ("modv:typeName of a structure definition is required", new()),
+                ("modv:typeName 1T is not", new() { TypeName = "1T" }),
+                ("modv:byteSize of T is required", new() { TypeName = "T" }),
+                ("modv:byteSize of T must be a positive", new() { TypeName = "T", ByteSize = 0 }),
+                ("must list at least one field", new() { TypeName = "T", ByteSize = 8, Fields = [] }),
+                ("must be an object", With((ModbusFieldDefinition)null)),
+                ("(unnamed) of T: modv:name is required", With(Field(null, "xsd:int", 0))),
+                ("modv:name a-b is not", With(Field("a-b", "xsd:int", 0))),
+                ("more than one field named a", With(Field("A", "xsd:int", 0), Field("a", "xsd:int", 4))),
+                ("ends at byte 10", With(Field("A", "xsd:int", 6))),
+                ("Fields A and B of T overlap", With(Field("B", "xsd:int", 2), Field("A", "xsd:int", 0))),
+                ("Exactly one of modv:type", With(Field("A", null, 0))),
+                ("modv:byteOffset is required", With(Field("A", "xsd:int", null))),
+                ("modv:byteOffset must be", With(Field("A", "xsd:int", -1))),
+                ("modv:length applies only", With(new ModbusFieldDefinition { Name = "A", ByteOffset = 0, Length = 2, StructureDefinition = With(Field("B", "xsd:int", 0)) })),
+                ("type xsd:date is not supported", With(Field("A", "xsd:date", 0))),
+                ("modv:length is required", With(Field("A", "xsd:string", 0))),
+                ("modv:length must be", With(new ModbusFieldDefinition { Name = "A", Type = "xsd:string", ByteOffset = 0, Length = 0 })),
+                ("modv:length applies only", With(new ModbusFieldDefinition { Name = "A", Type = "xsd:int", ByteOffset = 0, Length = 4 })),
+                ("modv:elementCount must be", With(new ModbusFieldDefinition { Name = "A", Type = "xsd:int", ByteOffset = 0, ElementCount = 0 })),
+                ("The field is larger than", With(new ModbusFieldDefinition { Name = "A", Type = "xsd:double", ByteOffset = 0, ElementCount = ModbusStructureLimits.MaxBytes }))
+            ];
+
+            Assert.All(cases, c => Assert.Contains(c.Reason, c.Definition.Validate(), StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public void Definitions_with_another_name_size_or_field_have_another_layout()
+        {
+            ModbusStructureDefinition first = EveryType(false).Structure;
+            Assert.True(first.SameLayout(first));
+            Assert.True(first.SameLayout(EveryType(true).Structure));
+            Assert.False(first.SameLayout(null));
+
+            ModbusStructureDefinition moved = EveryType(false).Structure;
+            moved.Fields[^1].ElementCount = 3;
+            Assert.False(first.SameLayout(moved));
+            Assert.Equal([first], first.SelfAndNested());
+        }
+
+        [Fact]
+        public void Composite_tags_that_no_Modbus_request_can_transfer_are_rejected()
+        {
+            static string Check(AssetTag tag) => ModbusStructureCodec.Validate(tag);
+
+            Assert.Contains("elementCount must be", Check(new() { Entity = "Coil", ElementCount = 0 }), StringComparison.Ordinal);
+            Assert.Contains("requires a register entity", Check(new() { Entity = "Coil", Structure = EveryType(false).Structure }), StringComparison.Ordinal);
+            Assert.Contains("multiplier does not apply", Check(new() { Entity = "HoldingRegister", Multiplier = 2f, Structure = EveryType(false).Structure }), StringComparison.Ordinal);
+            Assert.Contains("has the type xsd:boolean", Check(new() { Entity = "DiscreteInput", Type = "Float", ElementCount = 2 }), StringComparison.Ordinal);
+            Assert.Contains("is not supported", Check(new() { Entity = "HoldingRegister", Type = "String", ElementCount = 2 }), StringComparison.Ordinal);
+            Assert.Contains("more than the", Check(new() { Entity = "InputRegister", Type = "Float", ElementCount = 1000 }), StringComparison.Ordinal);
+            Assert.Contains("must end with '?quantity=4'", Check(new() { Entity = "HoldingRegister", Type = "Float", ElementCount = 2, Address = "7" }), StringComparison.Ordinal);
+            Assert.Contains("wire byte(s)", Assert.Throws<ArgumentException>(() => ModbusStructureCodec.Decode(EveryType(false), new byte[4])).Message, StringComparison.Ordinal);
+        }
+
         [Fact]
         public void Composites_are_written_one_by_one_and_read_in_blocks()
         {

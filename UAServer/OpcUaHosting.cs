@@ -2,6 +2,7 @@ namespace Opc.Ua.Edge.Translator
 {
     using Microsoft.Extensions.DependencyInjection;
     using Microsoft.Extensions.Hosting;
+    using Opc.Ua.Edge.Translator.PubSub;
     using Opc.Ua.Edge.Translator.WotCon;
     using Serilog;
     using System.IO;
@@ -80,6 +81,31 @@ namespace Opc.Ua.Edge.Translator
 
             return services;
         }
+
+        /// <summary>
+        /// Starts Publishing and Control once the server is running. Call this last, so that they
+        /// also stop first and what was still to be published can be sent.
+        /// </summary>
+        public static IServiceCollection AddPubSub(this IServiceCollection services, HostedOpcUaApplication application)
+        {
+            ArgumentNullException.ThrowIfNull(services);
+            ArgumentNullException.ThrowIfNull(application);
+
+            services.AddHostedService(_ => new PubSubHostedService());
+            application.StartupTasks.Add(_ => PubSubService.StartCurrentAsync());
+
+            return services;
+        }
+    }
+
+    /// <summary>
+    /// Runs Publishing and Control while the OPC UA server runs.
+    /// </summary>
+    internal sealed class PubSubHostedService : IHostedService
+    {
+        Task IHostedService.StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+        Task IHostedService.StopAsync(CancellationToken cancellationToken) => PubSubService.StopCurrentAsync();
     }
 
     /// <summary>

@@ -126,6 +126,7 @@
                 });
             opcUa.Created += app => App = app;
             builder.Services.AddWotRegistry(opcUa, Path.Combine(Directory.GetCurrentDirectory(), "settings", "wot-registry"));
+            builder.Services.AddPubSub(opcUa);
 
             WebApplication app = builder.Build();
             DiagnosticsWebHost.MapEndpoints(app);

@@ -73,6 +73,11 @@
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
     <PackageReference Include="bunit" />
+    <!-- The brokers the PubSub clients are tested against run in the test process. -->
+    <PackageReference Include="Confluent.Kafka" />
+    <PackageReference Include="MQTTnet" />
+    <PackageReference Include="MQTTnet.Server" />
+    <PackageReference Include="NATS.Client.Core" />
   </ItemGroup>
 
   <!-- The Rockwell CSV importer of UA-WoTGenerator is linked in so its output can be checked

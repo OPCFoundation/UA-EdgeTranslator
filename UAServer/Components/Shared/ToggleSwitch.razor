@@ -1,0 +1,17 @@
+@* An on/off switch. The caller decides whether a change is accepted: the switch always shows Value. *@
+
+<input id="@Id" class="toggle-switch" type="checkbox" role="switch" aria-label="@Label" disabled="@Disabled"
+       @bind:get="Value" @bind:set="ValueChanged.InvokeAsync" />
+
+@code {
+    [Parameter] public bool Value { get; set; }
+
+    [Parameter] public EventCallback<bool> ValueChanged { get; set; }
+
+    [Parameter] public string Id { get; set; }
+
+    /// <summary>Accessible name, for a switch without a label element.</summary>
+    [Parameter] public string Label { get; set; }
+
+    [Parameter] public bool Disabled { get; set; }
+}

@@ -1,4 +1,5 @@
 @page "/settings"
+@using Opc.Ua.Edge.Translator.PubSub
 @using Opc.Ua.Edge.Translator.Suggestions
 @implements IDisposable
 @inject TranslatorSettings Store
@@ -11,6 +12,7 @@
     Values are read from the environment at startup. A value saved here is stored in <span class="mono">@Store.FilePath</span> and
     <strong>takes precedence over the environment variable</strong>, also after a restart. <strong>Reset</strong> removes the saved value and
     returns to the environment value. Settings marked <span class="pill pill-orange">Restart</span> are only read at startup.
+    The settings of <a href="publishing">Publishing</a> and <a href="control">Control</a> are on their own pages.
 </div>
 
 @if (_pendingRestart.Count > 0)
@@ -71,7 +73,7 @@
 }
 else
 {
-    @foreach (string category in TranslatorSettings.Categories)
+    @foreach (string category in s_categories)
     {
         <h2 class="section-title">@category</h2>
         <div class="card table-card">
@@ -96,6 +98,12 @@ else
 }
 
 @code {
+    // The settings of Publishing and Control are edited on their own pages.
+    private static readonly List<string> s_categories = TranslatorSettings.Categories
+        .Except(PubSubSettings.PublishingCategories)
+        .Except(PubSubSettings.ControlCategories)
+        .ToList();
+
     private IReadOnlyList<SettingState> _states;
     private List<string> _pendingRestart = new();
     private string _message;
@@ -125,7 +133,11 @@ else
                 <div class="muted setting-description">@state.Definition.Description</div>
             </td>
             <td class="mono setting-value">
-                @if (!state.HasValue)
+                @if (state.Definition.IsSwitch)
+                {
+                    <ToggleSwitch Label="@state.Name" Value="@state.Definition.IsOn(state.EffectiveValue)" ValueChanged="on => Toggle(state.Definition, on)" />
+                }
+                else if (!state.HasValue)
                 {
                     <span class="muted">@DefaultText(state.Definition)</span>
                 }
@@ -178,7 +190,10 @@ else
                 </div>
             </td>
             <td class="table-action">
-                <button type="button" class="btn-trust" @onclick="() => OpenEdit(state)">Edit</button>
+                @if (!state.Definition.IsSwitch)
+                {
+                    <button type="button" class="btn-trust" @onclick="() => OpenEdit(state)">Edit</button>
+                }
                 @if (state.Name == CopilotProjectionAgent.ModelVariable)
                 {
                     <button type="button" class="btn-refresh" disabled="@_checkingModel" @onclick="CheckModelAsync" title="Send a one-word prompt to GitHub Copilot and show the model that answers it">Check</button>
@@ -230,6 +245,14 @@ else
         _message = result.Message;
         _messageSuccess = true;
         CloseDialog();
+        Reload();
+    }
+
+    private void Toggle(SettingDefinition definition, bool on)
+    {
+        SettingChangeResult result = Store.Set(definition.Name, definition.SwitchValue(on));
+        _message = result.Message;
+        _messageSuccess = result.Success;
         Reload();
     }
 

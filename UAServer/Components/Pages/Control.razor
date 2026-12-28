@@ -1,0 +1,136 @@
+@page "/control"
+@using Microsoft.AspNetCore.Components.Sections
+@using Opc.Ua.Edge.Translator.PubSub
+@using Opc.Ua.Edge.Translator.WotCon
+@implements IDisposable
+
+<PageTitle>Control &middot; UA Edge Translator</PageTitle>
+
+<PageHeader Title="Control" Subtitle="Commands to the assets over MQTT, Kafka and NATS brokers" OnRefresh="Reload">
+    <Actions>
+        <SectionOutlet SectionName="@PubSubSettingsForm.SaveSection" />
+    </Actions>
+</PageHeader>
+
+<SectionOutlet SectionName="@PubSubSettingsForm.MessageSection" />
+
+<div class="banner banner-info">
+    When control is enabled, the translator executes the commands it receives from the command broker: reading values and their history, writing values
+    and calling actions. <strong>Everyone who may send to the command topic can operate the assets</strong>, so restrict access to it at the broker.
+</div>
+
+@if (!string.IsNullOrEmpty(_error))
+{
+    <div class="banner banner-warning"><strong>Not running</strong> &mdash; @_error</div>
+}
+
+@if (_enabled && _blocked)
+{
+    <div class="banner banner-warning">
+        <strong>Provisioning mode</strong> &mdash; commands are rejected until an issuer certificate is present or <span class="mono">IGNORE_PROVISIONING_MODE</span> is set.
+    </div>
+}
+
+<h2 class="section-title">Diagnostics</h2>
+@if (_diagnostics == null)
+{
+    <div class="card"><div class="card-body"><p class="muted">Control is off.</p></div></div>
+}
+else
+{
+    <div class="stat-grid">
+        <div class="stat"><span class="stat-label">Received</span><span class="stat-value">@_diagnostics.Received.ToString("N0")</span></div>
+        <div class="stat"><span class="stat-label">Succeeded</span><span class="stat-value">@_diagnostics.Succeeded.ToString("N0")</span></div>
+        <div class="stat"><span class="stat-label">Failed</span><span class="stat-value">@_diagnostics.Failed.ToString("N0")</span></div>
+        <div class="stat"><span class="stat-label">Discarded</span><span class="stat-value">@_diagnostics.Discarded.ToString("N0")</span></div>
+    </div>
+    @if (_diagnostics.ResponseFailures > 0)
+    {
+        <div class="banner banner-warning">@_diagnostics.ResponseFailures.ToString("N0") responses could not be sent.</div>
+    }
+
+    <h2 class="section-title">Recent commands</h2>
+    @if (_recent.Count == 0)
+    {
+        <div class="card"><div class="card-body"><p class="muted">No command was executed yet.</p></div></div>
+    }
+    else
+    {
+        <div class="card table-card">
+            <table class="data-table">
+                <thead><tr><th>Time</th><th>Command</th><th>Target</th><th>Result</th></tr></thead>
+                <tbody>
+                    @foreach (CommandRecord command in _recent)
+                    {
+                        <tr>
+                            <td>@command.Time.ToString("u")</td>
+                            <td>@command.Command</td>
+                            <td class="mono setting-value">@command.Target</td>
+                            <td><span class="pill @(command.Succeeded ? "pill-green" : "pill-red")">@command.Result</span></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+
+<h2 class="section-title">Connections</h2>
+<BrokerPaths Status="_paths" Paths="[PubSubPath.Commands, PubSubPath.Responses]" />
+
+<PubSubSettingsForm Categories="PubSubSettings.ControlCategories" OnSaved="Reload" />
+<BrokerCertificateCard />
+
+@code {
+    private ControlDiagnostics _diagnostics;
+    private IReadOnlyList<CommandRecord> _recent = [];
+    private IReadOnlyList<PubSubPathStatus> _paths = [];
+    private string _error;
+    private bool _enabled;
+    private bool _blocked;
+    private PeriodicTimer _timer;
+
+    protected override void OnInitialized()
+    {
+        Reload();
+        _timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+        _ = RefreshLoopAsync();
+    }
+
+    private async Task RefreshLoopAsync()
+    {
+        try
+        {
+            while (await _timer.WaitForNextTickAsync())
+            {
+                await InvokeAsync(() =>
+                {
+                    Reload();
+                    StateHasChanged();
+                });
+            }
+        }
+        catch (ObjectDisposedException)
+        {
+            // The page was closed.
+        }
+    }
+
+    private void Reload()
+    {
+        _blocked = ProvisioningGate.IsAssetAccessBlocked();
+        PubSubService service = PubSubService.Current;
+        if (service == null)
+        {
+            return;
+        }
+
+        _diagnostics = service.ControlDiagnostics;
+        _recent = _diagnostics?.Recent ?? [];
+        _paths = service.GetPathStatus();
+        _enabled = service.Settings.ControlEnabled;
+        _error = _enabled ? service.ConfigurationError : null;
+    }
+
+    public void Dispose() => _timer?.Dispose();
+}

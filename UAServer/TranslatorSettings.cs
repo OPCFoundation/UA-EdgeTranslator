@@ -1,9 +1,11 @@
 namespace Opc.Ua.Edge.Translator
 {
+    using Opc.Ua.Edge.Translator.PubSub;
     using Serilog;
     using System;
     using System.Collections;
     using System.Collections.Generic;
+    using System.Globalization;
     using System.IO;
     using System.Linq;
     using System.Text.Json;
@@ -21,6 +23,10 @@ namespace Opc.Ua.Edge.Translator
     /// <param name="IsRequired">The server refuses to start without a value, so it cannot be overridden with an empty value.</param>
     /// <param name="NotEmpty">An empty or whitespace value is invalid, so it cannot be saved. Unlike <paramref name="IsRequired"/>,
     /// the setting can still be left unset, in which case <paramref name="DefaultValue"/> applies.</param>
+    /// <param name="Choices">The values the setting accepts, or null when it is not a selection.</param>
+    /// <param name="IsNumber">The value must be a whole number that is not negative.</param>
+    /// <param name="IsSwitch">The setting is either on or off, and shown as a switch.</param>
+    /// <param name="AnyValueIsOn">A switch that is on whenever the variable has a value, even <c>0</c>, so it is turned off by unsetting it.</param>
     public sealed record SettingDefinition(
         string Name,
         string Category,
@@ -29,9 +35,33 @@ namespace Opc.Ua.Edge.Translator
         bool IsSecret = false,
         bool RequiresRestart = false,
         bool IsRequired = false,
-        bool NotEmpty = false)
+        bool NotEmpty = false,
+        IReadOnlyList<string> Choices = null,
+        bool IsNumber = false,
+        bool IsSwitch = false,
+        bool AnyValueIsOn = false)
     {
         public bool AllowsEmpty => !IsRequired && !NotEmpty;
+
+        /// <summary>Whether a switch with this value is on. The default applies when there is no value.</summary>
+        public bool IsOn(string value)
+        {
+            if (AnyValueIsOn)
+            {
+                return !string.IsNullOrEmpty(value);
+            }
+
+            value = value?.Trim();
+            if (string.IsNullOrEmpty(value))
+            {
+                value = DefaultValue;
+            }
+
+            return value == "1" || string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>The value that turns a switch on or off.</summary>
+        public string SwitchValue(bool on) => on ? "1" : AnyValueIsOn ? string.Empty : "0";
     }
 
     /// <summary>Where the effective value of a setting comes from.</summary>
@@ -109,15 +139,15 @@ namespace Opc.Ua.Edge.Translator
             new("OPCUA_USERNAME", "Server", "Username OPC UA clients and the dashboard log in with.", IsRequired: true, RequiresRestart: true),
             new("OPCUA_PASSWORD", "Server", "Password OPC UA clients and the dashboard log in with.", IsSecret: true, IsRequired: true, RequiresRestart: true),
             new("APP_NAME", "Server", "OPC UA application name; also used for the application URI and certificate subject.", "UAEdgeTranslator", RequiresRestart: true, NotEmpty: true),
-            new("IGNORE_PROVISIONING_MODE", "Server", "Set to 1 to allow asset-tag access while in provisioning mode. Untrusted client certificates are then rejected instead of auto-accepted."),
+            new("IGNORE_PROVISIONING_MODE", "Server", "Allow asset-tag access while in provisioning mode. Untrusted client certificates are then rejected instead of auto-accepted.", IsSwitch: true, AnyValueIsOn: true),
             new("LICENSE_KEY", "Server", "Activation key required by the OPC UA License write method. License activation is rejected when unset.", IsSecret: true),
             new("WOT_MAX_FILE_BYTES", "Server", "Maximum size in bytes accepted per upload through the OPC UA File API.", "5242880", RequiresRestart: true),
 
             // Asset management
-            new("DISABLE_ASSET_CONNECTION_TEST", "Asset management", "Set to 1 to skip the connection test when mapping an asset to OPC UA."),
-            new("DELETE_WOT_FILE_ON_ASSET_DELETE", "Asset management", "Set to 1 to also delete an asset's Thing Description file when the asset is deleted."),
+            new("DISABLE_ASSET_CONNECTION_TEST", "Asset management", "Skip the connection test when mapping an asset to OPC UA.", IsSwitch: true, AnyValueIsOn: true),
+            new("DELETE_WOT_FILE_ON_ASSET_DELETE", "Asset management", "Also delete an asset's Thing Description file when the asset is deleted.", IsSwitch: true),
             new("WOTCON_MANAGEMENT_ROLE", "Asset management", "NodeId of the role required to call the asset-management methods.", "i=15716 (ConfigureAdmin)"),
-            new("DISABLE_WOTCON_REGISTRY", "Asset management", "Set to 1 to turn off the WoT Connectivity 1.1 registry (preview).", RequiresRestart: true),
+            new("DISABLE_WOTCON_REGISTRY", "Asset management", "Turn off the WoT Connectivity 1.1 registry (preview).", RequiresRestart: true, IsSwitch: true, AnyValueIsOn: true),
             new(TagPollScheduler.MinPollingIntervalVariable, "Asset management", "Shortest interval in milliseconds a tag is polled at; a shorter pollingTime is raised to it. Applies to assets onboarded afterwards.", "10"),
 
             // UA Cloud Library
@@ -134,7 +164,7 @@ namespace Opc.Ua.Edge.Translator
             new("DRIVER_ALLOWLIST_OIDC_ISSUER", "Driver allow-list", "Fulcio OIDC issuer the driver allow-list signing certificate must come from.", "https://token.actions.githubusercontent.com", RequiresRestart: true),
             new("DRIVER_ALLOWLIST_OIDC_REPO", "Driver allow-list", "GitHub owner/repo whose driver-pack workflow is allowed to sign the driver allow-list.", "OPCFoundation/UA-EdgeTranslator", RequiresRestart: true),
             new("DRIVER_ALLOWLIST_OFFLINE_MODE", "Driver allow-list", "Set to allow-hash-only to permit hash-only enforcement when the Sigstore bundle cannot be verified.", "fail-closed", RequiresRestart: true),
-        };
+        }.Concat(PubSubSettings.Definitions).ToList();
 
         public static IReadOnlyList<string> Categories { get; } = Definitions.Select(d => d.Category).Distinct().ToList();
 
@@ -217,20 +247,11 @@ namespace Opc.Ua.Edge.Translator
         public SettingChangeResult Set(string name, string value)
         {
             SettingDefinition definition = FindDefinition(name);
-            if (definition == null)
-            {
-                return new SettingChangeResult(false, $"'{name}' is not a setting of UA Edge Translator.");
-            }
-
             value ??= string.Empty;
-            if (value.Contains('\0', StringComparison.Ordinal))
+            string invalid = Validate(name, definition, value);
+            if (invalid != null)
             {
-                return new SettingChangeResult(false, $"The value for {name} contains an invalid character.");
-            }
-
-            if (!definition.AllowsEmpty && string.IsNullOrWhiteSpace(value))
-            {
-                return new SettingChangeResult(false, $"{name} cannot be empty.");
+                return new SettingChangeResult(false, invalid);
             }
 
             lock (_lock)
@@ -289,6 +310,101 @@ namespace Opc.Ua.Edge.Translator
 
             Log.Logger.Information("Setting {Name} was reset to its environment value from the dashboard.", name);
             return new SettingChangeResult(true, ChangedMessage(name, definition, "reset to its environment value"));
+        }
+
+        /// <summary>
+        /// Persists several settings in one step: either all of them are changed or none is. A null
+        /// value removes the saved value, restoring the one the process was started with.
+        /// </summary>
+        public SettingChangeResult SetAll(IReadOnlyDictionary<string, string> values)
+        {
+            foreach ((string name, string value) in values)
+            {
+                string invalid = Validate(name, FindDefinition(name), value);
+                if (invalid != null)
+                {
+                    return new SettingChangeResult(false, invalid);
+                }
+            }
+
+            lock (_lock)
+            {
+                var updated = new SortedDictionary<string, string>(_persisted, StringComparer.Ordinal);
+                foreach ((string name, string value) in values)
+                {
+                    if (value != null)
+                    {
+                        updated[name] = value;
+                        continue;
+                    }
+
+                    updated.Remove(name);
+                    if (FindDefinition(name).IsRequired && string.IsNullOrEmpty(_environment.GetValueOrDefault(name)))
+                    {
+                        return new SettingChangeResult(false, $"{name} is required and is not set in the environment, so its saved value cannot be removed.");
+                    }
+                }
+
+                string error = WriteFile(updated);
+                if (error != null)
+                {
+                    return new SettingChangeResult(false, $"Could not save the settings: {error}");
+                }
+
+                foreach (string name in values.Keys)
+                {
+                    if (updated.TryGetValue(name, out string value))
+                    {
+                        _persisted[name] = value;
+                    }
+                    else
+                    {
+                        _persisted.Remove(name);
+                    }
+
+                    string effective = EffectiveValue(name);
+                    Environment.SetEnvironmentVariable(name, string.IsNullOrEmpty(effective) ? null : effective);
+                }
+            }
+
+            Log.Logger.Information("Settings {Names} were changed from the dashboard.", string.Join(", ", values.Keys));
+            return new SettingChangeResult(true, "The settings were saved.");
+        }
+
+        // Returns why a value is not accepted, or null. A null value stands for "reset".
+        private static string Validate(string name, SettingDefinition definition, string value)
+        {
+            if (definition == null)
+            {
+                return $"'{name}' is not a setting of UA Edge Translator.";
+            }
+
+            if (value == null)
+            {
+                return null;
+            }
+
+            if (value.Contains('\0', StringComparison.Ordinal))
+            {
+                return $"The value for {name} contains an invalid character.";
+            }
+
+            if (!definition.AllowsEmpty && string.IsNullOrWhiteSpace(value))
+            {
+                return $"{name} cannot be empty.";
+            }
+
+            if (!string.IsNullOrEmpty(value) && definition.Choices != null && !definition.Choices.Contains(value, StringComparer.OrdinalIgnoreCase))
+            {
+                return $"{name} must be one of: {string.Join(", ", definition.Choices)}.";
+            }
+
+            if (!string.IsNullOrEmpty(value) && definition.IsNumber && !int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out _))
+            {
+                return $"{name} must be a whole number that is not negative.";
+            }
+
+            return null;
         }
 
         private static string ChangedMessage(string name, SettingDefinition definition, string action) =>

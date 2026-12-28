@@ -1,0 +1,33 @@
+@*
+    Shows which broker each of the given paths uses and whether it is connected.
+*@
+@using Opc.Ua.Edge.Translator.PubSub
+
+<div class="card table-card">
+    <table class="data-table">
+        <thead><tr><th>Path</th><th>Broker</th><th>Topic</th><th>Status</th></tr></thead>
+        <tbody>
+            @foreach (PubSubPathStatus status in Status.Where(s => Paths.Contains(s.Path)))
+            {
+                <tr>
+                    <td class="strong">@status.Path</td>
+                    <td class="mono">@status.Broker</td>
+                    <td class="mono setting-value">@status.Topic</td>
+                    <td>
+                        <StatusPill Status="@(!status.IsActive ? "Off" : status.IsConnected ? "Connected" : "Disconnected")" />
+                        @if (status.IsActive && !string.IsNullOrEmpty(status.Error))
+                        {
+                            <div class="muted setting-description">@status.Error</div>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<PubSubPathStatus> Status { get; set; }
+
+    [Parameter, EditorRequired] public IReadOnlyList<PubSubPath> Paths { get; set; }
+}

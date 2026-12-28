@@ -150,7 +150,8 @@ namespace Opc.Ua.Edge.Translator.WotCon
                     new WotProjectionBindingRuntimeFactory(binderRegistry, targetResolver),
                     targetResolver,
                     thingDescriptions,
-                    xid => string.IsNullOrEmpty(xid) ? null : registry.Current.FindResourceByXid(xid)?.ThingId));
+                    xid => string.IsNullOrEmpty(xid) ? null : registry.Current.FindResourceByXid(xid)?.ThingId,
+                    executor));
 
             var nodeSetResolver = new CloudLibraryNodeSetResolver(new UACloudLibraryClient());
             var coordinator = new WotMaterializationCoordinator(
