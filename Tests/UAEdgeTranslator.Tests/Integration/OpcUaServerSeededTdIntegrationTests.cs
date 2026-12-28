@@ -22,6 +22,11 @@ namespace Opc.Ua.Edge.Translator.Tests.Integration
     /// AddNodeForWoTForm, AddTag, ReadAssetTags), which dramatically increases
     /// branch coverage of UANodeManager without any Cloud Library round-trip.
     /// </summary>
+    /// <remarks>
+    /// Must not run in parallel with other tests: it changes the working directory and
+    /// environment, and replaces and disposes <see cref="Program.Telemetry"/>.
+    /// </remarks>
+    [Collection(WorkingDirectoryCollection.Name)]
     public sealed class OpcUaServerSeededTdIntegrationTests : IAsyncLifetime, IDisposable
     {
         private const string _envOpcUaUsername = "OPCUA_USERNAME";

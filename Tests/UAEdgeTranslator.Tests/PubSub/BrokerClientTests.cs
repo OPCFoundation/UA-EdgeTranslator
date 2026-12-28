@@ -354,6 +354,21 @@ namespace Opc.Ua.Edge.Translator.Tests.PubSub
             Assert.Single(restarted.Published);
         }
 
+        // The connection may be lost before the client has finished setting it up. It must not
+        // be taken for connected then, which depends on timing, so this is tried repeatedly.
+        [Fact]
+        public async Task Nats_notices_a_connection_that_is_lost_right_away()
+        {
+            for (int i = 0; i < 50; i++)
+            {
+                await using var server = new FakeNatsServer { StopsOnceConnected = true };
+                await using var client = new NatsBrokerClient(Nats(server.Port), "line1", null) { RetryDelay = TimeSpan.FromMinutes(1) };
+                client.Subscribe("commands", _ => { });
+                client.Start();
+                await WaitForAsync(() => !client.IsConnected && client.LastError != null, $"the end of connection {i}", 5);
+            }
+        }
+
         [Fact]
         public async Task Nats_reports_why_the_server_refuses_it()
         {

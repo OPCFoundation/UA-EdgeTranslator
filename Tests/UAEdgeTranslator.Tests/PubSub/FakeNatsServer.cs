@@ -37,6 +37,9 @@ namespace Opc.Ua.Edge.Translator.Tests.PubSub
         /// <summary>Sent instead of accepting a client, if set.</summary>
         public string Refusal { get; set; }
 
+        /// <summary>Whether to go away as soon as a client is connected.</summary>
+        public bool StopsOnceConnected { get; set; }
+
         public bool HasSubscription(string subject) => _connections.Values.Any(c => c.Subscriptions.ContainsKey(subject));
 
         public async Task SendAsync(string subject, string payload, string replyTo = null)
@@ -103,6 +106,13 @@ namespace Opc.Ua.Edge.Translator.Tests.PubSub
                             break;
 
                         case "PING":
+                            if (StopsOnceConnected)
+                            {
+                                _listener.Stop();
+                                await connection.WriteAsync("PONG\r\n");
+                                return;
+                            }
+
                             await connection.WriteAsync("PONG\r\n");
                             break;
 

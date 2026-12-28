@@ -89,33 +89,40 @@ namespace Opc.Ua.Edge.Translator.PubSub
             // Once connected, the NATS client reconnects and subscribes again by itself.
             var connection = new NatsConnection(await CreateOptionsAsync().ConfigureAwait(false));
             await using ConfiguredAsyncDisposable _ = connection.ConfigureAwait(false);
-            await connection.ConnectAsync().AsTask().WaitAsync(cancellationToken).ConfigureAwait(false);
+
+            // The events are raised in order, but on another thread. Only they report the state:
+            // the connection may already be lost again by the time ConnectAsync returns.
             connection.ConnectionOpened += (_, _) =>
             {
-                ReportConnected();
+                if (_connection == connection)
+                {
+                    ReportConnected();
+                }
+
                 return default;
             };
             connection.ConnectionDisconnected += (_, args) =>
             {
-                if (!cancellationToken.IsCancellationRequested)
+                if (_connection == connection && !cancellationToken.IsCancellationRequested)
                 {
                     ReportDisconnected(string.IsNullOrEmpty(args.Message) ? "The connection was lost." : args.Message);
                 }
 
                 return default;
             };
-            connection.ServerError += (_, args) =>
-            {
-                ReportProblem(args.Error);
-                return default;
-            };
 
             using var closing = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            Task[] subscriptions = Subscriptions.Select(s => ReceiveAsync(connection, s.Topic, s.Handler, closing.Token)).ToArray();
+            Task[] subscriptions = [];
             try
             {
                 _connection = connection;
-                ReportConnected();
+                await connection.ConnectAsync().AsTask().WaitAsync(cancellationToken).ConfigureAwait(false);
+                connection.ServerError += (_, args) =>
+                {
+                    ReportProblem(args.Error);
+                    return default;
+                };
+                subscriptions = Subscriptions.Select(s => ReceiveAsync(connection, s.Topic, s.Handler, closing.Token)).ToArray();
                 await Task.WhenAny([Task.Delay(Timeout.Infinite, cancellationToken), .. subscriptions]).Unwrap().ConfigureAwait(false);
             }
             finally
