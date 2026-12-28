@@ -214,7 +214,7 @@ namespace Opc.Ua.Edge.Translator.Tests
             Assert.Equal(new TimeTicks(6000), SnmpValueCodec.Encode("PT1M", SnmpType.TimeTicks, "Duration"));
             Assert.Equal(new OctetString("Lab"), SnmpValueCodec.Encode("Lab", SnmpType.OctetString, "String"));
             Assert.Equal(new ObjectIdentifier("1.3.6.1"), SnmpValueCodec.Encode(".1.3.6.1", SnmpType.ObjectIdentifier, "String"));
-            Assert.Equal(new IP("10.0.0.2"), SnmpValueCodec.Encode("10.0.0.2", SnmpType.IPAddress, "String"));
+            Assert.Equal(new byte[] { 10, 0, 0, 2 }, Assert.IsType<IP>(SnmpValueCodec.Encode("10.0.0.2", SnmpType.IPAddress, "String")).GetRaw());
             Assert.Equal(11, ((OctetString)SnmpValueCodec.Encode("2024-05-17T13:45:12Z", SnmpType.OctetString, "DateTime")).GetRaw().Length);
             Assert.Throws<NotSupportedException>(() => SnmpValueCodec.Encode("00", SnmpType.Opaque, "String"));
             Assert.Throws<OverflowException>(() => SnmpValueCodec.Encode(-1, SnmpType.Counter32, "UnsignedInt"));

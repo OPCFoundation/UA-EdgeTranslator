@@ -4,6 +4,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
     using System;
     using System.Globalization;
     using System.Linq;
+    using System.Net;
     using System.Text;
     using System.Xml;
 
@@ -176,6 +177,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                 Gauge32 gauge => gauge.ToUInt32().ToString(CultureInfo.InvariantCulture),
                 TimeTicks ticks => ticks.ToUInt32().ToString(CultureInfo.InvariantCulture),
                 Counter64 big => big.ToUInt64().ToString(CultureInfo.InvariantCulture),
+                IP address => new IPAddress(address.GetRaw()).ToString(),
                 _ => data.ToString()
             };
         }

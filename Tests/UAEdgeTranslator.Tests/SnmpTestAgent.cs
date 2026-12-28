@@ -6,9 +6,11 @@ namespace Opc.Ua.Edge.Translator.Tests
     using Opc.Ua.Edge.Translator.ProtocolDrivers;
     using System;
     using System.Collections.Generic;
+    using System.Formats.Asn1;
     using System.Linq;
     using System.Net;
     using System.Net.Sockets;
+    using System.Text;
     using System.Threading;
     using System.Threading.Tasks;
 
@@ -174,13 +176,16 @@ namespace Opc.Ua.Edge.Translator.Tests
         private byte[] Handle(byte[] bytes)
         {
             // the header and the security parameters are never encrypted
-            Sequence message = (Sequence)DataFactory.CreateSnmpData(bytes);
-            Header header = new(message[1]);
+            AsnReader message = new AsnReader(bytes, AsnEncodingRules.BER).ReadSequence();
+            message.ReadInteger(); // version
+            int messageId = (int)message.ReadSequence().ReadInteger();
 
             // msgSecurityParameters wraps the USM sequence: engine ID, boots, time, user name, auth and priv parameters
-            Sequence usm = (Sequence)DataFactory.CreateSnmpData(((OctetString)message[2]).GetRaw());
-            string userName = ((OctetString)usm[3]).ToString();
-            int messageId = header.MessageId;
+            AsnReader usm = new AsnReader(message.ReadOctetString(), AsnEncodingRules.BER).ReadSequence();
+            usm.ReadOctetString();
+            usm.ReadInteger();
+            usm.ReadInteger();
+            string userName = Encoding.ASCII.GetString(usm.ReadOctetString());
 
             if (userName.Length == 0)
             {
