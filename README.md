@@ -281,7 +281,7 @@ The commands and options used in this document are the same as for `docker`, wit
 * Images, containers and volumes are not shared with Docker Desktop. Copy an image with `docker save -o image.tar <image>` and `wslc load -i image.tar`.
 * `wslc` has no `--privileged`, `--device` and `--platform` options and no `compose` and `buildx` commands. Run drivers that need a device of the host with Docker on Linux, or natively on Windows (see [Installing on Windows (MSI)](#installing-on-windows-msi)).
 
-To use `wslc` for the **Docker** launch profiles in Visual Studio 2026 (18.13 or later), select it in **Tools > Options > Container Tools > Container Runtime**. With **Auto**, Visual Studio uses Docker as long as it is installed. If Docker Desktop still runs the debug container, stop it first with `docker stop UAEdgeTranslator`, because both use the same ports.
+To use `wslc` for the **Docker** launch profiles in Visual Studio 2026 (18.13 or later), select it in **Tools > Options > Container Tools > Container Runtime**. With **Auto**, Visual Studio uses Docker as long as it is installed. A `ContainerRuntimeCommand` property in `UAServer/UAEdgeTranslator.csproj.user` takes precedence over this option, so remove it or set it to `wslc`. If Docker Desktop still runs the debug container, stop it first with `docker stop UAEdgeTranslator`, because both use the same ports.
 
 ## Running UA Edge Translator from a Kubernetes environment
 
