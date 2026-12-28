@@ -22,6 +22,7 @@
 - [Installation](#installation)
 - [Installing on Windows (MSI)](#installing-on-windows-msi)
 - [Running UA Edge Translator from a Docker environment](#running-ua-edge-translator-from-a-docker-environment)
+  - [Using WSL containers instead of Docker Desktop on Windows](#using-wsl-containers-instead-of-docker-desktop-on-windows)
 - [Running UA Edge Translator from a Kubernetes environment](#running-ua-edge-translator-from-a-kubernetes-environment)
   - [Kubernetes manifest file](#kubernetes-manifest-file)
 - [Running UA Edge Translator from Azure IoT Edge/Hub](#running-ua-edge-translator-from-azure-iot-edgehub)
@@ -258,6 +259,29 @@ In addition, the following folders within the Docker container store certificate
 E.g. -v c:/uaedgetranslator/pki:/app/pki, etc.
 
 Client certificates need to be manually moved from the /pki/rejected/certs folder to the /pki/trusted/certs folder to trust an OPC UA client trying to connect.
+
+### Using WSL containers instead of Docker Desktop on Windows
+
+On Windows, the WSL container CLI (`wslc`, included in WSL 2.9.3 and later; update with `wsl --update`) runs and builds the container images without Docker Desktop:
+
+```powershell
+wslc volume create translator_drivers
+wslc run --rm -v translator_drivers:/out ghcr.io/opcfoundation/ua-edgetranslator-drivers:main /bin/sh -c 'cp -a /drivers/. /out/'
+wslc run -itd --name ua-edge-translator --restart unless-stopped `
+  -v translator_drivers:/app/drivers `
+  -v C:/uaedgetranslator/settings:/app/settings `
+  -e OPCUA_USERNAME="REPLACE_ME" -e OPCUA_PASSWORD="REPLACE_ME" `
+  -p 0.0.0.0:4840:4840 -p 0.0.0.0:8081:8081 `
+  ghcr.io/opcfoundation/ua-edgetranslator:main
+```
+
+The commands and options used in this document are the same as for `docker`, with these differences:
+
+* `wslc` publishes ports on `127.0.0.1` only. Put `0.0.0.0:` in front of a port that other machines must reach, such as OPC UA clients, or assets that connect to UA Edge Translator (OCPP chargers, LoRaWAN gateways). Windows Firewall may also have to allow the port.
+* Images, containers and volumes are not shared with Docker Desktop. Copy an image with `docker save -o image.tar <image>` and `wslc load -i image.tar`.
+* `wslc` has no `--privileged`, `--device` and `--platform` options and no `compose` and `buildx` commands. Run drivers that need a device of the host with Docker on Linux, or natively on Windows (see [Installing on Windows (MSI)](#installing-on-windows-msi)).
+
+To use `wslc` for the **Docker** launch profiles in Visual Studio 2026 (18.13 or later), select it in **Tools > Options > Container Tools > Container Runtime**. With **Auto**, Visual Studio uses Docker as long as it is installed. If Docker Desktop still runs the debug container, stop it first with `docker stop UAEdgeTranslator`, because both use the same ports.
 
 ## Running UA Edge Translator from a Kubernetes environment
 
@@ -930,7 +954,7 @@ Every environment variable of UA Edge Translator itself, grouped by area, with i
 > * **Mitsubishi**: Multiple Block Batch Read (`0406`) reads up to 120 blocks with 960 points (480 on QnA and in ASCII code on iQ-F) in one request, where the `mcv:BOOL` values of a bit device share the 16-bit words of their block. Values of word types are written with Multiple Block Batch Write (`1406`, 120 blocks, 960 points including four points per block) and `mcv:BOOL` values with Random Write in bit units (`1402`, 188 bits). Structures, which are written over the words the PLC holds, and the contacts and coils of timers and counters (`TS TC STS STC CS CC`) use Batch Read and Batch Write. A PLC that answers a multiple block or random command with end code `C059` (not supported) is served one tag at a time until the next connect; a tag the PLC rejects in a batch is transferred on its own from then on.
 > * **Modbus TCP and RTU**: tags of the same unit and data table whose address ranges touch or overlap are coalesced into one request, up to 125 registers or 2000 bits per read (FC 1 to 4) and 123 registers or 1968 coils per write (FC 15 and 16). When a coalesced block fails with a Modbus exception, for example because of an unmapped register between two tags, its tags are retried one by one.
 
-> **Note**: The IEC61850 driver is an MMS client built on [libiec61850](https://github.com/mz-automation/libiec61850) v1.6.0. The `base` of an IEC61850 asset has the format `iec61850://{host}[:{port}]`, for example `iec61850://192.168.1.20` (`{port}` defaults to 102; IPv6 addresses need brackets). Each form has an `href` that names a data attribute by its object reference and functional constraint, `{LD}/{LN}.{DO}.{DA}?fc={FC}` or `{LD}/{LN}.{DO}.{DA}[{FC}]`, for example `simpleIOGenericIO/GGIO1.AnIn1.mag.f?fc=MX`; an `href` without a functional constraint uses `SP`, as before, and an invalid `href` is rejected when the asset is created. The form `type` (`Float`, `Double`, `Boolean`, `Integer`, `Long`, `UnsignedShort`, `String`, `DateTime`, ...) selects how the driver decodes the attribute; the OPC UA data type of the variable follows from the property (see [OPC UA data types of properties](#opc-ua-data-types-of-properties)). A write reads the attribute first and sends the value with the MMS type and float width the server reported. `BrowseAndGenerateTDAsync` walks the logical devices, logical nodes and data objects of the server and generates a property for each basic data attribute with the functional constraint `ST` or `MX` (read-only) or `SP` (writable); configuration, description and control-block attributes are left out. The driver does not implement network discovery. The native library ships with the driver under `runtimes/{rid}/native` for Linux x64 and ARM64 and for Windows x64, x86 and ARM64, and the driver loads the one that matches the process. It is built without TLS (mbedtls), and the Windows builds also lack GOOSE and Sampled Values, which the driver does not use. [ProtocolDrivers/IEC61850/native/build-native.ps1](ProtocolDrivers/IEC61850/native/build-native.ps1) rebuilds all five libraries reproducibly in Docker (GCC on Debian bookworm for Linux, llvm-mingw for Windows, so no Visual C++ runtime is needed). The build applies [libiec61850-connect-state-race.patch](ProtocolDrivers/IEC61850/native/libiec61850-connect-state-race.patch). It fixes a race in libiec61850 that could leave a freshly connected client in the `CONNECTING` state, so its first requests failed with a lost connection. libiec61850 and its C# wrapper in `ProtocolDrivers/IEC61850/IEC61850forCSharp` are licensed under the GPLv3.
+> **Note**: The IEC61850 driver is an MMS client built on [libiec61850](https://github.com/mz-automation/libiec61850) v1.6.0. The `base` of an IEC61850 asset has the format `iec61850://{host}[:{port}]`, for example `iec61850://192.168.1.20` (`{port}` defaults to 102; IPv6 addresses need brackets). Each form has an `href` that names a data attribute by its object reference and functional constraint, `{LD}/{LN}.{DO}.{DA}?fc={FC}` or `{LD}/{LN}.{DO}.{DA}[{FC}]`, for example `simpleIOGenericIO/GGIO1.AnIn1.mag.f?fc=MX`; an `href` without a functional constraint uses `SP`, as before, and an invalid `href` is rejected when the asset is created. The form `type` (`Float`, `Double`, `Boolean`, `Integer`, `Long`, `UnsignedShort`, `String`, `DateTime`, ...) selects how the driver decodes the attribute; the OPC UA data type of the variable follows from the property (see [OPC UA data types of properties](#opc-ua-data-types-of-properties)). A write reads the attribute first and sends the value with the MMS type and float width the server reported. `BrowseAndGenerateTDAsync` walks the logical devices, logical nodes and data objects of the server and generates a property for each basic data attribute with the functional constraint `ST` or `MX` (read-only) or `SP` (writable); configuration, description and control-block attributes are left out. The driver does not implement network discovery. The native library ships with the driver under `runtimes/{rid}/native` for Linux x64 and ARM64 and for Windows x64, x86 and ARM64, and the driver loads the one that matches the process. It is built without TLS (mbedtls), and the Windows builds also lack GOOSE and Sampled Values, which the driver does not use. [ProtocolDrivers/IEC61850/native/build-native.ps1](ProtocolDrivers/IEC61850/native/build-native.ps1) rebuilds all five libraries reproducibly in containers, with `wslc` or Docker (GCC on Debian bookworm for Linux, llvm-mingw for Windows, so no Visual C++ runtime is needed). The build applies [libiec61850-connect-state-race.patch](ProtocolDrivers/IEC61850/native/libiec61850-connect-state-race.patch). It fixes a race in libiec61850 that could leave a freshly connected client in the `CONNECTING` state, so its first requests failed with a lost connection. libiec61850 and its C# wrapper in `ProtocolDrivers/IEC61850/IEC61850forCSharp` are licensed under the GPLv3.
 
 > **Note**: The KNX driver implements a draft KNX protocol binding for W3C WoT (vocabulary `https://www.w3.org/2026/wot/knx`, prefix `knxv`, which a Thing Description declares in its `@context`; the W3C has not published a KNX binding yet, so the vocabulary may still change) with its own KNXnet/IP client. The `base` of a KNX asset has the format `knx://{host}[:{port}]/`, for example `knx://192.168.1.10:3671/`: `{host}` is the IPv4 address or host name of a KNXnet/IP interface or router and `{port}` its UDP port (default 3671). With a unicast `{host}` the driver opens a tunneling connection on the link layer, uses the individual address the interface assigns, checks the connection every 60 seconds and reconnects when the interface stops answering. With a multicast `{host}`, normally the KNXnet/IP routing group `224.0.23.12`, it joins that group instead, sends with the Thing-level `knxv:individualAddress` (default `15.15.255`) and pauses when a router reports `ROUTING_BUSY`. The Thing-level `knxv:timeout` (1 to 60000 ms, default 3000) limits how long a read waits for its response and a write for its confirmation. Each property has exactly one form. Its `href` is a group address in the three-level (`1/2/3`), two-level (`1/515`) or free (`2563`) notation, either relative to the `base` (`./1/2/3`) or absolute (`knx://192.168.1.10:3671/1/2/3`). The form also has the operations in `op` (`readproperty`, `writeproperty` and `observeproperty`), `contentType` `application/octet-stream` and the datapoint type in `knxv:dpt`, written as `9.001`, `9`, `DPT-9` or as the ETS identifier `DPST-9-1`. When a device reports its state on a different group address than the one it is switched on, as most switch and dimmer actuators do, the form names the state address in `knxv:statusAddress`: reads use it, writes use the `href`. The supported datapoint types and the property `type` each needs are:
 >
@@ -1166,7 +1190,7 @@ The script:
 * verifies that the deployed driver DLL in `UAServer\drivers\<name>` is identical (SHA-256) to the `bin\Debug\<tfm>` build output;
 * prints one `OK`/`FAIL` line per driver, writes the full build output to `publish-logs\<driver>.log`, and exits with code 1 if any driver failed.
 
-Stop any running UA Edge Translator instance (including the Docker debug container, e.g. `docker stop UAEdgeTranslator`) first, so the driver DLLs are not locked.
+Stop any running UA Edge Translator instance (including the Docker debug container, e.g. `wslc stop UAEdgeTranslator` or `docker stop UAEdgeTranslator`) first, so the driver DLLs are not locked.
 
 Republish the drivers whenever the OPC UA SDK version in `Directory.Packages.props` changes. Drivers built against a different SDK version than the server fail to load with `Could not load file or assembly 'Opc.Ua.Types, Version=...'`, and assets for those protocols then report `No driver installed for base URI`.
 
@@ -1659,6 +1683,8 @@ cd UA-EdgeTranslator
 docker build -f UA-WoTMapper/Dockerfile -t ua-wotmapper .
 docker run -d --name ua-wotmapper -p 8080:8080 ua-wotmapper
 ```
+
+On Windows, `wslc` can be used instead of `docker` for these commands (see [Using WSL containers instead of Docker Desktop on Windows](#using-wsl-containers-instead-of-docker-desktop-on-windows)).
 
 The resulting mapped WoT Thing Model can then be converted into a Thing Description by filling in any placeholders and subsequently uploaded to UA Edge Translator, for example by importing the Thing Model on the dashboard's [WoT Files](#wot-files) page, which asks for the placeholder values and creates the Thing Description for you.
 

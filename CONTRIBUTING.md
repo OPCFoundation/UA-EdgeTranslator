@@ -16,7 +16,9 @@ needs to satisfy before it can be merged.
 
 * .NET SDK 10 (the `global.json` at the repo root pins the channel).
 * Visual Studio 2026 / Rider / `dotnet` CLI all work.
-* Docker Desktop or any container runtime for the F5 "Docker" launch profile.
+* A container runtime for the F5 "Docker" launch profile: the WSL container CLI
+  (`wslc`, included in WSL 2.9.3 and later) or Docker Desktop. Select it in Visual
+  Studio in **Tools > Options > Container Tools > Container Runtime**.
 
 Never commit secrets to `UAServer/Properties/launchSettings.json`. Local
 overrides should use:
