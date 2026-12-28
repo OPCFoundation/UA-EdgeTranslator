@@ -1,18 +1,18 @@
 Summary
-  Generated on: 12/28/2026 - 14:51:30
-  Coverage date: 12/28/2026 - 14:51:27
+  Generated on: 12/28/2026 - 15:01:04
+  Coverage date: 12/28/2026 - 15:01:01
   Parser: Cobertura
   Assemblies: 18
   Classes: 261
   Files: 185
   Line coverage: 87.4%
-  Covered lines: 26031
+  Covered lines: 26032
   Uncovered lines: 3745
-  Coverable lines: 29776
-  Total lines: 72205
-  Branch coverage: 78.1% (16576 of 21218)
+  Coverable lines: 29777
+  Total lines: 72207
+  Branch coverage: 78.1% (16576 of 21220)
   Covered branches: 16576
-  Total branches: 21218
+  Total branches: 21220
   Method coverage: 94.4% (2835 of 3003)
   Full method coverage: 69.7% (2095 of 3003)
   Covered methods: 2835
@@ -182,7 +182,7 @@ SNMP                                                                   85.9%
   Opc.Ua.Edge.Translator.ProtocolDrivers.SnmpSyntax                    91.6%
   Opc.Ua.Edge.Translator.ProtocolDrivers.SnmpTagAddress                88.2%
   Opc.Ua.Edge.Translator.ProtocolDrivers.SnmpV3Client                  95.8%
-  Opc.Ua.Edge.Translator.ProtocolDrivers.SnmpValueCodec                75.7%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.SnmpValueCodec                75.9%
   Opc.Ua.Edge.Translator.ProtocolDrivers.SnmpVariableException         87.5%
 
 UAEdgeTranslator                                                       87.8%
