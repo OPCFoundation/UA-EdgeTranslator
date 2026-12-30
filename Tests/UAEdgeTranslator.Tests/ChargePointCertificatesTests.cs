@@ -54,13 +54,13 @@ namespace Opc.Ua.Edge.Translator.Tests
         {
             using X509Certificate2 certificate = TestCertificates.Create(subject);
 
-            Assert.Equal(allowed, ChargePointCertificates.IsAllowed(_store, certificate, id));
+            Assert.Equal(allowed, _store.AllowsName(certificate, id));
         }
 
         [Fact]
         public void A_charge_point_without_a_certificate_is_not_allowed()
         {
-            Assert.False(ChargePointCertificates.IsAllowed(_store, null, "CP-1"));
+            Assert.False(_store.AllowsName(null, "CP-1"));
         }
 
         [Fact]
@@ -71,10 +71,10 @@ namespace Opc.Ua.Edge.Translator.Tests
             using X509Certificate2 own = TestCertificates.Create("CN=CP-1");
             using X509Certificate2 other = TestCertificates.Create("CN=CP-2");
 
-            Assert.True(ChargePointCertificates.IsAllowed(_store, mapped, "cp-1"));
-            Assert.False(ChargePointCertificates.IsAllowed(_store, mapped, "CP-2"));
-            Assert.False(ChargePointCertificates.IsAllowed(_store, own, "CP-1"));
-            Assert.True(ChargePointCertificates.IsAllowed(_store, other, "CP-2"));
+            Assert.True(_store.AllowsName(mapped, "cp-1"));
+            Assert.False(_store.AllowsName(mapped, "CP-2"));
+            Assert.False(_store.AllowsName(own, "CP-1"));
+            Assert.True(_store.AllowsName(other, "CP-2"));
         }
 
         [Fact]
@@ -83,7 +83,7 @@ namespace Opc.Ua.Edge.Translator.Tests
             WriteNames("{ not json");
             using X509Certificate2 certificate = TestCertificates.Create("CN=CP-1");
 
-            Assert.False(ChargePointCertificates.IsAllowed(_store, certificate, "CP-1"));
+            Assert.False(_store.AllowsName(certificate, "CP-1"));
         }
 
         [Fact]
@@ -180,7 +180,7 @@ namespace Opc.Ua.Edge.Translator.Tests
         }
 
         private static void WriteNames(string json) =>
-            File.WriteAllText(Path.Combine("settings", ChargePointCertificates.NamesFile), json);
+            File.WriteAllText(Path.Combine("settings", "ocpp-certificate-names.json"), json);
 
         /// <summary>Starts the central system with its own TLS settings, but on a free local port.</summary>
         private async Task<WebApplication> StartServerAsync()

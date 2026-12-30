@@ -9,6 +9,7 @@ namespace LoRaWan.NetworkServer.BasicsStation
     using Microsoft.Extensions.DependencyInjection;
     using Opc.Ua;
     using Opc.Ua.Edge.Translator;
+    using Opc.Ua.Edge.Translator.ProtocolDrivers;
     using Opc.Ua.Security.Certificates;
     using System;
     using System.IO;
@@ -42,10 +43,8 @@ namespace LoRaWan.NetworkServer.BasicsStation
                 {
                     if (secureComms)
                     {
-                        config.ConfigureHttpsDefaults(https => ConfigureHttpsSettings(
-                            builder.Services.BuildServiceProvider().GetService<ClientCertificateValidatorService>(),
-                            opcuaCert,
-                            https));
+                        DeviceCertificateStore store = StationCertificates.OpenStore();
+                        config.ConfigureHttpsDefaults(https => ConfigureHttpsSettings(store, opcuaCert, https));
                     }
                 });
 
@@ -68,9 +67,7 @@ namespace LoRaWan.NetworkServer.BasicsStation
             }
         }
 
-        internal static void ConfigureHttpsSettings(ClientCertificateValidatorService clientCertificateValidatorService,
-                                                    X509Certificate2 opcuaCert,
-                                                    HttpsConnectionAdapterOptions https)
+        internal static void ConfigureHttpsSettings(DeviceCertificateStore store, X509Certificate2 opcuaCert, HttpsConnectionAdapterOptions https)
         {
             if (File.Exists(Path.Combine("pki/own/private", $"UAEdgeTranslator-with-san.pfx")))
             {
@@ -103,14 +100,10 @@ namespace LoRaWan.NetworkServer.BasicsStation
                 File.WriteAllBytes(Path.Combine("pki/own/private", $"UAEdgeTranslator-with-san.pfx"), https.ServerCertificate.Export(X509ContentType.Pfx, string.Empty));
             }
 
-            bool secureComms = string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DISABLE_TLS"));
-            if (secureComms)
-            {
-                ArgumentNullException.ThrowIfNull(clientCertificateValidatorService);
-
-                https.ClientCertificateMode = ClientCertificateMode.AllowCertificate;
-                https.ClientCertificateValidation = (cert, chain, err) => clientCertificateValidatorService.ValidateAsync(cert, chain, err, default).GetAwaiter().GetResult();
-            }
+            // Gateways that were set up for an earlier version may have no certificate at all, so they
+            // can only connect without one while the check is turned off.
+            https.ClientCertificateMode = store.AllowsUntrusted ? ClientCertificateMode.AllowCertificate : ClientCertificateMode.RequireCertificate;
+            https.ClientCertificateValidation = (certificate, chain, _) => store.Accept(certificate, chain?.ChainPolicy.ExtraStore);
         }
     }
 }

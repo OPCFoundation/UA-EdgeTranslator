@@ -1,5 +1,6 @@
 namespace Opc.Ua.Edge.Translator
 {
+    using Newtonsoft.Json;
     using Opc.Ua.Security.Certificates;
     using Serilog;
     using System;
@@ -30,6 +31,7 @@ namespace Opc.Ua.Edge.Translator
         internal const int MaxRejected = 50;
 
         private const string ClientAuthentication = "1.3.6.1.5.5.7.3.2";
+        private const string CommonName = "2.5.4.3";
 
         private static readonly string[] _certificateExtensions = [".der", ".crt", ".cer", ".pem"];
 
@@ -70,6 +72,12 @@ namespace Opc.Ua.Edge.Translator
         public string RevocationDirectory => GetDirectory("issuer", "crl");
 
         public string RejectedDirectory => GetDirectory("rejected", "certs");
+
+        /// <summary>
+        /// Optional file with the common name in the certificate of each device whose ID is a different
+        /// one: <c>{ "&lt;ID&gt;": "&lt;common name&gt;" }</c>.
+        /// </summary>
+        public string NamesFile => Path.Combine(Directory.GetCurrentDirectory(), "settings", $"{Name}-certificate-names.json");
 
         /// <summary>Opens the store of a driver, creating its folders if needed.</summary>
         public static DeviceCertificateStore Open(string name, string title, string allowUntrustedVariable)
@@ -144,6 +152,80 @@ namespace Opc.Ua.Edge.Translator
                 problem);
 
             return accept;
+        }
+
+        /// <summary>
+        /// Whether the owner of the certificate may connect under this ID. A device chooses its ID
+        /// itself, so without this check any trusted device could pose as another one.
+        /// </summary>
+        /// <param name="certificate">The certificate of the device, or null if it presented none.</param>
+        /// <param name="id">The ID the device connects with.</param>
+        /// <param name="comparer">Compares IDs; by default their case is ignored.</param>
+        public bool AllowsName(X509Certificate2 certificate, string id, IEqualityComparer<string> comparer = null)
+        {
+            string problem = FindNameProblem(certificate, id, comparer ?? StringComparer.OrdinalIgnoreCase);
+            if (problem == null)
+            {
+                return true;
+            }
+
+            bool allow = AllowsUntrusted;
+            Log.Logger.Warning(
+                "{Action} the ID '{Id}' for certificate [{Subject}] from {Title}: {Problem}",
+                allow ? "Accepting" : "Rejecting",
+                id,
+                certificate?.Subject,
+                Title,
+                problem);
+
+            return allow;
+        }
+
+        private string FindNameProblem(X509Certificate2 certificate, string id, IEqualityComparer<string> comparer)
+        {
+            if (string.IsNullOrWhiteSpace(id))
+            {
+                return "the ID is empty.";
+            }
+
+            if (certificate == null)
+            {
+                return "the device presented no certificate.";
+            }
+
+            string commonName = GetCommonName(certificate);
+            if (string.IsNullOrWhiteSpace(commonName))
+            {
+                return "the certificate must have exactly one common name (CN).";
+            }
+
+            string expected = id;
+            try
+            {
+                if (File.Exists(NamesFile))
+                {
+                    Dictionary<string, string> names = JsonConvert.DeserializeObject<Dictionary<string, string>>(File.ReadAllText(NamesFile)) ?? [];
+                    expected = names.FirstOrDefault(n => comparer.Equals(n.Key, id)).Value ?? id;
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+            {
+                return $"{NamesFile} cannot be read: {ex.Message}";
+            }
+
+            return comparer.Equals(commonName, expected)
+                ? null
+                : $"the common name of the certificate must be '{expected}'. If the device uses another name in its certificate, add it to {NamesFile}.";
+        }
+
+        private static string GetCommonName(X509Certificate2 certificate)
+        {
+            List<string> names = certificate.SubjectName.EnumerateRelativeDistinguishedNames()
+                .Where(n => !n.HasMultipleElements && (n.GetSingleElementType().Value == CommonName))
+                .Select(n => n.GetSingleElementValue())
+                .ToList();
+
+            return names.Count == 1 ? names[0] : null;
         }
 
         internal static bool IsCertificateFile(string file) =>

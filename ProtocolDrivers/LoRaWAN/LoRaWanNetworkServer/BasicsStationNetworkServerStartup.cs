@@ -22,7 +22,6 @@ namespace LoRaWan.NetworkServer.BasicsStation
             services.AddSingleton<BasicsStationConfigurationService>();
             services.AddSingleton<DownlinkMessageSender>();
             services.AddSingleton<ConcentratorDeduplication>();
-            services.AddSingleton<ClientCertificateValidatorService>();
         }
 
         // Startup class methods should not be static

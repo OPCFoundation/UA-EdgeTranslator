@@ -66,6 +66,7 @@
   - [Settings](#settings)
 - [Protocol Driver Implementation Specifics](#protocol-driver-implementation-specifics)
   - [Trusting OCPP charge points](#trusting-ocpp-charge-points)
+  - [Trusting LoRaWAN gateways](#trusting-lorawan-gateways)
 - [How to build your own Protocol Driver](#how-to-build-your-own-protocol-driver)
   - [Optional asset and driver interfaces](#optional-asset-and-driver-interfaces)
     - [IBatchAsset](#ibatchasset)
@@ -433,8 +434,9 @@ The variables for sending asset data to, and receiving commands from, message br
 * `MIN_POLLING_INTERVAL_MS` - Shortest interval, in milliseconds, at which a tag is polled. Every tag is polled at its own `pollingTime` (1000 ms when not set), sub-second intervals and intervals that are not a multiple of a second included, and tags of an asset that are due at the same time are still read together (see `IBatchAsset`). A shorter `pollingTime` is raised to this minimum, which guards the device and the translator against a busy loop. Defaults to `10`. Read when an asset is onboarded. Drivers that push value changes (see `IObservableAsset`, e.g. BACnet COV) update their variables as the change arrives, independent of `pollingTime`.
 * `IGNORE_PROVISIONING_MODE` - Set to `1` to ignore provisioning mode and allow access to WoT-Connectivity-related OPC UA nodes in the address space. This also takes manual control of client-certificate trust: while the issuer store is empty, untrusted client certificates are **rejected** (not auto-accepted) and must be trusted manually. See [Provisioning mode, `IGNORE_PROVISIONING_MODE` and client-certificate trust](#understanding-provisioning-mode-ignore_provisioning_mode-and-client-certificate-trust).
 * `OPC_UA_GDS_ENDPOINT_URL` - The endpoint URL of an OPC UA Global Discovery Server on the network, which will then be used during network discovery.
-* `DISABLE_TLS` - Set to `1` to turn off TLS for OCPP and LoRaWAN connections. Charge points then connect to port 19520 without any authentication.
+* `DISABLE_TLS` - Set to `1` to turn off TLS for OCPP and LoRaWAN connections. Charge points then connect to port 19520, and gateways to port 5000, without any authentication.
 * `OCPP_ALLOW_UNTRUSTED_CERTIFICATES` - Set to `1` to accept charge points with any certificate and under any ID on the secure OCPP port. This is insecure and only meant for the time it takes to trust the certificates of existing charge points. See [Trusting OCPP charge points](#trusting-ocpp-charge-points).
+* `LORAWAN_ALLOW_UNTRUSTED_CERTIFICATES` - Set to `1` to accept gateways without a certificate, or with any certificate, and under any EUI on the secure LoRaWAN port. This is insecure and only meant for the time it takes to give existing gateways a certificate. See [Trusting LoRaWAN gateways](#trusting-lorawan-gateways).
 * `LICENSE_KEY` - Activation key required by the OPC UA `License` write method. If unset, license activation requests are rejected with `BadNotSupported`. The configured value is compared in constant time against the value written by the OPC UA client.
 * `WOT_MAX_FILE_BYTES` - Maximum size (in bytes) accepted per upload through the OPC UA File API (WoT Thing Descriptions and nodeset uploads). Defaults to `5242880` (5 MB). Uploads exceeding the cap are rejected with `BadOutOfMemory` so a malicious or misconfigured client cannot exhaust server memory.
 * `DRIVER_ALLOWLIST_OIDC_ISSUER` - Fulcio OIDC issuer the driver allow-list signing certificate must come from. Defaults to `https://token.actions.githubusercontent.com`. See [Protocol driver allow-list (trust manifest)](#protocol-driver-allow-list-trust-manifest).
@@ -892,7 +894,7 @@ The Dockerfile downloads the CLI from the public npm registry and verifies it ag
 
 ### Certificates
 
-The OPC UA application certificate(s) and trust lists: per-certificate details (subject, issuer, validity period, signature algorithm, key size, serial number and thumbprint) plus the trusted-peer, issuer and rejected stores with their counts and on-disk paths. A banner appears while in provisioning mode. Each rejected certificate has a **Trust** button that moves it from `pki/rejected/certs` to `pki/trusted/certs`, so an untrusted client can be trusted from the dashboard without touching the filesystem; the running server honors the change on the next connection attempt. Conversely, each trusted-peer certificate has a **Delete** button that removes it from `pki/trusted/certs`, revoking that client's trust directly from the dashboard — the change is likewise picked up on the next connection attempt. When the OCPP driver runs with TLS, the page also shows the certificates of [OCPP charge points](#trusting-ocpp-charge-points), with the same buttons and a trust list of their own.
+The OPC UA application certificate(s) and trust lists: per-certificate details (subject, issuer, validity period, signature algorithm, key size, serial number and thumbprint) plus the trusted-peer, issuer and rejected stores with their counts and on-disk paths. A banner appears while in provisioning mode. Each rejected certificate has a **Trust** button that moves it from `pki/rejected/certs` to `pki/trusted/certs`, so an untrusted client can be trusted from the dashboard without touching the filesystem; the running server honors the change on the next connection attempt. Conversely, each trusted-peer certificate has a **Delete** button that removes it from `pki/trusted/certs`, revoking that client's trust directly from the dashboard — the change is likewise picked up on the next connection attempt. When the OCPP or the LoRaWAN driver runs with TLS, the page also shows the certificates of [OCPP charge points](#trusting-ocpp-charge-points) and [LoRaWAN gateways](#trusting-lorawan-gateways), with the same buttons and trust lists of their own.
 
 ![UA Edge Translator — Certificates page](docs/screenshots/diagnostics-certificates.png)
 
@@ -918,7 +920,7 @@ Every environment variable of UA Edge Translator itself, grouped by area, with i
 
 > **Note**: LoRaWAN Gateway router configurations are plain JSON, not Thing Descriptions. A Basics Station `router_config` message describes the gateway's radio hardware — region, frequency range, data rates and SX1301 channel plan — and has no WoT affordances, so it is not modeled as an asset. Place the `router_config` JSON in the `settings` folder, named either after the gateway's DevEUI (`2CCF67FFFEFB3C8F.json`, 16 hex digits) or after the hardware model (`SX1301EU.json`), the latter serving as the default for any gateway without its own file. See [Samples/SX1301EU.json](Samples/SX1301EU.json) for an EU868 SX1301 example. These files are loaded when the network server starts, so a gateway is answered as soon as it sends its `version` message, without needing an asset to be onboarded first. Any other JSON in the `settings` folder is ignored: files are identified by their `"msgtype": "router_config"` field.
 
-> **Note**: The gateway must run [LoRa Basics Station](https://github.com/lorabasics/basicstation), **not** the legacy Semtech UDP packet forwarder. UA Edge Translator implements the Basics Station LNS protocol over WebSockets; the UDP forwarder's `PUSH_DATA`/`PULL_DATA` datagrams are a different protocol on a different transport and are silently ignored. Build Basics Station for the matching concentrator (`platform=corecell` for SX1302, `platform=rpi` for SX1301) and point `tc.uri` at `ws://<host>:5000` (plaintext, with `DISABLE_TLS` set) or `wss://<host>:5001` (TLS). A client certificate is checked if the gateway presents one, but it is not required, so allow only known gateways to reach these ports. Note that the gateway's `station.conf` does not carry the radio plan: the channel plan is supplied by this server at runtime through the `router_config` message described above.
+> **Note**: The gateway must run [LoRa Basics Station](https://github.com/lorabasics/basicstation), **not** the legacy Semtech UDP packet forwarder. UA Edge Translator implements the Basics Station LNS protocol over WebSockets; the UDP forwarder's `PUSH_DATA`/`PULL_DATA` datagrams are a different protocol on a different transport and are silently ignored. Build Basics Station for the matching concentrator (`platform=corecell` for SX1302, `platform=rpi` for SX1301) and point `tc.uri` at `ws://<host>:5000` (plaintext, with `DISABLE_TLS` set) or `wss://<host>:5001` (TLS). On port 5001, a gateway needs a client certificate that you trust, see [Trusting LoRaWAN gateways](#trusting-lorawan-gateways). Port 5000 has no authentication, so allow only known gateways to reach it. Note that the gateway's `station.conf` does not carry the radio plan: the channel plan is supplied by this server at runtime through the `router_config` message described above.
 
 > **Note**: The OCPP Central System is available on port 19520 (not secure, only when `DISABLE_TLS` is set) and on port 19521 (secure), which need to be mapped to the Docker host for access. On port 19521, a charge point needs a client certificate that you trust, see [Trusting OCPP charge points](#trusting-ocpp-charge-points).
 
@@ -1008,6 +1010,33 @@ If the certificate of a charge point has another name, such as its serial number
 ```
 
 > **Upgrading**: Earlier versions accepted any client certificate. After the upgrade, charge points on port 19521 are refused until you trust their certificate or their CA. To avoid an interruption, set `OCPP_ALLOW_UNTRUSTED_CERTIFICATES=1` before you upgrade. Charge points then stay connected, while their certificates are listed as rejected and wrong names are written to the log. Trust the certificates, map the names, and then remove the setting.
+
+### Trusting LoRaWAN gateways
+
+On the secure port 5001, a gateway must present a client certificate. The rules are the same as for [OCPP charge points](#trusting-ocpp-charge-points): the certificate must be trusted, or issued by a trusted CA, and its common name (CN) must be the EUI of the gateway, such as `2CCF67FFFE005678`. The folders are the same too, but in `pki/lorawan`.
+
+To set up a gateway that runs LoRa Basics Station:
+
+1. Create a certificate and its private key, with the EUI of the gateway as the common name:
+
+   ```shell
+   openssl req -x509 -newkey rsa:2048 -nodes -sha256 -days 3650 -subj "/CN=2CCF67FFFE005678" -keyout tc.key -out tc.crt
+   ```
+
+1. Copy `tc.crt` and `tc.key` to the configuration folder of the gateway. Keep the private key `tc.key` secret.
+1. Copy `pki/own/private/UAEdgeTranslator-with-san.pem`, the public certificate of the LoRaWAN Network Server, to the same folder as `tc.trust`. UA Edge Translator creates it when the driver first starts with TLS. Do not copy the `.pfx` file next to it, which contains the private key of the server. The certificate is valid for 12 months. To renew it, delete both files, restart UA Edge Translator and copy the new `.pem` file to the gateways.
+1. Set `tc.uri` to `wss://UAEdgeTranslator:5001`, and make that name resolve to the address of UA Edge Translator, for example in the `hosts` file of the gateway. It is the only name in the server certificate. To use another name or an IP address, set `"TLS_SNI": false` in the `station_conf` section of `station.conf`, which turns off the check of the name.
+1. Let the gateway connect once. Its certificate then appears under **LoRaWAN gateways** on the [Certificates](#certificates) page. Compare the thumbprint with the output of `openssl x509 -in tc.crt -noout -fingerprint -sha1`, and select **Trust**. Instead, you can also copy `tc.crt` to `pki/lorawan/trusted/certs`, with a different file name for each gateway.
+
+If the certificate of a gateway has another name, map the EUI to that name in `settings/lorawan-certificate-names.json`:
+
+```json
+{
+  "2CCF67FFFE005678": "gateway-roof"
+}
+```
+
+> **Upgrading**: Earlier versions accepted gateways without a certificate. After the upgrade, gateways on port 5001 are refused until they have a certificate that you trust. To avoid an interruption, set `LORAWAN_ALLOW_UNTRUSTED_CERTIFICATES=1` before you upgrade. Gateways then stay connected, and the log names each one that has no certificate or a wrong name. Set up a certificate for each gateway as described above, and then remove the setting.
 
 ## How to build your own Protocol Driver
 
@@ -1729,7 +1758,7 @@ UA Edge Translator uses a zero trust security model and implements the following
 * OPC UA GDS Server Push provisioning mechanism for secure provisioning of the UA Edge Translator with issuer certificates and client certificates.
 * TLS, username/password and client certificate authentication for the connections to MQTT, Kafka and NATS brokers. Publishing and Control are off by default.
 * Secure WebSockets using TLS for secure communication with LoRaWAN Network Server and OCPP Central System.
-* Client certificate authentication of OCPP charge points, with a trust list of its own and a check of the charge point ID.
+* Client certificate authentication of OCPP charge points and LoRaWAN gateways, with trust lists of their own and a check of the charge point ID or gateway EUI.
 * Matter Fabric persistence of certificates and keys in the /app/pki folder for secure communication with Matter assets.
 * Protocol drivers are loaded as DLLs at runtime and drivers considered insecure can be easily turned off by removing the respective DLL from the "drivers" folder.
 
@@ -1752,12 +1781,12 @@ UA Edge Translator uses a zero trust security model and implements the following
 * Elevation of Privilege: The dashboard is a trusted, authenticated administrator interface; do not expose port `8081` to untrusted networks.
 
 ### STRIDE Analysis of LoRaWAN and OCPP Secure WebSocket server interfaces
-* Spoofing: Partially mitigated by secure WebSocket communication. The LoRaWAN Network Server checks a client certificate when a gateway presents one, but does not require it, and does not compare it with the gateway's name, so restrict access to ports 5000 and 5001 to known gateways. The OCPP Central System requires a trusted client certificate on port 19521 whose name matches the charge point ID, see [Trusting OCPP charge points](#trusting-ocpp-charge-points). Port 19520, which is only open when `DISABLE_TLS` is set, has no authentication, so restrict access to it to known charge points.
+* Spoofing: Mitigated by TLS with client certificates. The LoRaWAN Network Server on port 5001 and the OCPP Central System on port 19521 require a trusted client certificate whose name matches the gateway EUI or the charge point ID, see [Trusting LoRaWAN gateways](#trusting-lorawan-gateways) and [Trusting OCPP charge points](#trusting-ocpp-charge-points). Ports 5000 and 19520, which are only open when `DISABLE_TLS` is set, have no authentication, so restrict access to them to known gateways and charge points.
 * Tampering: Mitigated by TLS encryption for the LoRaWAN Network and OCPP Central System.
 * Repudiation: Mitigated by TLS encryption for the LoRaWAN Network and OCPP Central System, as well as append-only logging.
 * Information Disclosure: Mitigated by TLS encryption for the LoRaWAN Network and OCPP Central System.
 * Denial of Service: Mitigated by secure WebSocket communication and retry/backoff mechanisms in the code.
-* Elevation of Privilege: Mitigated by secure WebSocket communication, and by never sending the root keys of LoRaWAN devices to a gateway, which only receives its router configuration. An OCPP charge point can only act under the ID in its certificate. Its trust does not extend to OPC UA.
+* Elevation of Privilege: Mitigated by secure WebSocket communication, and by never sending the root keys of LoRaWAN devices to a gateway, which only receives its router configuration. An OCPP charge point or LoRaWAN gateway can only act under the ID in its certificate. Its trust does not extend to OPC UA.
 
 ### STRIDE Analysis of the MQTT, Kafka and NATS broker interfaces
 * Spoofing: Mitigated by validating the broker's TLS certificate and by authenticating with a username/password, SAS token or client certificate. The sender of a command is not authenticated by UA Edge Translator itself, so restrict who may send to the command topic at the broker.

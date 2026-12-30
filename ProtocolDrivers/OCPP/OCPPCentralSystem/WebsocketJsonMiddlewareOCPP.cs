@@ -283,7 +283,7 @@ namespace OCPPCentralSystem
                 // The feature is only there on TLS connections and, unlike the scheme of the request,
                 // cannot be changed by a header.
                 ITlsConnectionFeature tls = httpContext.Features.Get<ITlsConnectionFeature>();
-                if ((tls != null) && !ChargePointCertificates.IsAllowed(ChargePointCertificates.OpenStore(), tls.ClientCertificate, chargepointName))
+                if ((tls != null) && !ChargePointCertificates.OpenStore().AllowsName(tls.ClientCertificate, chargepointName))
                 {
                     httpContext.Response.StatusCode = StatusCodes.Status403Forbidden;
                     return;

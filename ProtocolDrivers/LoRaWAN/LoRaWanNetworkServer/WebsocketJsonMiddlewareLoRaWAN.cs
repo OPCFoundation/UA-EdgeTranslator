@@ -6,7 +6,9 @@ namespace LoRaWan.NetworkServer
     using LoRaWan.NetworkServer.BasicsStation;
     using LoRaWANContainer.LoRaWan.NetworkServer.Models;
     using Microsoft.AspNetCore.Http;
+    using Microsoft.AspNetCore.Http.Features;
     using Newtonsoft.Json;
+    using Opc.Ua.Edge.Translator.ProtocolDrivers;
     using Opc.Ua.Edge.Translator.ProtocolDrivers.LoRaWanNetworkServer.Models;
     using Serilog;
     using System;
@@ -158,6 +160,13 @@ namespace LoRaWan.NetworkServer
             {
                 string gatewayName = httpContext.Request.Path.Value.TrimEnd('/').Split('/').LastOrDefault();
 
+                // A discovery request names the gateway only in its message, so it is checked there.
+                if ((gatewayName != "router-info") && !IsAllowed(httpContext, gatewayName))
+                {
+                    httpContext.Response.StatusCode = StatusCodes.Status403Forbidden;
+                    return;
+                }
+
                 WebSocket socket = await httpContext.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false);
                 if (socket == null || socket.State != WebSocketState.Open)
                 {
@@ -216,6 +225,16 @@ namespace LoRaWan.NetworkServer
             }
         }
 
+        /// <summary>
+        /// Whether the gateway may use this name. The TLS feature is only there on TLS connections and,
+        /// unlike the scheme of the request, cannot be changed by a header.
+        /// </summary>
+        private static bool IsAllowed(HttpContext httpContext, string gatewayName)
+        {
+            ITlsConnectionFeature tls = httpContext.Features.Get<ITlsConnectionFeature>();
+            return (tls == null) || StationCertificates.IsAllowed(StationCertificates.OpenStore(), tls.ClientCertificate, gatewayName);
+        }
+
         private async Task RemoveWebSocketAsync(string gatewayName, WebSocket webSocket)
         {
             try
@@ -270,6 +289,20 @@ namespace LoRaWan.NetworkServer
                             StationEui stationEui = StationEui.Parse(discoMessage.Router);
 
                             Log.Logger.Information("Received discovery request from: {StationEui}", stationEui);
+
+                            // Checked before the connection of this gateway is replaced.
+                            if (!IsAllowed(context, stationEui.ToString()))
+                            {
+                                string refusal = JsonConvert.SerializeObject(new DiscoveryErrorMessage()
+                                {
+                                    Router = Id6.Format(stationEui.AsUInt64, Id6.FormatOptions.Lowercase),
+                                    Error = "The certificate does not belong to this gateway."
+                                });
+
+                                await webSocket.SendAsync(Encoding.UTF8.GetBytes(refusal), WebSocketMessageType.Text, true, cancellationToken).ConfigureAwait(false);
+                                await webSocket.CloseOutputAsync(WebSocketCloseStatus.PolicyViolation, "Certificate refused", cancellationToken).ConfigureAwait(false);
+                                return;
+                            }
 
                             // store the websocket connection in the dictionary
                             if (!ConnectedGateways.ContainsKey(stationEui))
