@@ -10,13 +10,8 @@ namespace LoRaWan.NetworkServer.BasicsStation
     {
         public string GetRouterConfigMessage(string devEui)
         {
-            if (SearchDevicesResult.DeviceList.ContainsKey(devEui))
-            {
-                return SearchDevicesResult.DeviceList[devEui];
-            }
-
-            // A gateway can connect before any asset is onboarded, so fall back
-            // to the configurations loaded from the settings folder at startup.
+            // The station chooses this name itself, so it must only ever select a router
+            // configuration and never an entry of SearchDevicesResult, which holds root keys.
             string routerConfig = Opc.Ua.Edge.Translator.ProtocolDrivers.RouterConfigStore.Get(devEui);
 
             if (routerConfig == null)

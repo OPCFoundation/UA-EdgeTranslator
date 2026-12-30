@@ -59,8 +59,6 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                     }
 
                     RouterConfigStore.Add(devEui.ToString(), routerConfig);
-
-                    SearchDevicesResult.AddDevice(devEui, routerConfig);
                 }
                 else
                 {
@@ -144,11 +142,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             {
                 if (addressParts[4] == "routerconfig")
                 {
-                    if (SearchDevicesResult.DeviceList.ContainsKey(addressParts[2].ToUpper()))
-                    {
-                        // read the router configuration cached at connect time
-                        value = SearchDevicesResult.DeviceList[addressParts[2].ToUpper()];
-                    }
+                    value = RouterConfigStore.Get(addressParts[2]);
                 }
                 else
                 {

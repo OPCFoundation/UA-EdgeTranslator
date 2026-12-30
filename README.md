@@ -916,7 +916,7 @@ Every environment variable of UA Edge Translator itself, grouped by area, with i
 
 > **Note**: LoRaWAN Gateway router configurations are plain JSON, not Thing Descriptions. A Basics Station `router_config` message describes the gateway's radio hardware — region, frequency range, data rates and SX1301 channel plan — and has no WoT affordances, so it is not modeled as an asset. Place the `router_config` JSON in the `settings` folder, named either after the gateway's DevEUI (`2CCF67FFFEFB3C8F.json`, 16 hex digits) or after the hardware model (`SX1301EU.json`), the latter serving as the default for any gateway without its own file. See [Samples/SX1301EU.json](Samples/SX1301EU.json) for an EU868 SX1301 example. These files are loaded when the network server starts, so a gateway is answered as soon as it sends its `version` message, without needing an asset to be onboarded first. Any other JSON in the `settings` folder is ignored: files are identified by their `"msgtype": "router_config"` field.
 
-> **Note**: The gateway must run [LoRa Basics Station](https://github.com/lorabasics/basicstation), **not** the legacy Semtech UDP packet forwarder. UA Edge Translator implements the Basics Station LNS protocol over WebSockets; the UDP forwarder's `PUSH_DATA`/`PULL_DATA` datagrams are a different protocol on a different transport and are silently ignored. Build Basics Station for the matching concentrator (`platform=corecell` for SX1302, `platform=rpi` for SX1301) and point `tc.uri` at `ws://<host>:5000` (plaintext, with `DISABLE_TLS` set) or `wss://<host>:5001` (TLS). Note that the gateway's `station.conf` does not carry the radio plan: the channel plan is supplied by this server at runtime through the `router_config` message described above.
+> **Note**: The gateway must run [LoRa Basics Station](https://github.com/lorabasics/basicstation), **not** the legacy Semtech UDP packet forwarder. UA Edge Translator implements the Basics Station LNS protocol over WebSockets; the UDP forwarder's `PUSH_DATA`/`PULL_DATA` datagrams are a different protocol on a different transport and are silently ignored. Build Basics Station for the matching concentrator (`platform=corecell` for SX1302, `platform=rpi` for SX1301) and point `tc.uri` at `ws://<host>:5000` (plaintext, with `DISABLE_TLS` set) or `wss://<host>:5001` (TLS). A client certificate is checked if the gateway presents one, but it is not required, so allow only known gateways to reach these ports. Note that the gateway's `station.conf` does not carry the radio plan: the channel plan is supplied by this server at runtime through the `router_config` message described above.
 
 > **Note**: The OCPP Central System is available on port 19520 (not secure) and on port 19521 (secure), which need to be mapped to the Docker host for access.
 
@@ -1719,12 +1719,12 @@ UA Edge Translator uses a zero trust security model and implements the following
 * Elevation of Privilege: The dashboard is a trusted, authenticated administrator interface; do not expose port `8081` to untrusted networks.
 
 ### STRIDE Analysis of LoRaWAN and OCPP Secure WebSocket server interfaces
-* Spoofing: Mitigated by TLS client certificate authentication for the LoRaWAN Network and secure WebSocket communication for the OCPP Central System.
+* Spoofing: Partially mitigated by secure WebSocket communication. The LoRaWAN Network Server checks a client certificate when a gateway presents one, but does not require it, and does not compare it with the gateway's name, so restrict access to ports 5000 and 5001 to known gateways.
 * Tampering: Mitigated by TLS encryption for the LoRaWAN Network and OCPP Central System.
 * Repudiation: Mitigated by TLS encryption for the LoRaWAN Network and OCPP Central System, as well as append-only logging.
 * Information Disclosure: Mitigated by TLS encryption for the LoRaWAN Network and OCPP Central System.
 * Denial of Service: Mitigated by secure WebSocket communication and retry/backoff mechanisms in the code.
-* Elevation of Privilege: Mitigated by TLS client certificate authentication for the LoRaWAN Network and secure WebSocket communication for OCPP.
+* Elevation of Privilege: Mitigated by secure WebSocket communication, and by never sending the root keys of LoRaWAN devices to a gateway, which only receives its router configuration.
 
 ### STRIDE Analysis of the MQTT, Kafka and NATS broker interfaces
 * Spoofing: Mitigated by validating the broker's TLS certificate and by authenticating with a username/password, SAS token or client certificate. The sender of a command is not authenticated by UA Edge Translator itself, so restrict who may send to the command topic at the broker.
