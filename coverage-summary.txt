@@ -1,22 +1,22 @@
 Summary
-  Generated on: 12/28/2026 - 21:42:09
-  Coverage date: 12/28/2026 - 21:42:05
+  Generated on: 12/30/2026 - 19:55:39
+  Coverage date: 12/30/2026 - 19:55:37
   Parser: Cobertura
   Assemblies: 18
   Classes: 261
   Files: 185
-  Line coverage: 87.4%
-  Covered lines: 26035
-  Uncovered lines: 3746
-  Coverable lines: 29781
-  Total lines: 72214
-  Branch coverage: 78.1% (16576 of 21220)
-  Covered branches: 16576
-  Total branches: 21220
-  Method coverage: 94.3% (2834 of 3003)
-  Full method coverage: 69.7% (2094 of 3003)
-  Covered methods: 2834
-  Fully covered methods: 2094
+  Line coverage: 87.5%
+  Covered lines: 26075
+  Uncovered lines: 3704
+  Coverable lines: 29779
+  Total lines: 72208
+  Branch coverage: 78.1% (16592 of 21218)
+  Covered branches: 16592
+  Total branches: 21218
+  Method coverage: 94.5% (2840 of 3003)
+  Full method coverage: 69.8% (2098 of 3003)
+  Covered methods: 2840
+  Fully covered methods: 2098
   Total methods: 3003
 
 BACNetDriver                                                           87.3%
@@ -40,7 +40,7 @@ BACNetDriver                                                           87.3%
   Opc.Ua.Edge.Translator.ProtocolDrivers.BACnetUri                     93.7%
   Opc.Ua.Edge.Translator.ProtocolDrivers.BACnetWriter                   100%
 
-Beckhoff                                                               88.7%
+Beckhoff                                                               88.8%
   Opc.Ua.Edge.Translator.Models.AdsAddress                               80%
   Opc.Ua.Edge.Translator.Models.AdsArrayDimension                      66.6%
   Opc.Ua.Edge.Translator.Models.AdsDataTypeInfo                        85.7%
@@ -53,7 +53,7 @@ Beckhoff                                                               88.7%
   Opc.Ua.Edge.Translator.ProtocolDrivers.AdsStructureTypes             91.1%
   Opc.Ua.Edge.Translator.ProtocolDrivers.AdsSumCommands                  97%
   Opc.Ua.Edge.Translator.ProtocolDrivers.AdsTypeMapping                95.8%
-  Opc.Ua.Edge.Translator.ProtocolDrivers.BeckhoffAsset                   88%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.BeckhoffAsset                 88.2%
   Opc.Ua.Edge.Translator.ProtocolDrivers.BeckhoffProtocolDriver          81%
 
 HTTPClient                                                              100%
@@ -83,13 +83,13 @@ KNX                                                                    84.2%
   Opc.Ua.Edge.Translator.ProtocolDrivers.KnxSettings                    100%
   Opc.Ua.Edge.Translator.ProtocolDrivers.UdpKnxTransport                  0%
 
-LoRaWAN                                                                60.8%
+LoRaWAN                                                                65.9%
   Opc.Ua.Edge.Translator.Models.DerivedDescriptor                       100%
   Opc.Ua.Edge.Translator.Models.LoRaWANForm                             100%
   Opc.Ua.Edge.Translator.Models.LoRaWANUri                             97.6%
   Opc.Ua.Edge.Translator.ProtocolDrivers.LoRaWANFieldRule               100%
   Opc.Ua.Edge.Translator.ProtocolDrivers.LoRaWANFieldRules             89.5%
-  Opc.Ua.Edge.Translator.ProtocolDrivers.LoRaWANNetworkServerAsset      2.1%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.LoRaWANNetworkServerAsset     20.2%
   Opc.Ua.Edge.Translator.ProtocolDrivers.LoRaWANProtocolDriver         73.4%
   Opc.Ua.Edge.Translator.ProtocolDrivers.RouterConfigStore             92.4%
 
@@ -185,7 +185,7 @@ SNMP                                                                   85.9%
   Opc.Ua.Edge.Translator.ProtocolDrivers.SnmpValueCodec                75.9%
   Opc.Ua.Edge.Translator.ProtocolDrivers.SnmpVariableException         87.5%
 
-UAEdgeTranslator                                                       87.8%
+UAEdgeTranslator                                                       87.9%
   Opc.Ua.Cloud.ConsoleTelemetry                                        98.7%
   Opc.Ua.Cloud.Library.Models.Category                                  100%
   Opc.Ua.Cloud.Library.Models.Nodeset                                   100%
@@ -266,7 +266,7 @@ UAEdgeTranslator                                                       87.8%
   Opc.Ua.Edge.Translator.PubSub.BrokerNotConnectedException            66.6%
   Opc.Ua.Edge.Translator.PubSub.BrokerOptions                           100%
   Opc.Ua.Edge.Translator.PubSub.ControlDiagnostics                      100%
-  Opc.Ua.Edge.Translator.PubSub.KafkaBrokerClient                      94.8%
+  Opc.Ua.Edge.Translator.PubSub.KafkaBrokerClient                      98.2%
   Opc.Ua.Edge.Translator.PubSub.ManagementCommands                      100%
   Opc.Ua.Edge.Translator.PubSub.MessageStore                           95.5%
   Opc.Ua.Edge.Translator.PubSub.MqttBrokerClient                        100%
@@ -312,6 +312,6 @@ UAEdgeTranslator                                                       87.8%
   Opc.Ua.Edge.Translator.WotCon.WotAssetReconnector                    80.6%
   Opc.Ua.Edge.Translator.WotCon.WotImportNormalizer                    99.3%
   Opc.Ua.Edge.Translator.WotCon.WotMappingTypeModel                    58.7%
-  Opc.Ua.Edge.Translator.WotCon.WotRegistryHost                        87.4%
+  Opc.Ua.Edge.Translator.WotCon.WotRegistryHost                        87.7%
   Opc.Ua.Edge.Translator.WotRegistryHostedService                         0%
   Opc.Ua.Edge.Translator.WotTypeMapping                                98.8%
