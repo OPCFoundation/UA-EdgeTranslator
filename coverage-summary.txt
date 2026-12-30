@@ -1,23 +1,23 @@
 Summary
-  Generated on: 12/30/2026 - 20:22:19
-  Coverage date: 12/30/2026 - 20:22:16
+  Generated on: 12/30/2026 - 21:41:54
+  Coverage date: 12/30/2026 - 21:41:51
   Parser: Cobertura
   Assemblies: 18
-  Classes: 265
-  Files: 188
+  Classes: 266
+  Files: 189
   Line coverage: 87.6%
-  Covered lines: 26248
-  Uncovered lines: 3700
-  Coverable lines: 29948
-  Total lines: 72710
-  Branch coverage: 78.3% (16673 of 21284)
-  Covered branches: 16673
-  Total branches: 21284
-  Method coverage: 94.6% (2865 of 3028)
-  Full method coverage: 70% (2120 of 3028)
-  Covered methods: 2865
-  Fully covered methods: 2120
-  Total methods: 3028
+  Covered lines: 26254
+  Uncovered lines: 3701
+  Coverable lines: 29955
+  Total lines: 72745
+  Branch coverage: 78.3% (16677 of 21288)
+  Covered branches: 16677
+  Total branches: 21288
+  Method coverage: 94.5% (2871 of 3035)
+  Full method coverage: 70% (2125 of 3035)
+  Covered methods: 2871
+  Fully covered methods: 2125
+  Total methods: 3035
 
 BACNetDriver                                                           87.3%
   Opc.Ua.Edge.Translator.ProtocolDrivers.BACNetAsset                   75.5%
@@ -83,7 +83,7 @@ KNX                                                                    84.2%
   Opc.Ua.Edge.Translator.ProtocolDrivers.KnxSettings                    100%
   Opc.Ua.Edge.Translator.ProtocolDrivers.UdpKnxTransport                  0%
 
-LoRaWAN                                                                65.9%
+LoRaWAN                                                                66.1%
   Opc.Ua.Edge.Translator.Models.DerivedDescriptor                       100%
   Opc.Ua.Edge.Translator.Models.LoRaWANForm                             100%
   Opc.Ua.Edge.Translator.Models.LoRaWANUri                             97.6%
@@ -92,6 +92,7 @@ LoRaWAN                                                                65.9%
   Opc.Ua.Edge.Translator.ProtocolDrivers.LoRaWANNetworkServerAsset     20.2%
   Opc.Ua.Edge.Translator.ProtocolDrivers.LoRaWANProtocolDriver         73.4%
   Opc.Ua.Edge.Translator.ProtocolDrivers.RouterConfigStore             92.4%
+  Opc.Ua.Edge.Translator.ProtocolDrivers.StationCertificates           83.3%
 
 Matter                                                                 88.7%
   Opc.Ua.Edge.Translator.ProtocolDrivers.MatterControllerAsset         85.2%
@@ -123,7 +124,7 @@ ModbusTCP                                                              87.8%
   Opc.Ua.Edge.Translator.ProtocolDrivers.ModbusTCPAsset                85.3%
   Opc.Ua.Edge.Translator.ProtocolDrivers.ModbusTCPProtocolDriver       95.2%
 
-OCPP                                                                   96.7%
+OCPP                                                                   96.3%
   Opc.Ua.Edge.Translator.ProtocolDrivers.ChargePointCertificates        100%
   Opc.Ua.Edge.Translator.ProtocolDrivers.OCPPCentralSystemAsset        88.5%
   Opc.Ua.Edge.Translator.ProtocolDrivers.OCPPProtocolDriver            98.5%
@@ -186,7 +187,7 @@ SNMP                                                                   85.9%
   Opc.Ua.Edge.Translator.ProtocolDrivers.SnmpValueCodec                75.9%
   Opc.Ua.Edge.Translator.ProtocolDrivers.SnmpVariableException         87.5%
 
-UAEdgeTranslator                                                         88%
+UAEdgeTranslator                                                       88.1%
   Opc.Ua.Cloud.ConsoleTelemetry                                        98.7%
   Opc.Ua.Cloud.Library.Models.Category                                  100%
   Opc.Ua.Cloud.Library.Models.Nodeset                                   100%
@@ -216,7 +217,7 @@ UAEdgeTranslator                                                         88%
   Opc.Ua.Edge.Translator.Components.Shared.PageHeader                   100%
   Opc.Ua.Edge.Translator.Components.Shared.PubSubSettingsForm           100%
   Opc.Ua.Edge.Translator.Components.Shared.StatusPill                   100%
-  Opc.Ua.Edge.Translator.DeviceCertificateStore                        92.5%
+  Opc.Ua.Edge.Translator.DeviceCertificateStore                        94.1%
   Opc.Ua.Edge.Translator.Diagnostics.AddressSpaceNode                     0%
   Opc.Ua.Edge.Translator.Diagnostics.AddressSpaceService               86.5%
   Opc.Ua.Edge.Translator.Diagnostics.CertificateInfo                     80%
@@ -274,7 +275,7 @@ UAEdgeTranslator                                                         88%
   Opc.Ua.Edge.Translator.PubSub.ManagementCommands                      100%
   Opc.Ua.Edge.Translator.PubSub.MessageStore                           95.5%
   Opc.Ua.Edge.Translator.PubSub.MqttBrokerClient                        100%
-  Opc.Ua.Edge.Translator.PubSub.NatsBrokerClient                         99%
+  Opc.Ua.Edge.Translator.PubSub.NatsBrokerClient                         98%
   Opc.Ua.Edge.Translator.PubSub.PausedNodes                             100%
   Opc.Ua.Edge.Translator.PubSub.PublishedDataSet                        100%
   Opc.Ua.Edge.Translator.PubSub.PublishedNodeId                         100%
@@ -294,7 +295,7 @@ UAEdgeTranslator                                                         88%
   Opc.Ua.Edge.Translator.TlsServerCertificates                         65.3%
   Opc.Ua.Edge.Translator.TranslatorSettings                            95.3%
   Opc.Ua.Edge.Translator.UACloudLibraryClient                          89.8%
-  Opc.Ua.Edge.Translator.UANodeManager                                 82.5%
+  Opc.Ua.Edge.Translator.UANodeManager                                 82.6%
   Opc.Ua.Edge.Translator.UANodeManagerFactory                           100%
   Opc.Ua.Edge.Translator.UAServer                                      97.4%
   Opc.Ua.Edge.Translator.VariantConversion                              100%
@@ -316,6 +317,6 @@ UAEdgeTranslator                                                         88%
   Opc.Ua.Edge.Translator.WotCon.WotAssetReconnector                    80.6%
   Opc.Ua.Edge.Translator.WotCon.WotImportNormalizer                    99.3%
   Opc.Ua.Edge.Translator.WotCon.WotMappingTypeModel                    58.7%
-  Opc.Ua.Edge.Translator.WotCon.WotRegistryHost                        88.3%
+  Opc.Ua.Edge.Translator.WotCon.WotRegistryHost                        87.7%
   Opc.Ua.Edge.Translator.WotRegistryHostedService                         0%
   Opc.Ua.Edge.Translator.WotTypeMapping                                98.8%
