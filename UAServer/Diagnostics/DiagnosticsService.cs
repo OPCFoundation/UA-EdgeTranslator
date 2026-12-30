@@ -30,8 +30,6 @@ using System.Threading.Tasks;
     /// </summary>
     public sealed class DiagnosticsService
     {
-        private static readonly string[] _certExtensions = [".der", ".crt", ".cer", ".pem"];
-
         public ServerOverview GetServerOverview()
         {
             ApplicationConfiguration config = Program.App?.ApplicationConfiguration;
@@ -565,8 +563,45 @@ using System.Threading.Tasks;
                 OwnStorePath = ownCerts,
                 TrustedStorePath = trustedCerts,
                 IssuerStorePath = issuerCerts,
-                RejectedStorePath = rejectedCerts
+                RejectedStorePath = rejectedCerts,
+                DeviceStores = DeviceCertificateStore.Opened.Select(DescribeDeviceStore).ToList()
             };
+        }
+
+        private static DeviceStoreOverview DescribeDeviceStore(DeviceCertificateStore store) => new()
+        {
+            Name = store.Name,
+            Title = store.Title,
+            AllowUntrustedVariable = store.AllowUntrustedVariable,
+            AllowsUntrusted = store.AllowsUntrusted,
+            TrustedCertificates = LoadCertificates(store.TrustedDirectory, 50),
+            IssuerCertificates = LoadCertificates(store.IssuerDirectory, 50),
+            RejectedCertificates = LoadCertificates(store.RejectedDirectory, 50),
+            TrustedCount = CountCertificates(store.TrustedDirectory),
+            IssuerCount = CountCertificates(store.IssuerDirectory),
+            RejectedCount = CountCertificates(store.RejectedDirectory),
+            TrustedStorePath = store.TrustedDirectory,
+            IssuerStorePath = store.IssuerDirectory,
+            RejectedStorePath = store.RejectedDirectory
+        };
+
+        /// <summary>
+        /// The trusted and rejected folders of the OPC UA clients, or of the devices of a protocol
+        /// driver if the name of its <see cref="DeviceCertificateStore"/> is given.
+        /// </summary>
+        private static (string Trusted, string Rejected) GetTrustDirectories(string deviceStore)
+        {
+            if (deviceStore != null)
+            {
+                DeviceCertificateStore store = DeviceCertificateStore.Opened.FirstOrDefault(s => s.Name == deviceStore)
+                    ?? throw new ArgumentException($"There is no certificate store '{deviceStore}'.", nameof(deviceStore));
+
+                return (store.TrustedDirectory, store.RejectedDirectory);
+            }
+
+            SecurityConfiguration security = Program.App?.ApplicationConfiguration?.SecurityConfiguration;
+            return (ResolveCertsDirectory(security?.TrustedPeerCertificates?.StorePath, "pki/trusted"),
+                ResolveCertsDirectory(security?.RejectedCertificateStore?.StorePath, "pki/rejected"));
         }
 
         /// <summary>
@@ -576,7 +611,7 @@ using System.Threading.Tasks;
         /// directory-based trust list requires. The running OPC UA stack re-reads the
         /// trusted folder on the next validation, so no restart is needed.
         /// </summary>
-        public TrustCertificateResult TrustRejectedCertificate(string thumbprint)
+        public TrustCertificateResult TrustRejectedCertificate(string thumbprint, string deviceStore = null)
         {
             if (string.IsNullOrWhiteSpace(thumbprint))
             {
@@ -585,9 +620,7 @@ using System.Threading.Tasks;
 
             try
             {
-                SecurityConfiguration security = Program.App?.ApplicationConfiguration?.SecurityConfiguration;
-                string rejectedCerts = ResolveCertsDirectory(security?.RejectedCertificateStore?.StorePath, "pki/rejected");
-                string trustedCerts = ResolveCertsDirectory(security?.TrustedPeerCertificates?.StorePath, "pki/trusted");
+                (string trustedCerts, string rejectedCerts) = GetTrustDirectories(deviceStore);
 
                 if (!Directory.Exists(rejectedCerts))
                 {
@@ -614,7 +647,7 @@ using System.Threading.Tasks;
 
                 File.Move(sourceFile, destFile);
 
-                Log.Logger.Information("Moved rejected certificate {Thumbprint} to the trusted peer store.", normalized);
+                Log.Logger.Information("Moved rejected certificate {Thumbprint} to {Directory}.", normalized, trustedCerts);
                 return new TrustCertificateResult(true, "Certificate moved to the trusted store.");
             }
             catch (Exception ex)
@@ -631,7 +664,7 @@ using System.Threading.Tasks;
         /// running OPC UA stack re-reads the trusted folder on the next validation, so
         /// no restart is needed.
         /// </summary>
-        public TrustCertificateResult UntrustCertificate(string thumbprint)
+        public TrustCertificateResult UntrustCertificate(string thumbprint, string deviceStore = null)
         {
             if (string.IsNullOrWhiteSpace(thumbprint))
             {
@@ -640,8 +673,7 @@ using System.Threading.Tasks;
 
             try
             {
-                SecurityConfiguration security = Program.App?.ApplicationConfiguration?.SecurityConfiguration;
-                string trustedCerts = ResolveCertsDirectory(security?.TrustedPeerCertificates?.StorePath, "pki/trusted");
+                (string trustedCerts, _) = GetTrustDirectories(deviceStore);
 
                 if (!Directory.Exists(trustedCerts))
                 {
@@ -657,7 +689,7 @@ using System.Threading.Tasks;
 
                 File.Delete(sourceFile);
 
-                Log.Logger.Information("Removed certificate {Thumbprint} from the trusted peer store.", normalized);
+                Log.Logger.Information("Removed certificate {Thumbprint} from {Directory}.", normalized, trustedCerts);
                 return new TrustCertificateResult(true, "Certificate deleted from the trusted store.");
             }
             catch (Exception ex)
@@ -699,7 +731,7 @@ using System.Threading.Tasks;
                     return null;
                 }
 
-                using X509Certificate2 certificate = LoadCertificate(sourceFile);
+                using X509Certificate2 certificate = X509CertificateLoader.LoadCertificateFromFile(sourceFile);
                 if (certificate == null)
                 {
                     return null;
@@ -722,14 +754,14 @@ using System.Threading.Tasks;
         {
             foreach (string file in Directory.EnumerateFiles(certsDirectory))
             {
-                if (!IsCertificateFile(file))
+                if (!DeviceCertificateStore.IsCertificateFile(file))
                 {
                     continue;
                 }
 
                 try
                 {
-                    using X509Certificate2 certificate = LoadCertificate(file);
+                    using X509Certificate2 certificate = X509CertificateLoader.LoadCertificateFromFile(file);
                     if (certificate != null
                         && string.Equals(certificate.Thumbprint, thumbprint, StringComparison.OrdinalIgnoreCase))
                     {
@@ -815,14 +847,14 @@ using System.Threading.Tasks;
                     break;
                 }
 
-                if (!IsCertificateFile(file))
+                if (!DeviceCertificateStore.IsCertificateFile(file))
                 {
                     continue;
                 }
 
                 try
                 {
-                    using X509Certificate2 certificate = LoadCertificate(file);
+                    using X509Certificate2 certificate = X509CertificateLoader.LoadCertificateFromFile(file);
                     if (certificate != null)
                     {
                         certificates.Add(Describe(certificate, Path.GetFileName(file)));
@@ -837,16 +869,6 @@ using System.Threading.Tasks;
             return certificates
                 .OrderBy(c => c.Subject, StringComparer.OrdinalIgnoreCase)
                 .ToList();
-        }
-
-        private static X509Certificate2 LoadCertificate(string file)
-        {
-            if (string.Equals(Path.GetExtension(file), ".pem", StringComparison.OrdinalIgnoreCase))
-            {
-                return X509Certificate2.CreateFromPemFile(file);
-            }
-
-            return X509CertificateLoader.LoadCertificateFromFile(file);
         }
 
         private static CertificateInfo Describe(X509Certificate2 certificate, string fileName)
@@ -917,13 +939,7 @@ using System.Threading.Tasks;
                 return 0;
             }
 
-            return Directory.EnumerateFiles(certsDirectory).Count(IsCertificateFile);
-        }
-
-        private static bool IsCertificateFile(string file)
-        {
-            string extension = Path.GetExtension(file).ToLowerInvariant();
-            return _certExtensions.Contains(extension);
+            return Directory.EnumerateFiles(certsDirectory).Count(DeviceCertificateStore.IsCertificateFile);
         }
 
         private static string ResolveCertsDirectory(string storePath, string fallbackRelative)

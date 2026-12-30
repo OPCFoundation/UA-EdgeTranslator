@@ -47,7 +47,7 @@ else
             {
                 <div class="card">
                     <div class="card-header">
-                        <h3 class="card-title">@CommonName(cert.Subject)</h3>
+                        <h3 class="card-title">@CertificateInfo.CommonName(cert.Subject)</h3>
                         <StatusPill Status="@cert.Status" />
                     </div>
                     <div class="card-body">
@@ -71,113 +71,55 @@ else
     }
 
     <h2 class="section-title">Trusted peer certificates</h2>
-    @if (!string.IsNullOrEmpty(_message) && _messageForTrusted)
-    {
-        <div class="banner @(_messageSuccess ? "banner-success" : "banner-warning")">@_message</div>
-    }
-    @if (_data.TrustedCount == 0)
-    {
-        <div class="card"><div class="card-body"><p class="muted">No trusted peer certificates in <span class="mono">@_data.TrustedStorePath</span>.</p></div></div>
-    }
-    else
-    {
-        <div class="card table-card">
-            <table class="data-table">
-                <thead><tr><th>Subject</th><th>Issuer</th><th>Expires</th><th>Status</th><th></th></tr></thead>
-                <tbody>
-                    @foreach (var cert in _data.TrustedCertificates)
-                    {
-                        <tr>
-                            <td class="mono">@CommonName(cert.Subject)</td>
-                            <td class="mono">@CommonName(cert.Issuer)</td>
-                            <td>@(cert.NotAfter.ToString("yyyy-MM-dd"))</td>
-                            <td><StatusPill Status="@cert.Status" /></td>
-                            <td class="table-action">
-                                <button type="button" class="btn-danger" disabled="@_busy" @onclick="() => Untrust(cert)" title="Delete this certificate from the trusted store">Delete</button>
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-            @if (_data.TrustedCertificates.Count < _data.TrustedCount)
-            {
-                <p class="muted table-note">Showing @_data.TrustedCertificates.Count of @_data.TrustedCount certificates.</p>
-            }
-        </div>
-    }
+    @Message(TrustedSection)
+    <CertificateTable Certificates="@_data.TrustedCertificates" Count="@_data.TrustedCount" StorePath="@_data.TrustedStorePath"
+                      EmptyText="No trusted peer certificates in" Disabled="@_busy" OnAction="@(cert => Untrust(cert, null, TrustedSection))"
+                      ActionText="Delete" ActionClass="btn-danger" ActionTitle="Delete this certificate from the trusted store" />
 
     <h2 class="section-title">Issuer certificates</h2>
-    @if (_data.IssuerCount == 0)
-    {
-        <div class="card"><div class="card-body"><p class="muted">No issuer certificates in <span class="mono">@_data.IssuerStorePath</span>.</p></div></div>
-    }
-    else
-    {
-        <div class="card table-card">
-            <table class="data-table">
-                <thead><tr><th>Subject</th><th>Issuer</th><th>Expires</th><th>Status</th></tr></thead>
-                <tbody>
-                    @foreach (var cert in _data.IssuerCertificates)
-                    {
-                        <tr>
-                            <td class="mono">@CommonName(cert.Subject)</td>
-                            <td class="mono">@CommonName(cert.Issuer)</td>
-                            <td>@(cert.NotAfter.ToString("yyyy-MM-dd"))</td>
-                            <td><StatusPill Status="@cert.Status" /></td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-            @if (_data.IssuerCertificates.Count < _data.IssuerCount)
-            {
-                <p class="muted table-note">Showing @_data.IssuerCertificates.Count of @_data.IssuerCount certificates.</p>
-            }
-        </div>
-    }
+    <CertificateTable Certificates="@_data.IssuerCertificates" Count="@_data.IssuerCount" StorePath="@_data.IssuerStorePath"
+                      EmptyText="No issuer certificates in" />
 
     <h2 class="section-title">Rejected certificates</h2>
-    @if (!string.IsNullOrEmpty(_message) && !_messageForTrusted)
+    @Message(RejectedSection)
+    <CertificateTable Certificates="@_data.RejectedCertificates" Count="@_data.RejectedCount" StorePath="@_data.RejectedStorePath"
+                      EmptyText="No rejected certificates in" Disabled="@_busy" OnAction="@(cert => Trust(cert, null, RejectedSection))"
+                      ActionText="Trust" ActionClass="btn-trust" ActionTitle="Move this certificate to the trusted store" />
+
+    @foreach (var store in _data.DeviceStores)
     {
-        <div class="banner @(_messageSuccess ? "banner-success" : "banner-warning")">@_message</div>
-    }
-    @if (_data.RejectedCount == 0)
-    {
-        <div class="card"><div class="card-body"><p class="muted">No rejected certificates in <span class="mono">@_data.RejectedStorePath</span>.</p></div></div>
-    }
-    else
-    {
-        <div class="card table-card">
-            <table class="data-table">
-                <thead><tr><th>Subject</th><th>Issuer</th><th>Expires</th><th>Status</th><th></th></tr></thead>
-                <tbody>
-                    @foreach (var cert in _data.RejectedCertificates)
-                    {
-                        <tr>
-                            <td class="mono">@CommonName(cert.Subject)</td>
-                            <td class="mono">@CommonName(cert.Issuer)</td>
-                            <td>@(cert.NotAfter.ToString("yyyy-MM-dd"))</td>
-                            <td><StatusPill Status="@cert.Status" /></td>
-                            <td class="table-action">
-                                <button type="button" class="btn-trust" disabled="@_busy" @onclick="() => Trust(cert)" title="Move this certificate to the trusted store">Trust</button>
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-            @if (_data.RejectedCertificates.Count < _data.RejectedCount)
-            {
-                <p class="muted table-note">Showing @_data.RejectedCertificates.Count of @_data.RejectedCount certificates.</p>
-            }
-        </div>
+        <h2 class="section-title">@store.Title</h2>
+        @if (store.AllowsUntrusted)
+        {
+            <div class="banner banner-warning">
+                <strong>Certificates are not checked</strong> — <span class="mono">@store.AllowUntrustedVariable</span> is set, so these devices are accepted with any certificate and under any name. Trust the certificates listed as rejected below, then remove the setting.
+            </div>
+        }
+        <p class="muted">Anybody can put any name in a certificate. Before you trust one, compare its thumbprint with the one shown by the device.</p>
+        @Message(store.Name)
+        <h3 class="section-subtitle">Trusted</h3>
+        <CertificateTable Certificates="@store.TrustedCertificates" Count="@store.TrustedCount" StorePath="@store.TrustedStorePath"
+                          EmptyText="No trusted certificates in" ShowThumbprint="true" Disabled="@_busy" OnAction="@(cert => Untrust(cert, store.Name, store.Name))"
+                          ActionText="Delete" ActionClass="btn-danger" ActionTitle="Delete this certificate from the trusted store" />
+        <h3 class="section-subtitle">Trusted CAs</h3>
+        <CertificateTable Certificates="@store.IssuerCertificates" Count="@store.IssuerCount" StorePath="@store.IssuerStorePath"
+                          EmptyText="No CA certificates in" ShowThumbprint="true" />
+        <h3 class="section-subtitle">Rejected</h3>
+        <CertificateTable Certificates="@store.RejectedCertificates" Count="@store.RejectedCount" StorePath="@store.RejectedStorePath"
+                          EmptyText="No rejected certificates in" ShowThumbprint="true" Disabled="@_busy" OnAction="@(cert => Trust(cert, store.Name, store.Name))"
+                          ActionText="Trust" ActionClass="btn-trust" ActionTitle="Move this certificate to the trusted store" />
     }
 }
 
 @code {
+    private const string TrustedSection = "trusted";
+    private const string RejectedSection = "rejected";
+
     private CertificateOverview _data;
     private bool _busy;
     private string _message;
     private bool _messageSuccess;
-    private bool _messageForTrusted;
+    private string _messageSection;
     private PeriodicTimer _timer;
 
     protected override void OnInitialized()
@@ -207,57 +149,34 @@ else
 
     private void Reload() => _data = Diagnostics.GetCertificateOverview();
 
-    private void Trust(CertificateInfo cert)
+    private RenderFragment Message(string section) => @<text>
+        @if (!string.IsNullOrEmpty(_message) && (_messageSection == section))
+        {
+            <div class="banner @(_messageSuccess ? "banner-success" : "banner-warning")">@_message</div>
+        }
+    </text>;
+
+    private void Trust(CertificateInfo cert, string deviceStore, string section)
+        => Run(() => Diagnostics.TrustRejectedCertificate(cert.Thumbprint, deviceStore), section);
+
+    private void Untrust(CertificateInfo cert, string deviceStore, string section)
+        => Run(() => Diagnostics.UntrustCertificate(cert.Thumbprint, deviceStore), section);
+
+    private void Run(Func<TrustCertificateResult> action, string section)
     {
         _busy = true;
         try
         {
-            TrustCertificateResult result = Diagnostics.TrustRejectedCertificate(cert.Thumbprint);
+            TrustCertificateResult result = action();
             _message = result.Message;
             _messageSuccess = result.Success;
-            _messageForTrusted = false;
+            _messageSection = section;
         }
         finally
         {
             _busy = false;
             Reload();
         }
-    }
-
-    private void Untrust(CertificateInfo cert)
-    {
-        _busy = true;
-        try
-        {
-            TrustCertificateResult result = Diagnostics.UntrustCertificate(cert.Thumbprint);
-            _message = result.Message;
-            _messageSuccess = result.Success;
-            _messageForTrusted = true;
-        }
-        finally
-        {
-            _busy = false;
-            Reload();
-        }
-    }
-
-    private static string CommonName(string subject)
-    {
-        if (string.IsNullOrEmpty(subject))
-        {
-            return subject;
-        }
-
-        foreach (var part in subject.Split(','))
-        {
-            string trimmed = part.Trim();
-            if (trimmed.StartsWith("CN=", StringComparison.OrdinalIgnoreCase))
-            {
-                return trimmed[3..];
-            }
-        }
-
-        return subject;
     }
 
     private static string ExpiryText(CertificateInfo cert)

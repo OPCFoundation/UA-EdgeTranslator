@@ -6,6 +6,7 @@ Copyright 2021 Microsoft Corporation
 namespace OCPPCentralSystem
 {
     using Microsoft.AspNetCore.Http;
+    using Microsoft.AspNetCore.Http.Features;
     using Newtonsoft.Json;
     using Newtonsoft.Json.Linq;
     using OCPPCentralSystem.Models;
@@ -278,6 +279,15 @@ namespace OCPPCentralSystem
             try
             {
                 string chargepointName = httpContext.Request.Path.Value.TrimEnd('/').Split('/').LastOrDefault();
+
+                // The feature is only there on TLS connections and, unlike the scheme of the request,
+                // cannot be changed by a header.
+                ITlsConnectionFeature tls = httpContext.Features.Get<ITlsConnectionFeature>();
+                if ((tls != null) && !ChargePointCertificates.IsAllowed(ChargePointCertificates.OpenStore(), tls.ClientCertificate, chargepointName))
+                {
+                    httpContext.Response.StatusCode = StatusCodes.Status403Forbidden;
+                    return;
+                }
 
                 IList<string> chargerProtocols = httpContext.WebSockets.WebSocketRequestedProtocols;
                 if (chargerProtocols.Count == 0)

@@ -669,6 +669,12 @@ a {
     margin: 34px 0 16px;
 }
 
+.section-subtitle {
+    font-size: 15px;
+    font-weight: 600;
+    margin: 20px 0 10px;
+}
+
 /* ---------- Master / detail (WoT files) ---------- */
 .split {
     display: grid;

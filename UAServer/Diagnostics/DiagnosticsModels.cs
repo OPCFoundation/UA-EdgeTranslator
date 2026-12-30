@@ -285,6 +285,51 @@ namespace Opc.Ua.Edge.Translator.Diagnostics
         public int DaysUntilExpiry { get; init; }
 
         public bool SelfSigned { get; init; }
+
+        /// <summary>The common name in a subject for display, or the whole subject if there is none.</summary>
+        public static string CommonName(string subject)
+        {
+            foreach (string part in (subject ?? string.Empty).Split(','))
+            {
+                string trimmed = part.Trim();
+                if (trimmed.StartsWith("CN=", StringComparison.OrdinalIgnoreCase))
+                {
+                    return trimmed[3..];
+                }
+            }
+
+            return subject;
+        }
+    }
+
+    /// <summary>The certificates of the devices that connect to a protocol driver.</summary>
+    public sealed class DeviceStoreOverview
+    {
+        public string Name { get; init; } = string.Empty;
+
+        public string Title { get; init; } = string.Empty;
+
+        public string AllowUntrustedVariable { get; init; } = string.Empty;
+
+        public bool AllowsUntrusted { get; init; }
+
+        public IReadOnlyList<CertificateInfo> TrustedCertificates { get; init; } = [];
+
+        public IReadOnlyList<CertificateInfo> IssuerCertificates { get; init; } = [];
+
+        public IReadOnlyList<CertificateInfo> RejectedCertificates { get; init; } = [];
+
+        public int TrustedCount { get; init; }
+
+        public int IssuerCount { get; init; }
+
+        public int RejectedCount { get; init; }
+
+        public string TrustedStorePath { get; init; } = string.Empty;
+
+        public string IssuerStorePath { get; init; } = string.Empty;
+
+        public string RejectedStorePath { get; init; } = string.Empty;
     }
 
     /// <summary>Aggregated certificate / pki state for the Certificates page.</summary>
@@ -318,5 +363,7 @@ namespace Opc.Ua.Edge.Translator.Diagnostics
         public string IssuerStorePath { get; init; } = string.Empty;
 
         public string RejectedStorePath { get; init; } = string.Empty;
+
+        public IReadOnlyList<DeviceStoreOverview> DeviceStores { get; init; } = [];
     }
 }

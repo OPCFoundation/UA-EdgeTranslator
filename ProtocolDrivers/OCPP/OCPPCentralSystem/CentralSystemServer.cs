@@ -6,6 +6,7 @@ namespace OCPPCentralSystem
     using Microsoft.AspNetCore.Server.Kestrel.Https;
     using Microsoft.Extensions.DependencyInjection;
     using Opc.Ua.Edge.Translator;
+    using Opc.Ua.Edge.Translator.ProtocolDrivers;
     using System;
     using System.Security.Cryptography.X509Certificates;
     using System.Threading.Tasks;
@@ -33,11 +34,8 @@ namespace OCPPCentralSystem
                 {
                     if (secureComms)
                     {
-                        config.ConfigureHttpsDefaults(https => ConfigureHttpsSettings(
-                            secureComms,
-                            builder.Services.BuildServiceProvider().GetService<OCPPClientCertificateValidatorService>(),
-                            serverCertificate,
-                            https));
+                        DeviceCertificateStore store = ChargePointCertificates.OpenStore();
+                        config.ConfigureHttpsDefaults(https => ConfigureHttpsSettings(store, serverCertificate, https));
                     }
                 });
 
@@ -59,20 +57,11 @@ namespace OCPPCentralSystem
             }
         }
 
-        internal static void ConfigureHttpsSettings(bool secureComms,
-                                                    OCPPClientCertificateValidatorService clientCertificateValidatorService,
-                                                    X509Certificate2 serverCertificate,
-                                                    HttpsConnectionAdapterOptions https)
+        internal static void ConfigureHttpsSettings(DeviceCertificateStore store, X509Certificate2 serverCertificate, HttpsConnectionAdapterOptions https)
         {
             https.ServerCertificate = serverCertificate;
-
-            if (secureComms)
-            {
-                ArgumentNullException.ThrowIfNull(clientCertificateValidatorService);
-
-                https.ClientCertificateMode = ClientCertificateMode.RequireCertificate;
-                https.ClientCertificateValidation = (cert, chain, err) => clientCertificateValidatorService.ValidateAsync(cert, chain, err, default).GetAwaiter().GetResult();
-            }
+            https.ClientCertificateMode = ClientCertificateMode.RequireCertificate;
+            https.ClientCertificateValidation = (certificate, chain, _) => store.Accept(certificate, chain?.ChainPolicy.ExtraStore);
         }
     }
 }

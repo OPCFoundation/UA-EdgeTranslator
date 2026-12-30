@@ -1,0 +1,76 @@
+@* The certificates of one store, with an optional button per certificate. *@
+
+@if (Count == 0)
+{
+    <div class="card"><div class="card-body"><p class="muted">@EmptyText <span class="mono">@StorePath</span>.</p></div></div>
+}
+else
+{
+    <div class="card table-card">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Subject</th>
+                    <th>Issuer</th>
+                    @if (ShowThumbprint)
+                    {
+                        <th>Thumbprint</th>
+                    }
+                    <th>Expires</th>
+                    <th>Status</th>
+                    @if (OnAction.HasDelegate)
+                    {
+                        <th></th>
+                    }
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var cert in Certificates)
+                {
+                    <tr>
+                        <td class="mono">@CertificateInfo.CommonName(cert.Subject)</td>
+                        <td class="mono">@CertificateInfo.CommonName(cert.Issuer)</td>
+                        @if (ShowThumbprint)
+                        {
+                            <td class="mono">@cert.Thumbprint</td>
+                        }
+                        <td>@(cert.NotAfter.ToString("yyyy-MM-dd"))</td>
+                        <td><StatusPill Status="@cert.Status" /></td>
+                        @if (OnAction.HasDelegate)
+                        {
+                            <td class="table-action">
+                                <button type="button" class="@ActionClass" disabled="@Disabled" @onclick="() => OnAction.InvokeAsync(cert)" title="@ActionTitle">@ActionText</button>
+                            </td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+        @if (Certificates.Count < Count)
+        {
+            <p class="muted table-note">Showing @Certificates.Count of @Count certificates.</p>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<CertificateInfo> Certificates { get; set; } = [];
+
+    [Parameter, EditorRequired] public int Count { get; set; }
+
+    [Parameter, EditorRequired] public string StorePath { get; set; }
+
+    [Parameter, EditorRequired] public string EmptyText { get; set; }
+
+    [Parameter] public bool ShowThumbprint { get; set; }
+
+    [Parameter] public bool Disabled { get; set; }
+
+    [Parameter] public string ActionText { get; set; }
+
+    [Parameter] public string ActionTitle { get; set; }
+
+    [Parameter] public string ActionClass { get; set; }
+
+    [Parameter] public EventCallback<CertificateInfo> OnAction { get; set; }
+}

@@ -65,6 +65,7 @@
   - [Certificates](#certificates)
   - [Settings](#settings)
 - [Protocol Driver Implementation Specifics](#protocol-driver-implementation-specifics)
+  - [Trusting OCPP charge points](#trusting-ocpp-charge-points)
 - [How to build your own Protocol Driver](#how-to-build-your-own-protocol-driver)
   - [Optional asset and driver interfaces](#optional-asset-and-driver-interfaces)
     - [IBatchAsset](#ibatchasset)
@@ -432,7 +433,8 @@ The variables for sending asset data to, and receiving commands from, message br
 * `MIN_POLLING_INTERVAL_MS` - Shortest interval, in milliseconds, at which a tag is polled. Every tag is polled at its own `pollingTime` (1000 ms when not set), sub-second intervals and intervals that are not a multiple of a second included, and tags of an asset that are due at the same time are still read together (see `IBatchAsset`). A shorter `pollingTime` is raised to this minimum, which guards the device and the translator against a busy loop. Defaults to `10`. Read when an asset is onboarded. Drivers that push value changes (see `IObservableAsset`, e.g. BACnet COV) update their variables as the change arrives, independent of `pollingTime`.
 * `IGNORE_PROVISIONING_MODE` - Set to `1` to ignore provisioning mode and allow access to WoT-Connectivity-related OPC UA nodes in the address space. This also takes manual control of client-certificate trust: while the issuer store is empty, untrusted client certificates are **rejected** (not auto-accepted) and must be trusted manually. See [Provisioning mode, `IGNORE_PROVISIONING_MODE` and client-certificate trust](#understanding-provisioning-mode-ignore_provisioning_mode-and-client-certificate-trust).
 * `OPC_UA_GDS_ENDPOINT_URL` - The endpoint URL of an OPC UA Global Discovery Server on the network, which will then be used during network discovery.
-* `DISABLE_TLS` - Set to `1` to turn off TLS for OCPP and LoRaWAN connections.
+* `DISABLE_TLS` - Set to `1` to turn off TLS for OCPP and LoRaWAN connections. Charge points then connect to port 19520 without any authentication.
+* `OCPP_ALLOW_UNTRUSTED_CERTIFICATES` - Set to `1` to accept charge points with any certificate and under any ID on the secure OCPP port. This is insecure and only meant for the time it takes to trust the certificates of existing charge points. See [Trusting OCPP charge points](#trusting-ocpp-charge-points).
 * `LICENSE_KEY` - Activation key required by the OPC UA `License` write method. If unset, license activation requests are rejected with `BadNotSupported`. The configured value is compared in constant time against the value written by the OPC UA client.
 * `WOT_MAX_FILE_BYTES` - Maximum size (in bytes) accepted per upload through the OPC UA File API (WoT Thing Descriptions and nodeset uploads). Defaults to `5242880` (5 MB). Uploads exceeding the cap are rejected with `BadOutOfMemory` so a malicious or misconfigured client cannot exhaust server memory.
 * `DRIVER_ALLOWLIST_OIDC_ISSUER` - Fulcio OIDC issuer the driver allow-list signing certificate must come from. Defaults to `https://token.actions.githubusercontent.com`. See [Protocol driver allow-list (trust manifest)](#protocol-driver-allow-list-trust-manifest).
@@ -890,7 +892,7 @@ The Dockerfile downloads the CLI from the public npm registry and verifies it ag
 
 ### Certificates
 
-The OPC UA application certificate(s) and trust lists: per-certificate details (subject, issuer, validity period, signature algorithm, key size, serial number and thumbprint) plus the trusted-peer, issuer and rejected stores with their counts and on-disk paths. A banner appears while in provisioning mode. Each rejected certificate has a **Trust** button that moves it from `pki/rejected/certs` to `pki/trusted/certs`, so an untrusted client can be trusted from the dashboard without touching the filesystem; the running server honors the change on the next connection attempt. Conversely, each trusted-peer certificate has a **Delete** button that removes it from `pki/trusted/certs`, revoking that client's trust directly from the dashboard — the change is likewise picked up on the next connection attempt.
+The OPC UA application certificate(s) and trust lists: per-certificate details (subject, issuer, validity period, signature algorithm, key size, serial number and thumbprint) plus the trusted-peer, issuer and rejected stores with their counts and on-disk paths. A banner appears while in provisioning mode. Each rejected certificate has a **Trust** button that moves it from `pki/rejected/certs` to `pki/trusted/certs`, so an untrusted client can be trusted from the dashboard without touching the filesystem; the running server honors the change on the next connection attempt. Conversely, each trusted-peer certificate has a **Delete** button that removes it from `pki/trusted/certs`, revoking that client's trust directly from the dashboard — the change is likewise picked up on the next connection attempt. When the OCPP driver runs with TLS, the page also shows the certificates of [OCPP charge points](#trusting-ocpp-charge-points), with the same buttons and a trust list of their own.
 
 ![UA Edge Translator — Certificates page](docs/screenshots/diagnostics-certificates.png)
 
@@ -918,7 +920,7 @@ Every environment variable of UA Edge Translator itself, grouped by area, with i
 
 > **Note**: The gateway must run [LoRa Basics Station](https://github.com/lorabasics/basicstation), **not** the legacy Semtech UDP packet forwarder. UA Edge Translator implements the Basics Station LNS protocol over WebSockets; the UDP forwarder's `PUSH_DATA`/`PULL_DATA` datagrams are a different protocol on a different transport and are silently ignored. Build Basics Station for the matching concentrator (`platform=corecell` for SX1302, `platform=rpi` for SX1301) and point `tc.uri` at `ws://<host>:5000` (plaintext, with `DISABLE_TLS` set) or `wss://<host>:5001` (TLS). A client certificate is checked if the gateway presents one, but it is not required, so allow only known gateways to reach these ports. Note that the gateway's `station.conf` does not carry the radio plan: the channel plan is supplied by this server at runtime through the `router_config` message described above.
 
-> **Note**: The OCPP Central System is available on port 19520 (not secure) and on port 19521 (secure), which need to be mapped to the Docker host for access.
+> **Note**: The OCPP Central System is available on port 19520 (not secure, only when `DISABLE_TLS` is set) and on port 19521 (secure), which need to be mapped to the Docker host for access. On port 19521, a charge point needs a client certificate that you trust, see [Trusting OCPP charge points](#trusting-ocpp-charge-points).
 
 > **Note**: Since Matter uses Bluetooth LE and mDNS as the underlying network protocols for commissioning, Matter support is limited to running UA Edge Translator natively or with the --network=host argument as well as with the `-v /run/dbus:/run/dbus:ro` argument and, depending on your Linux distro, `--cap-add=NET_ADMIN`, within a Docker container! Also, if you are using the BlueZ stack on Linux, make sure that experimental features are enabled since Matter uses some Bluetooth features that are not enabled by default in this stack.
 
@@ -976,6 +978,36 @@ Every environment variable of UA Edge Translator itself, grouped by area, with i
 > **Note**: The `base` of a Modbus TCP asset has the format `modbus+tcp://{host}[:{port}][/{unitID}]`, for example `modbus+tcp://192.168.1.10:502/1`. `{host}` is an IPv4 address, a bracketed IPv6 address or a host name. The port defaults to `502` and the unit ID (0-255) to `1`, so `modbus+tcp://192.168.1.10` is the same as `modbus+tcp://192.168.1.10:502/1`.
 
 > **Note**: Avoid `--privileged` in production deployments — it disables the user namespace, capability set, and seccomp/AppArmor confinement that the rest of the hardening relies on.
+
+### Trusting OCPP charge points
+
+On the secure port 19521, a charge point must present a client certificate (OCPP security profile 3). It is accepted only if both of these apply:
+
+1. **The certificate is trusted.** It is within its validity period and is either trusted itself or issued by a trusted CA. A certificate of a trusted CA is also refused if the CA revoked it, or if its extended key usage excludes client authentication.
+1. **The name matches.** The common name (CN) of the certificate is the charge point ID, which is the last part of the URL the charge point connects to. Otherwise a charge point could pose as another one and take over its connection.
+
+These certificates are kept apart from those of OPC UA clients, in `pki/ocpp`:
+
+| Folder | Content |
+|---|---|
+| `trusted/certs` | Certificates of individual charge points. A certificate in this folder is never used as a CA. |
+| `issuer/certs` | CAs, such as the one of the charge point vendor. **Every** certificate a CA in this folder issued is accepted. |
+| `issuer/crl` | Certificate revocation lists (CRLs) of these CAs, optional. Lists are not downloaded, and an outdated list is still used, so replace them regularly. If a list cannot be read, no certificate issued by a CA is accepted. |
+| `rejected/certs` | The latest 50 certificates that were refused because they are not trusted. |
+
+Certificates can be in DER or PEM format, with the file extension `.der`, `.crt`, `.cer` or `.pem`. Changes apply to the next connection without a restart. They do not close a connection that is already open.
+
+To trust a single charge point, let it connect once. Its certificate then appears under **OCPP charge points** on the [Certificates](#certificates) page. Compare the thumbprint with the one of the charge point, as anybody can send a certificate with any name, and select **Trust**.
+
+If the certificate of a charge point has another name, such as its serial number, map the charge point ID to that name in `settings/ocpp-certificate-names.json`. Only the mapped name is then accepted for this ID:
+
+```json
+{
+  "CP-Garage-1": "SN00012345"
+}
+```
+
+> **Upgrading**: Earlier versions accepted any client certificate. After the upgrade, charge points on port 19521 are refused until you trust their certificate or their CA. To avoid an interruption, set `OCPP_ALLOW_UNTRUSTED_CERTIFICATES=1` before you upgrade. Charge points then stay connected, while their certificates are listed as rejected and wrong names are written to the log. Trust the certificates, map the names, and then remove the setting.
 
 ## How to build your own Protocol Driver
 
@@ -1697,6 +1729,7 @@ UA Edge Translator uses a zero trust security model and implements the following
 * OPC UA GDS Server Push provisioning mechanism for secure provisioning of the UA Edge Translator with issuer certificates and client certificates.
 * TLS, username/password and client certificate authentication for the connections to MQTT, Kafka and NATS brokers. Publishing and Control are off by default.
 * Secure WebSockets using TLS for secure communication with LoRaWAN Network Server and OCPP Central System.
+* Client certificate authentication of OCPP charge points, with a trust list of its own and a check of the charge point ID.
 * Matter Fabric persistence of certificates and keys in the /app/pki folder for secure communication with Matter assets.
 * Protocol drivers are loaded as DLLs at runtime and drivers considered insecure can be easily turned off by removing the respective DLL from the "drivers" folder.
 
@@ -1719,12 +1752,12 @@ UA Edge Translator uses a zero trust security model and implements the following
 * Elevation of Privilege: The dashboard is a trusted, authenticated administrator interface; do not expose port `8081` to untrusted networks.
 
 ### STRIDE Analysis of LoRaWAN and OCPP Secure WebSocket server interfaces
-* Spoofing: Partially mitigated by secure WebSocket communication. The LoRaWAN Network Server checks a client certificate when a gateway presents one, but does not require it, and does not compare it with the gateway's name, so restrict access to ports 5000 and 5001 to known gateways.
+* Spoofing: Partially mitigated by secure WebSocket communication. The LoRaWAN Network Server checks a client certificate when a gateway presents one, but does not require it, and does not compare it with the gateway's name, so restrict access to ports 5000 and 5001 to known gateways. The OCPP Central System requires a trusted client certificate on port 19521 whose name matches the charge point ID, see [Trusting OCPP charge points](#trusting-ocpp-charge-points). Port 19520, which is only open when `DISABLE_TLS` is set, has no authentication, so restrict access to it to known charge points.
 * Tampering: Mitigated by TLS encryption for the LoRaWAN Network and OCPP Central System.
 * Repudiation: Mitigated by TLS encryption for the LoRaWAN Network and OCPP Central System, as well as append-only logging.
 * Information Disclosure: Mitigated by TLS encryption for the LoRaWAN Network and OCPP Central System.
 * Denial of Service: Mitigated by secure WebSocket communication and retry/backoff mechanisms in the code.
-* Elevation of Privilege: Mitigated by secure WebSocket communication, and by never sending the root keys of LoRaWAN devices to a gateway, which only receives its router configuration.
+* Elevation of Privilege: Mitigated by secure WebSocket communication, and by never sending the root keys of LoRaWAN devices to a gateway, which only receives its router configuration. An OCPP charge point can only act under the ID in its certificate. Its trust does not extend to OPC UA.
 
 ### STRIDE Analysis of the MQTT, Kafka and NATS broker interfaces
 * Spoofing: Mitigated by validating the broker's TLS certificate and by authenticating with a username/password, SAS token or client certificate. The sender of a command is not authenticated by UA Edge Translator itself, so restrict who may send to the command topic at the broker.

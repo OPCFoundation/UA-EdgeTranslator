@@ -4,6 +4,7 @@ namespace Opc.Ua.Edge.Translator.Tests.Components
 	using Microsoft.Extensions.DependencyInjection;
 	using Opc.Ua.Edge.Translator.Components.Pages;
 	using Opc.Ua.Edge.Translator.Diagnostics;
+	using Opc.Ua.Edge.Translator.ProtocolDrivers;
 	using Opc.Ua.Edge.Translator.Tests.Integration;
 	using System;
 	using System.IO;
@@ -106,6 +107,50 @@ namespace Opc.Ua.Edge.Translator.Tests.Components
 			Assert.Contains("UAEdgeTranslatorTest", page.Find(".card-title").TextContent, StringComparison.Ordinal);
 			Assert.Contains($"certificates/download/{cert.Thumbprint}", page.Find("a.btn-trust").GetAttribute("href"), StringComparison.Ordinal);
 			Assert.Contains("days)", page.Markup, StringComparison.Ordinal);
+		}
+
+		[Fact]
+		public void The_certificate_of_a_charge_point_can_be_trusted_and_deleted()
+		{
+			DeviceCertificateStore store = ChargePointCertificates.OpenStore();
+			string thumbprint = AddPeerCertificate(Path.Combine(store.Name, "rejected"), "CN=CP-PAGE, O=Tests");
+			string trustedFile = Path.Combine(store.TrustedDirectory, thumbprint + ".der");
+
+			IRenderedComponent<Certificates> page = Render<Certificates>();
+			Assert.Contains(store.Title, page.Markup, StringComparison.Ordinal);
+			Assert.Contains(thumbprint, page.Markup, StringComparison.Ordinal);
+			Assert.DoesNotContain(store.AllowUntrustedVariable, page.Markup, StringComparison.Ordinal);
+
+			page.FindAll("button.btn-trust").Single().Click();
+
+			Assert.Contains("Certificate moved to the trusted store.", page.Find(".banner-success").TextContent, StringComparison.Ordinal);
+			Assert.True(File.Exists(trustedFile));
+			Assert.False(File.Exists(Path.Combine(StoreDirectory("trusted"), thumbprint + ".der")));
+
+			page.FindAll("tr")
+				.Single(row => row.TextContent.Contains("CP-PAGE", StringComparison.Ordinal))
+				.QuerySelector("button.btn-danger")
+				.Click();
+
+			Assert.Contains("Certificate deleted from the trusted store.", page.Find(".banner-success").TextContent, StringComparison.Ordinal);
+			Assert.False(File.Exists(trustedFile));
+		}
+
+		[Fact]
+		public void A_banner_shows_that_the_certificates_of_charge_points_are_not_checked()
+		{
+			DeviceCertificateStore store = ChargePointCertificates.OpenStore();
+			Environment.SetEnvironmentVariable(store.AllowUntrustedVariable, "1");
+			try
+			{
+				IRenderedComponent<Certificates> page = Render<Certificates>();
+
+				Assert.Contains(page.FindAll(".banner-warning"), b => b.TextContent.Contains(store.AllowUntrustedVariable, StringComparison.Ordinal));
+			}
+			finally
+			{
+				Environment.SetEnvironmentVariable(store.AllowUntrustedVariable, null);
+			}
 		}
 
 		private string StoreDirectory(string store)
