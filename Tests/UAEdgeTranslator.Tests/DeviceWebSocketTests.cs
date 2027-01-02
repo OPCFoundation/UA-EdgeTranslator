@@ -12,6 +12,7 @@ namespace Opc.Ua.Edge.Translator.Tests
     using Opc.Ua.Edge.Translator.ProtocolDrivers;
     using System;
     using System.Collections.Generic;
+    using System.IO;
     using System.Linq;
     using System.Net;
     using System.Net.Sockets;
@@ -291,7 +292,8 @@ namespace Opc.Ua.Edge.Translator.Tests
             using ClientWebSocket second = await ConnectAsync(server, path + "2", subProtocol);
             await AssertRefusedAsync(server, path + "3", subProtocol);
 
-            for (int i = 0; i < 3; i++)
+            // Often enough to also connect while the server is still ending the previous connection.
+            for (int i = 0; i < 100; i++)
             {
                 using ClientWebSocket again = await ConnectAsync(server, path + "1", subProtocol);
                 await AssertAnswersAsync(again, message);
@@ -305,6 +307,61 @@ namespace Opc.Ua.Edge.Translator.Tests
             await second.CloseAsync(WebSocketCloseStatus.NormalClosure, null, _timeout.Token);
             using ClientWebSocket third = await ConnectWhenFreeAsync(server, path + "3", subProtocol);
             await AssertAnswersAsync(third, message);
+        }
+
+        [Fact]
+        public async Task A_device_gets_its_place_while_its_previous_connection_is_still_being_ended()
+        {
+            Environment.SetEnvironmentVariable(WebsocketJsonMiddlewareOCPP.MaxConnectionsVariable, "1");
+            DeviceConnectionLimit limit = new(WebsocketJsonMiddlewareOCPP.MaxConnectionsVariable);
+            Assert.True(await limit.TryEnterAsync("A", () => null));
+
+            // The connection is lost and no longer registered, but its place is not free yet.
+            Task<bool> again = limit.TryEnterAsync("A", () => null);
+            Assert.False(again.IsCompleted);
+            Assert.False(await limit.TryEnterAsync("B", () => null));
+
+            limit.Leave("A");
+            Assert.True(await again);
+            Assert.False(await limit.TryEnterAsync("B", () => null));
+
+            limit.Leave("A");
+            Assert.True(await limit.TryEnterAsync("B", () => null));
+            Assert.False(await limit.TryEnterAsync("A", () => null));
+        }
+
+        [Fact]
+        public async Task A_connection_that_is_just_starting_is_replaced_once_it_is_known()
+        {
+            Environment.SetEnvironmentVariable(WebsocketJsonMiddlewareOCPP.MaxConnectionsVariable, "1");
+            DeviceConnectionLimit limit = new(WebsocketJsonMiddlewareOCPP.MaxConnectionsVariable);
+            Assert.True(await limit.TryEnterAsync("A", () => null));
+            using WebSocket starting = WebSocket.CreateFromStream(new MemoryStream(), new WebSocketCreationOptions { IsServer = true });
+            WebSocket known = null;
+
+            Task<bool> again = limit.TryEnterAsync("A", () => known);
+            known = starting;
+            while (starting.State == WebSocketState.Open)
+            {
+                await Task.Delay(20, _timeout.Token);
+            }
+
+            limit.Leave("A");
+            Assert.True(await again);
+        }
+
+        [Fact]
+        public async Task A_connection_that_does_not_end_keeps_its_place()
+        {
+            Environment.SetEnvironmentVariable(WebsocketJsonMiddlewareOCPP.MaxConnectionsVariable, "1");
+            DeviceConnectionLimit limit = new(WebsocketJsonMiddlewareOCPP.MaxConnectionsVariable);
+            Assert.True(await limit.TryEnterAsync("A", () => null));
+
+            Assert.False(await limit.TryEnterAsync("A", () => null));
+
+            limit.Leave("A");
+            Assert.True(await limit.TryEnterAsync("B", () => null));
+            Assert.False(await limit.TryEnterAsync("A", () => null));
         }
 
         [Fact]

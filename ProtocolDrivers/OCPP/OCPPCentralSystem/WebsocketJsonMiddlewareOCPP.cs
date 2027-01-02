@@ -260,8 +260,7 @@ namespace OCPPCentralSystem
                     return;
                 }
 
-                _connectedChargePoints.TryGetValue(chargepointName, out ChargePointConnection previous);
-                if (!await _connectionLimit.TryEnterAsync(previous?.WebSocket).ConfigureAwait(false))
+                if (!await _connectionLimit.TryEnterAsync(chargepointName, () => _connectedChargePoints.GetValueOrDefault(chargepointName)?.WebSocket).ConfigureAwait(false))
                 {
                     Log.Logger.Warning("Refusing charge point {ChargePoint}, as too many charge points are connected. The limit can be changed with {Variable}.", chargepointName, MaxConnectionsVariable);
                     httpContext.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
@@ -274,7 +273,7 @@ namespace OCPPCentralSystem
                 }
                 finally
                 {
-                    _connectionLimit.Leave();
+                    _connectionLimit.Leave(chargepointName);
                 }
             }
             catch (Exception ex)

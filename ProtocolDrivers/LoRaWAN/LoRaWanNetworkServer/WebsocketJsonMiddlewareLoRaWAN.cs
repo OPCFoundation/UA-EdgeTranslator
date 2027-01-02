@@ -185,15 +185,19 @@ namespace LoRaWan.NetworkServer
                     return;
                 }
 
+                // All gateways use the same name for discovery, so none replaces another there.
                 DeviceConnectionLimit limit = _discoveryLimit;
-                WebSocket previous = null;
+                string device = httpContext.Connection.Id;
+                Func<WebSocket> getPrevious = () => null;
                 if (gatewayName != "router-info")
                 {
+                    StationEui stationEui = StationEui.Parse(gatewayName);
                     limit = _connectionLimit;
-                    previous = ConnectedGateways.TryGetValue(StationEui.Parse(gatewayName), out GatewayConnection connection) ? connection.WebSocket : null;
+                    device = stationEui.ToString();
+                    getPrevious = () => ConnectedGateways.GetValueOrDefault(stationEui)?.WebSocket;
                 }
 
-                if (!await limit.TryEnterAsync(previous).ConfigureAwait(false))
+                if (!await limit.TryEnterAsync(device, getPrevious).ConfigureAwait(false))
                 {
                     Log.Logger.Warning("Refusing gateway connection {Gateway}, as too many gateways are connected. The limit can be changed with {Variable}.", gatewayName, MaxConnectionsVariable);
                     httpContext.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
@@ -206,7 +210,7 @@ namespace LoRaWan.NetworkServer
                 }
                 finally
                 {
-                    limit.Leave();
+                    limit.Leave(device);
                 }
             }
             catch (Exception ex)
