@@ -421,7 +421,7 @@ All environment variables of UA Edge Translator itself can also be viewed and ch
 
 ## Optional Environment Variables
 
-The variables for sending asset data to, and receiving commands from, message brokers (`PUBLISHING_*`, `CONTROL_ENABLED` and `PUBSUB_*`) are described in [Publishing and Control over MQTT, Kafka and NATS](#publishing-and-control-over-mqtt-kafka-and-nats).
+The variables for sending asset data to, and receiving commands from, message brokers (`PUBLISHING_*`, `CONTROL_ENABLED` and `PUBSUB_*`) are described in [Publishing and Control over MQTT, Kafka and NATS](#publishing-and-control-over-mqtt-kafka-and-nats). The `SIEMENS_TIA_*` variables belong to the separate UA-WoTGenerator tool and are described with its Siemens importer.
 
 * `APP_NAME` - OPC UA application name to use. Default is UAEdgeTranslator.
 * `UACLURL` - UA Cloud Library URL (e.g. https://uacloudlibrary.opcfoundation.org or https://cloudlib.cesmii.net).
@@ -442,6 +442,8 @@ The variables for sending asset data to, and receiving commands from, message br
 * `LORAWAN_MAX_MESSAGE_BYTES` - The same limit for a message from a LoRaWAN gateway. Default is `65536` (64 KiB).
 * `OCPP_MAX_CONNECTIONS` - The number of OCPP charge points that can be connected at the same time. Default is `100`. Further charge points are refused with HTTP status 503 and a warning in the log, while a connected charge point can always connect again. Restart UA Edge Translator after changing it.
 * `LORAWAN_MAX_CONNECTIONS` - The same limit for LoRaWAN gateways. Default is `100`.
+* `LORAWAN_APPKEY_<devEUI>` - Root key (AppKey) of the LoRaWAN device with this DevEUI, written in upper case. Onboarding a device fails if neither this variable nor `LORAWAN_APPKEY` is set. Root keys are only read from the environment, never from a Thing Description.
+* `LORAWAN_APPKEY` - Root key for every LoRaWAN device without a variable of its own. Only use it if there is a single device.
 * `LICENSE_KEY` - Activation key required by the OPC UA `License` write method. If unset, license activation requests are rejected with `BadNotSupported`. The configured value is compared in constant time against the value written by the OPC UA client.
 * `WOT_MAX_FILE_BYTES` - Maximum size (in bytes) accepted per upload through the OPC UA File API (WoT Thing Descriptions and nodeset uploads). Defaults to `5242880` (5 MB). Uploads exceeding the cap are rejected with `BadOutOfMemory` so a malicious or misconfigured client cannot exhaust server memory.
 * `DRIVER_ALLOWLIST_OIDC_ISSUER` - Fulcio OIDC issuer the driver allow-list signing certificate must come from. Defaults to `https://token.actions.githubusercontent.com`. See [Protocol driver allow-list (trust manifest)](#protocol-driver-allow-list-trust-manifest).
@@ -455,6 +457,13 @@ The variables for sending asset data to, and receiving commands from, message br
 * `SNMP_PRIV_PROTOCOL` - SNMPv3 privacy protocol (`DES`, `3DES`, `AES128`, `AES192` or `AES256`), unless the Thing Description sets `snmpv:privProtocol`. Defaults to `AES128` when `SNMP_PRIV_PASSWORD` is set, otherwise no privacy.
 * `SNMP_PRIV_PASSWORD` - SNMPv3 privacy (encryption) passphrase (at least 8 characters). Only read from the environment, never from a Thing Description.
 * `SNMP_CONTEXT_NAME` - SNMPv3 context name, unless the Thing Description sets `snmpv:contextName`. Defaults to the empty (default) context.
+* `PIWEBAPI_AUTH` - How the Aveva PI driver logs in to the PI Web API: `basic` or `bearer`. Unset by default, in which case no credentials are sent.
+* `PIWEBAPI_USERNAME` - Username for the PI Web API. Required if `PIWEBAPI_AUTH` is `basic`.
+* `PIWEBAPI_PASSWORD` - Password for the PI Web API. Required if `PIWEBAPI_AUTH` is `basic`.
+* `PIWEBAPI_BEARER_TOKEN` - Access token for the PI Web API. Required if `PIWEBAPI_AUTH` is `bearer`.
+* `ADS_SOURCE_AMS_NET_ID` - AMS Net ID the Beckhoff driver uses for UA Edge Translator itself, for example `192.168.0.1.1.1`. The PLC needs an AMS route to it. Defaults to the local IPv4 address followed by `.1.1`, which is wrong in a container: set it to the AMS Net ID of the route there.
+* `BACNET_LOCAL_IP` - Local IPv4 address the BACnet driver uses for discovery and for connections to devices. Set it if the host has several network interfaces and devices are not found. By default, discovery uses the first active interface with a default gateway, and a connection uses the interface on the subnet of the device.
+* `ROCKWELL_LOCAL_IP` - Local IPv4 address the Rockwell driver uses for Ethernet/IP discovery. Set it if the host has several network interfaces and devices are not found. Defaults to the first active interface with a default gateway.
 * `DISABLE_WOTCON_REGISTRY` - Set to `1` to turn off the WoT Connectivity 1.1 registry (**preview**, enabled by default). See [WoT Connectivity 1.1 registry (preview)](#wot-connectivity-11-registry-preview).
 * `WOTCON_MANAGEMENT_ROLE` - NodeId of the role required to call the asset-management methods (`CreateAsset`, `DeleteAsset`, `CreateAssetForEndpoint`, `DiscoverAssets`, `ConnectionTest`, WoT file writes). Defaults to the well-known `ConfigureAdmin` role (`i=15716`).
 * `COPILOT_GITHUB_TOKEN` - GitHub token with GitHub Copilot access. When set, together with an installed [GitHub Copilot CLI](https://github.com/github/copilot-cli), **Suggest mapping** on the dashboard's [OPC UA Mappings](#opc-ua-mappings) page uses a GitHub Copilot agent, and the **Add** dialog of the [Assets](#assets) page can generate the Thing Description of an asset its protocol driver cannot browse. Unset by default, in which case only the built-in heuristic is used and Thing Descriptions are not generated. See [Configuring GitHub Copilot for Suggest mapping](#configuring-github-copilot-for-suggest-mapping).
