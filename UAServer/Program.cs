@@ -45,6 +45,12 @@
 
         public static string OpcUaPassword { get; private set; }
 
+        // OPCUA_GDS_USERNAME / OPCUA_GDS_PASSWORD, the optional account that is the only
+        // one allowed to push certificates and trust lists once it is configured.
+        public static string OpcUaGdsUsername { get; private set; }
+
+        public static string OpcUaGdsPassword { get; private set; }
+
         public static async Task Main()
         {
             // Creating the telemetry configures the Serilog logger used by the settings below.
@@ -233,6 +239,14 @@
 
             OpcUaUsername = username;
             OpcUaPassword = password;
+            OpcUaGdsUsername = Environment.GetEnvironmentVariable("OPCUA_GDS_USERNAME");
+            OpcUaGdsPassword = Environment.GetEnvironmentVariable("OPCUA_GDS_PASSWORD");
+
+            if (string.IsNullOrEmpty(OpcUaGdsUsername) != string.IsNullOrEmpty(OpcUaGdsPassword))
+            {
+                Log.Logger.Warning(
+                    "Only one of OPCUA_GDS_USERNAME and OPCUA_GDS_PASSWORD is set, so no account can push certificates and trust lists. Set both or neither.");
+            }
         }
 
         private static void LogStartupVersion()

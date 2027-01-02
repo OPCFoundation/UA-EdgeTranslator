@@ -138,6 +138,8 @@ namespace Opc.Ua.Edge.Translator
             // Server
             new("OPCUA_USERNAME", "Server", "Username OPC UA clients and the dashboard log in with.", IsRequired: true, RequiresRestart: true),
             new("OPCUA_PASSWORD", "Server", "Password OPC UA clients and the dashboard log in with.", IsSecret: true, IsRequired: true, RequiresRestart: true),
+            new("OPCUA_GDS_USERNAME", "Server", "Username of a separate account for a GDS. When set, only this account can push certificates and trust lists.", RequiresRestart: true),
+            new("OPCUA_GDS_PASSWORD", "Server", "Password of the separate account for a GDS.", IsSecret: true, RequiresRestart: true),
             new("APP_NAME", "Server", "OPC UA application name; also used for the application URI and certificate subject.", "UAEdgeTranslator", RequiresRestart: true, NotEmpty: true),
             new("IGNORE_PROVISIONING_MODE", "Server", "Allow asset-tag access while in provisioning mode. Untrusted client certificates are then rejected instead of auto-accepted.", IsSwitch: true, AnyValueIsOn: true),
             new("LICENSE_KEY", "Server", "Activation key required by the OPC UA License write method. License activation is rejected when unset.", IsSecret: true),

@@ -152,7 +152,72 @@ namespace Opc.Ua.Edge.Translator.Tests
             }
         }
 
+        [Fact]
+        public async Task With_a_gds_account_only_that_account_gets_the_SecurityAdmin_role()
+        {
+            string previousUser = Program.OpcUaUsername;
+            string previousPass = Program.OpcUaPassword;
+            try
+            {
+                SetProgramCreds("alice", "secret");
+                SetGdsCreds("gds", "push");
+
+                AuthenticationResult gds = await AuthenticateAsync(UserNameToken("gds", "push"), UserTokenType.UserName);
+                AuthenticationResult normal = await AuthenticateAsync(UserNameToken("alice", "secret"), UserTokenType.UserName);
+
+                // the SDK checks SecurityAdmin for a push, the asset-management methods check ConfigureAdmin
+                Assert.Equal(AuthenticationOutcome.Accepted, gds.Outcome);
+                Assert.Contains(ObjectIds.WellKnownRole_SecurityAdmin, gds.Identity.GrantedRoleIds.ToArray());
+                Assert.DoesNotContain(ObjectIds.WellKnownRole_ConfigureAdmin, gds.Identity.GrantedRoleIds.ToArray());
+                Assert.Equal(AuthenticationOutcome.Accepted, normal.Outcome);
+                Assert.Contains(ObjectIds.WellKnownRole_ConfigureAdmin, normal.Identity.GrantedRoleIds.ToArray());
+                Assert.DoesNotContain(ObjectIds.WellKnownRole_SecurityAdmin, normal.Identity.GrantedRoleIds.ToArray());
+
+                AssertRejected(
+                    await AuthenticateAsync(UserNameToken("gds", "secret"), UserTokenType.UserName), StatusCodes.BadUserAccessDenied);
+                AssertRejected(
+                    await AuthenticateAsync(UserNameToken("alice", "push"), UserTokenType.UserName), StatusCodes.BadUserAccessDenied);
+            }
+            finally
+            {
+                SetProgramCreds(previousUser, previousPass);
+                SetGdsCreds(null, null);
+            }
+        }
+
+        [Theory]
+        [InlineData("gds", null)]
+        [InlineData("", "push")]
+        public async Task With_half_a_gds_account_nobody_gets_the_SecurityAdmin_role(string gdsUser, string gdsPassword)
+        {
+            string previousUser = Program.OpcUaUsername;
+            string previousPass = Program.OpcUaPassword;
+            try
+            {
+                SetProgramCreds("alice", "secret");
+                SetGdsCreds(gdsUser, gdsPassword);
+
+                AuthenticationResult normal = await AuthenticateAsync(UserNameToken("alice", "secret"), UserTokenType.UserName);
+
+                Assert.Equal(AuthenticationOutcome.Accepted, normal.Outcome);
+                Assert.DoesNotContain(ObjectIds.WellKnownRole_SecurityAdmin, normal.Identity.GrantedRoleIds.ToArray());
+                AssertRejected(
+                    await AuthenticateAsync(UserNameToken("gds", "push"), UserTokenType.UserName), StatusCodes.BadUserAccessDenied);
+            }
+            finally
+            {
+                SetProgramCreds(previousUser, previousPass);
+                SetGdsCreds(null, null);
+            }
+        }
+
         // ---- helpers ----
+
+        private static void SetGdsCreds(string user, string pass)
+        {
+            typeof(Program).GetProperty(nameof(Program.OpcUaGdsUsername)).SetValue(null, user);
+            typeof(Program).GetProperty(nameof(Program.OpcUaGdsPassword)).SetValue(null, pass);
+        }
 
         private static async Task<AuthenticationResult> AuthenticateAsync(IUserIdentityTokenHandler token, UserTokenType tokenType)
         {

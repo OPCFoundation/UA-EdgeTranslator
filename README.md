@@ -424,6 +424,7 @@ All environment variables of UA Edge Translator itself can also be viewed and ch
 The variables for sending asset data to, and receiving commands from, message brokers (`PUBLISHING_*`, `CONTROL_ENABLED` and `PUBSUB_*`) are described in [Publishing and Control over MQTT, Kafka and NATS](#publishing-and-control-over-mqtt-kafka-and-nats). The `SIEMENS_TIA_*` variables belong to the separate UA-WoTGenerator tool and are described with its Siemens importer.
 
 * `APP_NAME` - OPC UA application name to use. Default is UAEdgeTranslator.
+* `OPCUA_GDS_USERNAME`, `OPCUA_GDS_PASSWORD` - A separate account for a Global Discovery Server (GDS). When set, only this account can push certificates and trust lists, and `OPCUA_USERNAME` no longer can. Set both; with just one of them, no account can push. Default is unset, so `OPCUA_USERNAME` can push. See [Provisioning](#provisioning).
 * `UACLURL` - UA Cloud Library URL (e.g. https://uacloudlibrary.opcfoundation.org or https://cloudlib.cesmii.net).
 * `UACLUsername` - UA Cloud Library username.
 * `UACLPassword` - UA Cloud Library password.
@@ -492,6 +493,9 @@ In addition to the WoT Connectivity 1.02 asset management under `Objects/WoTAsse
 UA Edge Translator supports provisioning via GDS Server Push functionality as described in part 12 of the OPC UA specification. Until an issuer certificate is provided in the issuer certificate store of UA Edge Translator, it is in provisioning mode and **access to the WoT-Connectivity-related OPC UA nodes and mapped asset tags in its address space is restricted**. An issuer certificate can be provided as part of the GDS Server Push mechanism or by manually copying a certificate into the issuer certificate store found in the /app/pki/issuer/certs directory. During provisioning, all client certificates are auto-accepted by UA Edge Translator, but afterward they need to be manually trusted by copying them from the rejected certificate store to the trusted certificate store (or with the **Trust** button on the [Certificates dashboard](#certificates)), unless of course the certificates were already trusted (for example because they were provided by the GDS Server Push mechanism). These stores can also be found in the /app/pki/ folder.
 
 A GDS can push a new application certificate and trust list at any time while UA Edge Translator is running. Its OPC UA server uses the new certificate right away. The OPC UA protocol driver uses it for the next session and reconnects by itself when a server no longer accepts the old one. The TLS servers of the LoRaWAN and OCPP drivers use it after the next restart. [MiniGDS](https://github.com/digitaltwinconsortium/ManufacturingOntologies/tree/main/Tools/MiniGDS) renews all certificates of a site on a schedule this way.
+
+Give the GDS an account of its own with `OPCUA_GDS_USERNAME` and `OPCUA_GDS_PASSWORD`, and use a different password for each server it manages. The GDS sends its password to every server it logs on to, so a fake server then learns nothing it could use elsewhere. The account gets the OPC UA role `SecurityAdmin` and cannot call the asset-management methods or open the dashboard. The `OPCUA_USERNAME` account keeps the role `ConfigureAdmin` and can still change which certificates are trusted on the [Certificates dashboard](#certificates).
+
 
 ### Understanding provisioning mode, `IGNORE_PROVISIONING_MODE` and client-certificate trust
 
@@ -1811,7 +1815,7 @@ UA Edge Translator uses a zero trust security model and implements the following
 * Repudiation: Mitigated by OPC UA message signing and encryption, as well as append-only logging.
 * Information Disclosure: Mitigated by OPC UA message encryption.
 * Denial of Service: Mitigated by OPC UA secure channels and session management with maximums set for sessions, subscriptions, monitored items and message size limits.
-* Elevation of Privilege: Mitigated by OPC UA user authentication, role-based access to the asset-management methods (`WOTCON_MANAGEMENT_ROLE`, `ConfigureAdmin` by default) as well as a provisioning mode preventing read/write access to variables before GDS Push is carried out.
+* Elevation of Privilege: Mitigated by OPC UA user authentication, role-based access to the asset-management methods (`WOTCON_MANAGEMENT_ROLE`, `ConfigureAdmin` by default), an optional separate account for pushing certificates and trust lists (`OPCUA_GDS_USERNAME`), as well as a provisioning mode preventing read/write access to variables before GDS Push is carried out.
 
 ### STRIDE Analysis of the Diagnostics Dashboard (Web UI)
 * Spoofing: Mitigated by mandatory HTTP Basic authentication with the `OPCUA_USERNAME` / `OPCUA_PASSWORD` credentials.

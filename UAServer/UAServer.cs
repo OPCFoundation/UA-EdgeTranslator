@@ -110,7 +110,8 @@ namespace Opc.Ua.Edge.Translator
 
         /// <summary>
         /// Authenticates username/password tokens against the credentials configured via
-        /// <c>OPCUA_USERNAME</c> / <c>OPCUA_PASSWORD</c>.
+        /// <c>OPCUA_USERNAME</c> / <c>OPCUA_PASSWORD</c> and, for the separate account of a
+        /// GDS, <c>OPCUA_GDS_USERNAME</c> / <c>OPCUA_GDS_PASSWORD</c>.
         /// </summary>
         public sealed class UserNameAuthenticator : IUserTokenAuthenticator
         {
@@ -186,18 +187,42 @@ namespace Opc.Ua.Edge.Translator
                     return Reject(StatusCodes.BadUserAccessDenied, userName);
                 }
 
-                // Constant-time comparison over SHA-256 hashes to avoid leaking
-                // username/password length or content via timing side channels.
-                if (FixedTimeEqualsHashed(userName, configuredUsername)
-                 && FixedTimeEqualsHashed(password, configuredPassword))
-                {
-                    IUserIdentity identity = new SystemConfigurationIdentity(new UserIdentity(userNameToken));
+                string gdsUsername = Program.OpcUaGdsUsername;
+                string gdsPassword = Program.OpcUaGdsPassword;
 
-                    Log.Logger.Information("Username Token Accepted: {0}", identity.DisplayName);
-                    return AuthenticationResult.Accept(identity);
+                // The SDK allows a push of certificates and trust lists with the SecurityAdmin role.
+                // Once one of the GDS variables is set, the normal account no longer gets it.
+                if (IsLogin(userName, password, gdsUsername, gdsPassword))
+                {
+                    return Accept(new RoleBasedIdentity(
+                        new UserIdentity(userNameToken), [Role.SecurityAdmin, Role.AuthenticatedUser], new NamespaceTable()));
+                }
+
+                if (IsLogin(userName, password, configuredUsername, configuredPassword))
+                {
+                    IUserIdentity identity = new UserIdentity(userNameToken);
+                    return Accept(string.IsNullOrEmpty(gdsUsername) && string.IsNullOrEmpty(gdsPassword)
+                        ? new SystemConfigurationIdentity(identity)
+                        : new RoleBasedIdentity(identity, [Role.ConfigureAdmin, Role.AuthenticatedUser], new NamespaceTable()));
                 }
 
                 return Reject(StatusCodes.BadUserAccessDenied, userName);
+            }
+
+            private static AuthenticationResult Accept(IUserIdentity identity)
+            {
+                Log.Logger.Information("Username Token Accepted: {DisplayName}", identity.DisplayName);
+                return AuthenticationResult.Accept(identity);
+            }
+
+            // Constant-time comparison over SHA-256 hashes to avoid leaking
+            // username/password length or content via timing side channels.
+            private static bool IsLogin(string userName, string password, string configuredUsername, string configuredPassword)
+            {
+                return !string.IsNullOrEmpty(configuredUsername)
+                    && !string.IsNullOrEmpty(configuredPassword)
+                    && FixedTimeEqualsHashed(userName, configuredUsername)
+                    && FixedTimeEqualsHashed(password, configuredPassword);
             }
         }
 

@@ -82,6 +82,42 @@ namespace Opc.Ua.Edge.Translator.Tests
             }
         }
 
+        [Theory]
+        [InlineData("gds", "push")]
+        [InlineData("gds", null)]
+        [InlineData(null, null)]
+        public void ValidateRequiredEnvironment_reads_the_optional_gds_account(string gdsUser, string gdsPassword)
+        {
+            string[] names = ["OPCUA_USERNAME", "OPCUA_PASSWORD", "OPCUA_GDS_USERNAME", "OPCUA_GDS_PASSWORD"];
+            string[] previous = Array.ConvertAll(names, Environment.GetEnvironmentVariable);
+            string previousU = Program.OpcUaUsername;
+            string previousP = Program.OpcUaPassword;
+            try
+            {
+                Environment.SetEnvironmentVariable("OPCUA_USERNAME", "alice");
+                Environment.SetEnvironmentVariable("OPCUA_PASSWORD", "secret");
+                Environment.SetEnvironmentVariable("OPCUA_GDS_USERNAME", gdsUser);
+                Environment.SetEnvironmentVariable("OPCUA_GDS_PASSWORD", gdsPassword);
+
+                InvokeValidate();
+
+                Assert.Equal(gdsUser, Program.OpcUaGdsUsername);
+                Assert.Equal(gdsPassword, Program.OpcUaGdsPassword);
+            }
+            finally
+            {
+                for (int i = 0; i < names.Length; i++)
+                {
+                    Environment.SetEnvironmentVariable(names[i], previous[i]);
+                }
+
+                SetStaticString(nameof(Program.OpcUaUsername), previousU);
+                SetStaticString(nameof(Program.OpcUaPassword), previousP);
+                SetStaticString(nameof(Program.OpcUaGdsUsername), null);
+                SetStaticString(nameof(Program.OpcUaGdsPassword), null);
+            }
+        }
+
         [Fact]
         public void LogStartupVersion_does_not_throw()
         {
