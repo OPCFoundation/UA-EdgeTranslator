@@ -70,6 +70,32 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         private ISession _session = null;
         private string _endpoint = string.Empty;
 
+        // The server to stay connected to, or null when the asset is disconnected.
+        private string _url;
+
+        // Connecting and disconnecting replace the session, which several threads may ask for.
+        private readonly SemaphoreSlim _connectionGate = new(1, 1);
+
+        private static readonly TimeSpan s_closeTimeout = TimeSpan.FromSeconds(5);
+
+        private static readonly HashSet<uint> s_connectionErrors =
+        [
+            (uint)StatusCodes.BadNotConnected,
+            (uint)StatusCodes.BadConnectionClosed,
+            (uint)StatusCodes.BadSecureChannelClosed,
+            (uint)StatusCodes.BadSecureChannelIdInvalid,
+            (uint)StatusCodes.BadSecureChannelTokenUnknown,
+            (uint)StatusCodes.BadSecurityChecksFailed,
+            (uint)StatusCodes.BadSessionIdInvalid,
+            (uint)StatusCodes.BadSessionClosed,
+            (uint)StatusCodes.BadSessionNotActivated,
+            (uint)StatusCodes.BadServerHalted,
+            (uint)StatusCodes.BadCertificateInvalid,
+            (uint)StatusCodes.BadCertificateUntrusted,
+            (uint)StatusCodes.BadCertificateTimeInvalid,
+            (uint)StatusCodes.BadCertificateRevoked
+        ];
+
         private List<SessionReconnectHandler> _reconnectHandlers = new List<SessionReconnectHandler>();
         private object _reconnectHandlersLock = new object();
 
@@ -144,15 +170,56 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
 
             var username = Environment.GetEnvironmentVariable(UsernameVariable);
             var password = Environment.GetEnvironmentVariable(PasswordVariable);
-            await ConnectSessionAsync(url, username, password, cancellationToken).ConfigureAwait(false);
+
+            await _connectionGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                _url = url;
+                await ConnectSessionAsync(url, username, password, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                _connectionGate.Release();
+            }
         }
 
         public async Task DisconnectAsync(CancellationToken cancellationToken = default)
         {
-            if (_session != null)
+            await _connectionGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
             {
-                await _session.CloseAsync().ConfigureAwait(false);
-                _session = null;
+                _url = null;
+                await CloseSessionAsync(cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                _connectionGate.Release();
+            }
+        }
+
+        /// <summary>
+        /// Gives up the session, also when its server is gone or does not answer, so that the next
+        /// connect opens a new one with the certificates both sides have by then.
+        /// </summary>
+        private async Task CloseSessionAsync(CancellationToken cancellationToken)
+        {
+            StopReconnecting();
+
+            ISession session = _session;
+            _session = null;
+
+            if (session != null)
+            {
+                session.KeepAlive -= KeepAliveHandler;
+
+                try
+                {
+                    await session.CloseAsync(cancellationToken).WaitAsync(s_closeTimeout, cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+                {
+                    Log.Logger.Debug("The session to the OPC UA server {Endpoint} was not closed cleanly: {Reason}", _endpoint, ex.Message);
+                }
             }
 
             lock (_remoteStructuresLock)
@@ -161,6 +228,82 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             }
 
             DisposeComplexTypes();
+        }
+
+        private void StopReconnecting()
+        {
+            SessionReconnectHandler[] handlers;
+            lock (_reconnectHandlersLock)
+            {
+                handlers = _reconnectHandlers.ToArray();
+                _reconnectHandlers.Clear();
+            }
+
+            foreach (SessionReconnectHandler handler in handlers)
+            {
+                handler.Dispose();
+            }
+
+            lock (_missedKeepAlivesLock)
+            {
+                _missedKeepAlives.Clear();
+            }
+        }
+
+        private bool IsReconnecting(ISession session)
+        {
+            lock (_reconnectHandlersLock)
+            {
+                return _reconnectHandlers.Exists(handler => ReferenceEquals(handler.Session, session));
+            }
+        }
+
+        /// <summary>
+        /// Whether a failed request says that the connection is gone, rather than something about the
+        /// node it was for. The SDK's own reconnect keeps the certificates the session was opened with,
+        /// so after a certificate renewal on either side only a new session helps, which the
+        /// translator opens when a read fails.
+        /// </summary>
+        private bool IsConnectionLost(ISession session, Exception ex)
+        {
+            return (ex is ServiceResultException failure && s_connectionErrors.Contains(failure.StatusCode.Code))
+                || IsReconnecting(session);
+        }
+
+        /// <summary>
+        /// Opens a new session when the current one is broken. Tags are polled, so their failed reads
+        /// do that, but an asset with nothing but actions has no reads.
+        /// </summary>
+        private async Task ReplaceBrokenSessionAsync(CancellationToken cancellationToken)
+        {
+            if (!IsSessionBroken())
+            {
+                return;
+            }
+
+            await _connectionGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                if (IsSessionBroken())
+                {
+                    await CloseSessionAsync(cancellationToken).ConfigureAwait(false);
+                    await ConnectSessionAsync(
+                        _url,
+                        Environment.GetEnvironmentVariable(UsernameVariable),
+                        Environment.GetEnvironmentVariable(PasswordVariable),
+                        cancellationToken).ConfigureAwait(false);
+                }
+            }
+            finally
+            {
+                _connectionGate.Release();
+            }
+        }
+
+        private bool IsSessionBroken()
+        {
+            ISession session = _session;
+            return _url != null && (session == null || IsReconnecting(session));
         }
 
         /// <summary>
@@ -384,18 +527,19 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         /// <summary>The value of the variable, or null when there is no session or the server cannot read it.</summary>
         private async Task<Variant?> ReadVariantAsync(string addressWithinAsset, CancellationToken cancellationToken)
         {
-            if (_session == null)
+            ISession session = _session;
+            if (session == null)
             {
                 return null;
             }
 
-            NodeId nodeId = ResolveNodeId(addressWithinAsset);
+            NodeId nodeId = ExpandedNodeId.ToNodeId(ExpandedNodeId.Parse(addressWithinAsset), session.NamespaceUris);
             try
             {
-                DataValue value = await _session.ReadValueAsync(nodeId, cancellationToken).ConfigureAwait(false);
+                DataValue value = await session.ReadValueAsync(nodeId, cancellationToken).ConfigureAwait(false);
                 return value.WrappedValue;
             }
-            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            catch (Exception ex) when ((ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested) && !IsConnectionLost(session, ex))
             {
                 // The node no longer exists on the server (e.g. ephemeral diagnostics
                 // nodes whose owning session/subscription has been closed). Treat as
@@ -1248,6 +1392,8 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
 
         public async Task<AssetActionResult> ExecuteActionAsync(MethodState method, IList<object> inputArgs, CancellationToken cancellationToken = default)
         {
+            await ReplaceBrokenSessionAsync(cancellationToken).ConfigureAwait(false);
+
             // NodeId is a value type in SDK 2.0.0, so assignment already copies it (the old
             // NodeId(NodeId) copy constructor is gone).
             // The MethodState belongs to the translator's address space, so its NodeIds mean

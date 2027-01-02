@@ -230,6 +230,9 @@ namespace Opc.Ua.Edge.Translator
                 return;
             }
 
+            // for as long as the certificate manager lives, which the application owns
+            _ = ApplicationCertificateTracker.Follow(Application.ApplicationConfiguration);
+
             Started?.Invoke(Application);
             try
             {

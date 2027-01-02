@@ -396,7 +396,11 @@ namespace Opc.Ua.Edge.Translator.PubSub
                 PublishReason.Always);
 
             PublishedSources sources = CountSources();
+            // Read together, because the first values reported below may already be sent, and counted,
+            // while the others are still being added.
             long sentMessages = Diagnostics.SentMessages;
+            long messageSize = Diagnostics.SentBytes / Math.Max(1, sentMessages);
+            long latency = (long)Diagnostics.AverageLatency;
             Report("ConnectedToBroker", ConnectedToBroker);
             Report("ConnectedToAltBroker", ConnectedToAltBroker);
             Report("NumOpcSessions", sources.Assets);
@@ -406,8 +410,8 @@ namespace Opc.Ua.Edge.Translator.PubSub
             Report("QueueCount", (long)QueueCount);
             Report("EnqueueFailures", Diagnostics.EnqueueFailures);
             Report("SentMessages", sentMessages);
-            Report("BrokerMessageSize", Diagnostics.SentBytes / Math.Max(1, sentMessages));
-            Report("BrokerMessageLatency", (long)Diagnostics.AverageLatency);
+            Report("BrokerMessageSize", messageSize);
+            Report("BrokerMessageLatency", latency);
             Report("BrokerMessagesSecond", (float)Diagnostics.MessagesPerSecond);
             Report("NumOpcMonitoredItemsSecond", (float)Diagnostics.ValuesPerSecond);
             Report("BrokerMessageSendFailures", Diagnostics.SendFailures);

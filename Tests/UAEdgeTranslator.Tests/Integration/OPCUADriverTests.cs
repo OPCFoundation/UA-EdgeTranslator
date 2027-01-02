@@ -1064,6 +1064,112 @@ namespace Opc.Ua.Edge.Translator.Tests.Integration
             }
         }
 
+        // ---------------------------------------------------------------- connection loss
+
+        [Theory]
+        [InlineData("BadSecureChannelClosed")]
+        [InlineData("BadSecurityChecksFailed")]
+        [InlineData("BadCertificateUntrusted")]
+        [InlineData("BadSessionIdInvalid")]
+        public async Task A_read_over_a_lost_connection_fails_so_that_the_translator_reconnects(string status)
+        {
+            StatusCode code = (StatusCode)typeof(StatusCodes).GetField(status)!.GetValue(null)!;
+            OPCUAAsset asset = AssetWith(FailingReads(new ServiceResultException(code)));
+
+            ServiceResultException ex = await Assert.ThrowsAsync<ServiceResultException>(
+                () => asset.ReadAsync(Tag(VariableIds.Server_ServerStatus_State, "Integer"))).ConfigureAwait(false);
+
+            Assert.Equal(code, ex.StatusCode);
+        }
+
+        [Fact]
+        public async Task A_slow_read_only_counts_as_a_lost_connection_while_the_session_reconnects()
+        {
+            TimeoutException slow = new("too slow");
+            Assert.Null(await AssetWith(FailingReads(slow)).ReadAsync(Tag(VariableIds.Server_ServerStatus_State, "Integer")).ConfigureAwait(false));
+
+            // the SDK reconnects its own sessions only, not a wrapped one
+            ISession session = await _server.OpenSessionAsync().ConfigureAwait(false);
+            OPCUAAsset asset = AssetWith(session);
+            try
+            {
+                Assert.Equal(false, Invoke(asset, "IsConnectionLost", session, slow));
+
+                MissKeepAlives(asset, session);
+                Assert.Equal(true, Invoke(asset, "IsConnectionLost", session, slow));
+
+                Invoke(asset, "StopReconnecting");
+                Assert.Equal(false, Invoke(asset, "IsConnectionLost", session, slow));
+            }
+            finally
+            {
+                Invoke(asset, "StopReconnecting");
+                await OPCUADriverServer.CloseAsync(session).ConfigureAwait(false);
+            }
+        }
+
+        [Fact]
+        public async Task Disconnecting_gives_up_a_session_that_cannot_be_closed_and_its_reconnect()
+        {
+            ISession session = OPCUAFakeSession.Wrap(_server.Session, (name, args) =>
+                name == "CloseAsync" ? throw new ServiceResultException(StatusCodes.BadSecureChannelClosed) : OPCUAFakeSession.PassThrough);
+            OPCUAAsset asset = AssetWith(session);
+            MissKeepAlives(asset, session);
+
+            await asset.DisconnectAsync().ConfigureAwait(false);
+
+            Assert.False(asset.IsConnected);
+            Assert.Null(GetField<ISession>(asset, "_session"));
+            Assert.Empty(GetField<List<SessionReconnectHandler>>(asset, "_reconnectHandlers"));
+            Assert.Empty(GetField<Dictionary<string, uint>>(asset, "_missedKeepAlives"));
+        }
+
+        [Fact]
+        public async Task An_action_opens_a_new_session_when_the_old_one_is_lost()
+        {
+            await WithEnvironmentAsync(async () =>
+            {
+                OPCUAAsset asset = ActionAsset(null);
+                try
+                {
+                    Uri endpoint = new(_server.Server.EndpointUrl);
+                    await asset.ConnectAsync(endpoint.Host, endpoint.Port).ConfigureAwait(false);
+                    ISession lost = GetField<ISession>(asset, "_session");
+                    MissKeepAlives(asset, lost);
+
+                    // the server has no such method, but it answers
+                    AssetActionResult result = await asset.ExecuteActionAsync(LocalMethod("Run"), new List<object>()).ConfigureAwait(false);
+
+                    Assert.False(result.IsSuccess);
+                    Assert.NotSame(lost, GetField<ISession>(asset, "_session"));
+                    Assert.True(asset.IsConnected);
+                    Assert.False(lost.Connected);
+                    Assert.Empty(GetField<List<SessionReconnectHandler>>(asset, "_reconnectHandlers"));
+                }
+                finally
+                {
+                    await asset.DisposeAsync().ConfigureAwait(false);
+                }
+            },
+            (OPCUAAsset.AllowUnsecureVariable, "1")).ConfigureAwait(false);
+        }
+
+        private ISession FailingReads(Exception error)
+        {
+            return OPCUAFakeSession.Wrap(_server.Session, (name, args) =>
+                name.StartsWith("Read", StringComparison.Ordinal) ? throw error : OPCUAFakeSession.PassThrough);
+        }
+
+        private static void MissKeepAlives(OPCUAAsset asset, ISession session)
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                KeepAlive(asset, session, StatusCodes.BadConnectionClosed);
+            }
+
+            Assert.Single(GetField<List<SessionReconnectHandler>>(asset, "_reconnectHandlers"));
+        }
+
         [Fact]
         public void A_missed_keep_alive_of_a_disconnected_session_is_not_counted()
         {
