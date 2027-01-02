@@ -1,13 +1,13 @@
 Summary
-  Generated on: 01/02/2027 - 07:35:38
-  Coverage date: 01/02/2027 - 07:35:35
+  Generated on: 01/02/2027 - 07:36:22
+  Coverage date: 01/02/2027 - 07:36:19
   Parser: Cobertura
   Assemblies: 18
   Classes: 266
   Files: 189
   Line coverage: 87.6%
-  Covered lines: 26250
-  Uncovered lines: 3705
+  Covered lines: 26254
+  Uncovered lines: 3701
   Coverable lines: 29955
   Total lines: 72745
   Branch coverage: 78.3% (16677 of 21288)
@@ -187,7 +187,7 @@ SNMP                                                                   85.9%
   Opc.Ua.Edge.Translator.ProtocolDrivers.SnmpValueCodec                75.9%
   Opc.Ua.Edge.Translator.ProtocolDrivers.SnmpVariableException         87.5%
 
-UAEdgeTranslator                                                         88%
+UAEdgeTranslator                                                       88.1%
   Opc.Ua.Cloud.ConsoleTelemetry                                        98.7%
   Opc.Ua.Cloud.Library.Models.Category                                  100%
   Opc.Ua.Cloud.Library.Models.Nodeset                                   100%
@@ -279,7 +279,7 @@ UAEdgeTranslator                                                         88%
   Opc.Ua.Edge.Translator.PubSub.PausedNodes                             100%
   Opc.Ua.Edge.Translator.PubSub.PublishedDataSet                        100%
   Opc.Ua.Edge.Translator.PubSub.PublishedNodeId                         100%
-  Opc.Ua.Edge.Translator.PubSub.Publisher                              91.4%
+  Opc.Ua.Edge.Translator.PubSub.Publisher                              91.7%
   Opc.Ua.Edge.Translator.PubSub.PublisherDiagnostics                    100%
   Opc.Ua.Edge.Translator.PubSub.PubSubEncoder                           100%
   Opc.Ua.Edge.Translator.PubSub.PubSubService                          98.3%
@@ -317,6 +317,6 @@ UAEdgeTranslator                                                         88%
   Opc.Ua.Edge.Translator.WotCon.WotAssetReconnector                    80.6%
   Opc.Ua.Edge.Translator.WotCon.WotImportNormalizer                    99.3%
   Opc.Ua.Edge.Translator.WotCon.WotMappingTypeModel                    58.7%
-  Opc.Ua.Edge.Translator.WotCon.WotRegistryHost                        87.4%
+  Opc.Ua.Edge.Translator.WotCon.WotRegistryHost                        88.3%
   Opc.Ua.Edge.Translator.WotRegistryHostedService                         0%
   Opc.Ua.Edge.Translator.WotTypeMapping                                98.8%
