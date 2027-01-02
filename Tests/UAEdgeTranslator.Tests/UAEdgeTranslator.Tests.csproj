@@ -133,6 +133,8 @@
     </None>
     <None Include="bin\agents\bacnet\gaps.ps1" />
     <None Include="bin\agents\siemens_gaps.py" />
+    <None Include="bin\cov\full.ps1" />
+    <None Include="bin\cov\t.ps1" />
   </ItemGroup>
 
 </Project>

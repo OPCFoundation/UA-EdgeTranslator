@@ -30,6 +30,9 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         /// <summary>The gate that decides whether this field is present.</summary>
         public PresentWhenCondition PresentWhen { get; init; }
 
+        /// <summary>Constant added after the multiplication, from <c>lorav:addend</c>.</summary>
+        public float Addend { get; init; }
+
         /// <summary>Wire-value to decoded-value mapping, from <c>lorav:valueMap</c>.</summary>
         public IReadOnlyList<ValueMapEntry> ValueMap { get; init; }
 
@@ -58,9 +61,11 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
         /// </summary>
         public DerivedDescriptor Derived { get; init; }
 
-        /// <summary>True when this field carries no conditional or mapping rules.</summary>
+        /// <summary>True when this field carries none of these rules.</summary>
         public bool IsEmpty =>
-            (PresentWhen is null)
+            (Alias is null)
+            && (PresentWhen is null)
+            && (Addend == 0)
             && ((ValueMap is null) || (ValueMap.Count == 0))
             && (TagGroupOffset == 0)
             && (Derived is null);

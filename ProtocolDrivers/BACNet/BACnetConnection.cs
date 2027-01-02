@@ -47,7 +47,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
     {
         private readonly BacnetClient _client;
 
-        private readonly BacnetIpUdpProtocolTransport _transport;
+        private readonly BACnetUnicastTransport _transport;
 
         private readonly SemaphoreSlim _gate = new(1, 1);
 
@@ -70,7 +70,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             Device = device;
             Address = new BacnetAddress(BacnetAddressTypes.IP, device.Address.MapToIPv4() + ":" + device.Port.ToString(System.Globalization.CultureInfo.InvariantCulture));
             _handler = handler;
-            _transport = new BacnetIpUdpProtocolTransport(0, true, localEndpointIp: localIp ?? string.Empty);
+            _transport = new BACnetUnicastTransport(localIp);
             _client = new BacnetClient(_transport, timeoutMs, retries);
             _client.OnConfirmedServiceRequest += OnConfirmedServiceRequest;
 
@@ -153,6 +153,10 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                 return;
             }
 
+            byte[] body = new byte[Math.Max(0, length)];
+            Array.Copy(buffer, offset, body, 0, body.Length);
+            _notifications.Writer.TryWrite(new BACnetNotification(service, body));
+
             try
             {
                 sender.SimpleAckResponse(address, service, invokeId);
@@ -161,10 +165,6 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
             {
                 Log.Logger.Warning(ex, "BACnet: could not acknowledge a notification of the device at {Device}.", Device);
             }
-
-            byte[] body = new byte[Math.Max(0, length)];
-            Array.Copy(buffer, offset, body, 0, body.Length);
-            _notifications.Writer.TryWrite(new BACnetNotification(service, body));
         }
 
         private async Task DispatchAsync()

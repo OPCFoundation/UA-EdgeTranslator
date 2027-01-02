@@ -21,7 +21,7 @@ namespace UAEdgeTranslator.Tests
     {
         private const string Base = "ads://192.168.0.2/192.168.0.2.1.1:851/";
 
-        private const byte Padding = 0xAA;
+        internal const byte Padding = 0xAA;
 
         [Fact]
         public async Task A_structure_is_read_with_one_request_as_one_member_per_field()
@@ -511,7 +511,7 @@ namespace UAEdgeTranslator.Tests
             return [.. body];
         }
 
-        private static JObject StateDefinition() => JObject.Parse("""
+        internal static JObject StateDefinition() => JObject.Parse("""
             {
               "adsv:typeName": "ST_State",
               "adsv:byteSize": 4,
@@ -571,7 +571,7 @@ namespace UAEdgeTranslator.Tests
             return property;
         }
 
-        private static AssetTag StructTag(string href, JObject definition, int? count = null)
+        internal static AssetTag StructTag(string href, JObject definition, int? count = null)
         {
             return CreateTags(Thing(Base, ("x", StructProperty(StructForm(href, definition, count)))))["x"];
         }

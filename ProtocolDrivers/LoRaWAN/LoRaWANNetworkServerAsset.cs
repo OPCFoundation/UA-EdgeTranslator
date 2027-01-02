@@ -221,10 +221,12 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                     throw new ArgumentException("Type not supported by LoRaWAN.");
                 }
 
-                if (rule?.ValueMap != null)
-                {
-                    value = LoRaWANFieldRules.ApplyValueMap(rule.ValueMap, value);
-                }
+                // lorav:valueMap names wire values, so it is matched before the
+                // addend, and a mapped value is not scaled any further.
+                object mapped = LoRaWANFieldRules.ApplyValueMap(rule?.ValueMap, value);
+                value = ReferenceEquals(mapped, value) && (rule != null) && (value is float scaled)
+                    ? scaled + rule.Addend
+                    : mapped;
 
                 // A transform-only lorav:derived post-processes the value that
                 // was just read, rather than replacing it.
@@ -426,16 +428,21 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                             foreach (KeyValuePair<int, ReceivedPayload> payloads in device.Value.LastKnownDecodedPayloads)
                             {
                                 byte[] payload = payloads.Value.Payload;
-                                for (int i = 0; i < payload.Length - 2; i++)
+
+                                // if typeId is null, the channelId is a simply an offset into the payload to read the value from
+                                if (typeId == null)
                                 {
-                                    // if typeId is null, the channelId is a simply an offset into the payload to read the value from
-                                    if (typeId == null)
+                                    int offset = byte.Parse(channelId);
+                                    if ((offset + count <= payload.Length)
+                                     && (latestTimestamp < payloads.Value.Timestamp))
                                     {
-                                        bestMatch = payload.AsSpan(byte.Parse(channelId), count).ToArray();
+                                        bestMatch = payload.AsSpan(offset, count).ToArray();
                                         latestTimestamp = payloads.Value.Timestamp;
-                                        break;
                                     }
-                                    else
+                                }
+                                else
+                                {
+                                    for (int i = 0; i < payload.Length - 2; i++)
                                     {
                                         // check if the payload matches the requested channelId and typeId and the timestamp is the latest one
                                         if ((payload[i] == byte.Parse(channelId))

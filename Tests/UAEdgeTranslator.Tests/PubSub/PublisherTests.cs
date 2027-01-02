@@ -346,6 +346,65 @@ namespace Opc.Ua.Edge.Translator.Tests.PubSub
         }
 
         [Fact]
+        public async Task Diagnostics_have_the_names_and_types_of_ua_cloud_publisher()
+        {
+            PubSubSettings settings = s_plain with { SendDiagnosticsMessages = true, DiagnosticsInterval = TimeSpan.FromSeconds(30) };
+            await using (var publisher = new Publisher(settings, new PubSubEncoder(CreateContext(), settings), _data, _metadata, new MessageStore(_folder.Path, 0))
+            {
+                CountSources = () => new PublishedSources(2, 3, 40)
+            })
+            {
+                publisher.Diagnostics.CountSent(100, 4, TimeSpan.FromMilliseconds(7.5));
+                publisher.Diagnostics.CountSent(201, 4, TimeSpan.FromMilliseconds(7.5));
+                publisher.Start();
+                await publisher.TickAsync(DateTime.UtcNow.AddSeconds(31), default);
+            }
+
+            Dictionary<string, (BuiltInType Type, string Value)> fields = _data.Sent
+                .SelectMany(m => Json(m.Payload).GetProperty("Messages").EnumerateArray())
+                .SelectMany(m => m.GetProperty("Payload").EnumerateObject())
+                .ToDictionary(
+                    f => f.Name,
+                    f => ((BuiltInType)f.Value.GetProperty("Value").GetProperty("UaType").GetInt32(), f.Value.GetProperty("Value").GetProperty("Value").ToString()));
+
+            Assert.Equal(
+                [
+                    ("ConnectedToBroker", BuiltInType.Boolean),
+                    ("ConnectedToAltBroker", BuiltInType.Boolean),
+                    ("NumOpcSessions", BuiltInType.Int32),
+                    ("NumOpcSubscriptions", BuiltInType.Int32),
+                    ("NumOpcMonitoredItems", BuiltInType.Int32),
+                    ("QueueCapacity", BuiltInType.Int32),
+                    ("QueueCount", BuiltInType.Int64),
+                    ("EnqueueFailures", BuiltInType.Int64),
+                    ("SentMessages", BuiltInType.Int64),
+                    ("BrokerMessageSize", BuiltInType.Int64),
+                    ("BrokerMessageLatency", BuiltInType.Int64),
+                    ("BrokerMessagesSecond", BuiltInType.Float),
+                    ("NumOpcMonitoredItemsSecond", BuiltInType.Float),
+                    ("BrokerMessageSendFailures", BuiltInType.Int64),
+                    ("StoredMessagesLeftToSend", BuiltInType.Int64),
+                    ("CurrentWorkingSetMBs", BuiltInType.Int64)
+                ],
+                fields.Select(f => (f.Key, f.Value.Type)));
+            Assert.Equal(["2", "3", "40"], new[] { "NumOpcSessions", "NumOpcSubscriptions", "NumOpcMonitoredItems" }.Select(n => fields[n].Value));
+            Assert.Equal(["2", "150", "7"], new[] { "SentMessages", "BrokerMessageSize", "BrokerMessageLatency" }.Select(n => fields[n].Value));
+        }
+
+        [Fact]
+        public async Task Only_a_metadata_broker_of_its_own_counts_as_the_alternative_broker()
+        {
+            await using Publisher separate = Create();
+            Assert.True(separate.ConnectedToAltBroker);
+            _metadata.IsConnected = false;
+            Assert.False(separate.ConnectedToAltBroker);
+
+            await using var shared = new Publisher(s_plain, new PubSubEncoder(CreateContext(), s_plain), _data, _data, new MessageStore(_folder.Path, 0));
+            Assert.True(shared.ConnectedToBroker);
+            Assert.False(shared.ConnectedToAltBroker);
+        }
+
+        [Fact]
         public async Task A_value_that_cannot_be_encoded_does_not_end_publishing()
         {
             await using (Publisher publisher = Create())

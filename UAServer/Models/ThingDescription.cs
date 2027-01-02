@@ -243,6 +243,7 @@ namespace Opc.Ua.Edge.Translator.Models
         public string Href { get; set; }
 
         [JsonProperty("op", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonConverter(typeof(SingleOrArrayConverter<Op>))]
         public Op[] Op { get; set; }
 
         [JsonProperty("type")]

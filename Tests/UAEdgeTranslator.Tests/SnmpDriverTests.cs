@@ -225,7 +225,7 @@ namespace Opc.Ua.Edge.Translator.Tests
 
     /// <summary>The SNMP asset and driver against an in-process SNMPv3 agent.</summary>
     [Collection(WorkingDirectoryCollection.Name)]
-    public class SnmpAssetTests
+    public partial class SnmpAssetTests
     {
         [Fact]
         public async Task Engine_id_is_available_after_discovery()

@@ -10,6 +10,7 @@ namespace Opc.Ua.Edge.Translator.Models
         public string Href { get; set; }
 
         [JsonProperty("op")]
+        [JsonConverter(typeof(SingleOrArrayConverter<Op>))]
         public Op[] Op { get; set; }
 
         [JsonProperty("modv:type")]

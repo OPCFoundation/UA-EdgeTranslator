@@ -37,6 +37,19 @@ namespace Opc.Ua.Edge.Translator
             return [.. own.Select(PublishedIdOf), .. RegistryThings.GetPublishableNodes()];
         }
 
+        (int Assets, int PollingGroups) IPubSubDataSource.CountConnections()
+        {
+            int minInterval = TagPollScheduler.MinPollingIntervalFromEnvironment();
+            List<int> pollingGroups = GetConnectedAssets()
+                .Where(asset => asset.IsConnected)
+                .Select(asset => _tags.TryGetValue(asset.Name, out List<AssetTag> tags)
+                    ? tags.ToArray().Select(tag => TagPollScheduler.EffectiveIntervalMs(tag.PollingInterval, minInterval)).Distinct().Count()
+                    : 0)
+                .Concat(RegistryThings.CountPollingGroups())
+                .ToList();
+            return (pollingGroups.Count, pollingGroups.Sum(count => Math.Max(1, count)));
+        }
+
         IEnumerable<PublishedDataSet> IPubSubDataSource.GetConstants()
         {
             if (ProvisioningGate.IsAssetAccessBlocked())
@@ -177,7 +190,7 @@ namespace Opc.Ua.Edge.Translator
                     ?? throw NotAnAssetNode(methodId);
             }
 
-            if (method.Parent.NodeId != objectId)
+            if (!objectId.IsNull && method.Parent.NodeId != objectId)
             {
                 throw new ServiceResultException(StatusCodes.BadMethodInvalid, "The method does not belong to this object.");
             }
@@ -193,7 +206,7 @@ namespace Opc.Ua.Edge.Translator
 
             var errors = new List<ServiceResult>();
             var outputs = new List<Variant>();
-            ServiceResult result = await method.CallAsync(SystemContext, objectId, new ArrayOf<Variant>(inputs), errors, outputs, cancellationToken).ConfigureAwait(false);
+            ServiceResult result = await method.CallAsync(SystemContext, method.Parent.NodeId, new ArrayOf<Variant>(inputs), errors, outputs, cancellationToken).ConfigureAwait(false);
             if (ServiceResult.IsBad(result))
             {
                 throw new ServiceResultException(result);

@@ -72,7 +72,6 @@ namespace Opc.Ua.Edge.Translator
             public required Channel<AlarmEvent> Channel { get; init; }
             public required CancellationTokenSource Cancellation { get; init; }
             public required Task Worker { get; init; }
-            public int DroppedEvents;
         }
 
         private readonly ConcurrentDictionary<string, AlarmProjectionQueue> _alarmProjectionQueues = new();
@@ -2640,21 +2639,9 @@ namespace Opc.Ua.Edge.Translator
 
             EventHandler<AlarmEvent> handler = (_, alarm) =>
             {
-                if (alarm == null)
+                if (alarm != null)
                 {
-                    return;
-                }
-
-                if (!projectionQueue.Channel.Writer.TryWrite(alarm))
-                {
-                    int dropped = Interlocked.Increment(ref projectionQueue.DroppedEvents);
-                    if (dropped == 1 || dropped % 100 == 0)
-                    {
-                        Log.Logger.Warning(
-                            "Dropped OPC A&E alarm for asset {AssetId} because projection queue is full. Total dropped={DroppedCount}.",
-                            assetId,
-                            dropped);
-                    }
+                    projectionQueue.Channel.Writer.TryWrite(alarm);
                 }
             };
 
@@ -2673,14 +2660,36 @@ namespace Opc.Ua.Edge.Translator
             }
         }
 
+        internal const int AlarmQueueCapacity = 512;
+
+        internal static Channel<AlarmEvent> CreateAlarmChannel(string assetId)
+        {
+            int droppedAlarms = 0;
+
+            // TryWrite also succeeds when a full channel drops the alarm, so only the callback knows about it
+            return Channel.CreateBounded<AlarmEvent>(
+                new BoundedChannelOptions(AlarmQueueCapacity)
+                {
+                    SingleReader = true,
+                    SingleWriter = false,
+                    FullMode = BoundedChannelFullMode.DropWrite
+                },
+                _ =>
+                {
+                    int dropped = Interlocked.Increment(ref droppedAlarms);
+                    if (dropped == 1 || dropped % 100 == 0)
+                    {
+                        Log.Logger.Warning(
+                            "Dropped an alarm of asset {AssetId} because its projection queue is full. Total dropped={DroppedCount}.",
+                            assetId,
+                            dropped);
+                    }
+                });
+        }
+
         private AlarmProjectionQueue CreateAlarmProjectionQueue(string assetId)
         {
-            var queue = Channel.CreateBounded<AlarmEvent>(new BoundedChannelOptions(512)
-            {
-                SingleReader = true,
-                SingleWriter = false,
-                FullMode = BoundedChannelFullMode.DropWrite
-            });
+            Channel<AlarmEvent> queue = CreateAlarmChannel(assetId);
 
             var cancellation = new CancellationTokenSource();
             Task worker = Task.Run(async () =>

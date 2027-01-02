@@ -6,6 +6,15 @@ namespace Opc.Ua.Edge.Translator.PubSub
     using System.Threading.Tasks;
 
     /// <summary>
+    /// What the published values come from, which UA Cloud Publisher reports as OPC UA sessions,
+    /// subscriptions and monitored items.
+    /// </summary>
+    /// <param name="Assets">The connected assets.</param>
+    /// <param name="PollingGroups">The groups of nodes of these assets that are polled together, at least one per asset.</param>
+    /// <param name="Nodes">The nodes that are published, without the paused ones.</param>
+    internal readonly record struct PublishedSources(int Assets, int PollingGroups, int Nodes);
+
+    /// <summary>
     /// The translator's data as Publishing and Control see it. They work directly on the
     /// translator's nodes and assets rather than through an OPC UA client. Operations that are
     /// not possible throw a <see cref="ServiceResultException"/>.
@@ -17,6 +26,9 @@ namespace Opc.Ua.Edge.Translator.PubSub
         /// <summary>The published IDs of all nodes that can be published.</summary>
         IReadOnlyList<string> GetPublishableNodes();
 
+        /// <summary>Counts the connected assets and the groups of their nodes that are polled together.</summary>
+        (int Assets, int PollingGroups) CountConnections();
+
         /// <summary>The values WoT files define as constant.</summary>
         IEnumerable<PublishedDataSet> GetConstants();
 
@@ -26,6 +38,9 @@ namespace Opc.Ua.Edge.Translator.PubSub
 
         Task WriteAsync(NodeId nodeId, Variant value, CancellationToken cancellationToken);
 
+        /// <summary>
+        /// Calls a Method. When <paramref name="objectId"/> is null, it is called on the object it belongs to.
+        /// </summary>
         Task<IReadOnlyList<Variant>> CallAsync(NodeId objectId, NodeId methodId, IReadOnlyList<Variant> arguments, CancellationToken cancellationToken);
     }
 

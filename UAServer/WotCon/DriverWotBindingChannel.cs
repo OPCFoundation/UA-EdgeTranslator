@@ -49,6 +49,25 @@ namespace Opc.Ua.Edge.Translator.WotCon
 
         public WotCompiledForm Form { get; }
 
+        public bool IsAssetConnected
+        {
+            get
+            {
+                try
+                {
+                    return _asset.IsConnected;
+                }
+                catch (Exception ex)
+                {
+                    Log.Logger.Debug(ex, "Failed to read the connection state of asset {AssetId}", _assetName);
+                    return false;
+                }
+            }
+        }
+
+        /// <summary>The milliseconds between two readings of the property, or null for an action or event.</summary>
+        public int? PollingInterval => _tag == null ? null : TagPollScheduler.EffectiveIntervalMs(_tag.PollingInterval, TagPollScheduler.MinPollingIntervalFromEnvironment());
+
         public async ValueTask<WotReadResult> ReadAsync(CancellationToken cancellationToken = default)
         {
             if (_isAssetAccessBlocked())

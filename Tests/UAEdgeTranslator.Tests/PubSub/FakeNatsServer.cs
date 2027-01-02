@@ -76,8 +76,9 @@ namespace Opc.Ua.Edge.Translator.Tests.PubSub
                 {
                     _ = ServeAsync(await _listener.AcceptTcpClientAsync(_stopping.Token), Interlocked.Increment(ref _nextClientId));
                 }
-                catch (Exception ex) when (ex is OperationCanceledException or SocketException or ObjectDisposedException)
+                catch (Exception ex) when (ex is OperationCanceledException or SocketException or InvalidOperationException)
                 {
+                    // the listener is disposed, or stopped before the next client is accepted
                     return;
                 }
             }

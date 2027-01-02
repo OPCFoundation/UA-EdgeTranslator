@@ -102,6 +102,8 @@ namespace Opc.Ua.Edge.Translator.Tests.PubSub
             await WaitForAsync(() => Published("force").Distinct().Count() >= 2 && Published("sealed").Length > 0 && Published("maker").Length > 0, "the properties");
             Assert.Equal("Contoso", Published("maker")[0]);
             Assert.Equal("press", Assert.Single(Source.GetConstants()).AssetName);
+            await WaitForAsync(() => Source.CountConnections() == (1, 1), "the connected Thing");
+            Assert.Equal(new PublishedSources(1, 1, 4), PubSubService.Current.Publisher.CountSources());
 
             await WaitForAsync(() => _asset.HasSubscribers, "the event subscription");
             _asset.Raise(new AlarmEvent { Source = "Press", Message = "jammed", Severity = 500, ConditionName = "Jam", Time = DateTime.UtcNow, Active = true, Enabled = true });
@@ -110,6 +112,7 @@ namespace Opc.Ua.Edge.Translator.Tests.PubSub
             // Without a publisher the asset is left alone.
             await PubSubService.StopCurrentAsync();
             await WaitForAsync(() => !_asset.HasSubscribers, "the end of the subscriptions");
+            Assert.Equal((0, 0), Source.CountConnections());
             int reads = _asset.Reads;
             await Task.Delay(500);
             Assert.InRange(_asset.Reads, reads, reads + 1);
@@ -146,6 +149,7 @@ namespace Opc.Ua.Edge.Translator.Tests.PubSub
             NodeId thing = ((BaseInstanceState)start).Parent.NodeId;
             IReadOnlyList<Variant> outputs = await Source.CallAsync(thing, start.NodeId, [], default);
             Assert.Equal("started", Assert.Single(outputs).ToString());
+            Assert.Equal("started", Assert.Single(await Source.CallAsync(NodeId.Null, start.NodeId, [], default)).ToString());
             await AssertFailsAsync(StatusCodes.BadMethodInvalid, () => Source.CallAsync(ObjectIds.Server, start.NodeId, [], default));
 
             _asset.Fails = true;

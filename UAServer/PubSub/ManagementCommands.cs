@@ -64,22 +64,34 @@ namespace Opc.Ua.Edge.Translator.PubSub
             }
 
             bool success = true;
-            List<string> status;
+            string status;
+            string summary;
             try
             {
-                status = Execute(command, message);
+                if (command.Equals("GetInfo", StringComparison.OrdinalIgnoreCase) && _publisher() is Publisher publisher)
+                {
+                    status = GetInfo(publisher);
+                    summary = "Diagnostics";
+                }
+                else
+                {
+                    List<string> results = Execute(command, message);
+                    status = Crop(results);
+                    summary = results.Count == 1 ? results[0] : $"{results.Count} results";
+                }
             }
             catch (Exception ex)
             {
                 success = false;
-                status = [ex.Message];
+                status = Crop([ex.Message]);
+                summary = ex.Message;
             }
 
             Log.Logger.Information("Control: command {Command} {Outcome}.", command, success ? "succeeded" : "failed");
-            _diagnostics.Record(command, string.Empty, success ? status.Count == 1 ? status[0] : $"{status.Count} results" : status[0], success);
+            _diagnostics.Record(command, string.Empty, summary, success);
 
             string correlationId = GetProperty(message, "CorrelationId") is { ValueKind: JsonValueKind.String } id ? id.GetString() : null;
-            return (JsonSerializer.Serialize(new { CorrelationId = correlationId, TimeStamp = DateTime.UtcNow, Success = success, Status = Crop(status) }), success);
+            return (JsonSerializer.Serialize(new { CorrelationId = correlationId, TimeStamp = DateTime.UtcNow, Success = success, Status = status }), success);
         }
 
         internal static string Crop(List<string> results)
@@ -152,7 +164,7 @@ namespace Opc.Ua.Edge.Translator.PubSub
                     return _publisher() == null ? [] : _source.GetPublishableNodes().Where(n => !_paused.Contains(n)).ToList();
 
                 case "GETINFO":
-                    return GetInfo();
+                    return ["Publishing is not enabled."];
 
                 default:
                     throw new NotSupportedException($"The command {command} is not supported.");
@@ -178,33 +190,35 @@ namespace Opc.Ua.Edge.Translator.PubSub
             return nodes;
         }
 
-        private List<string> GetInfo()
+        // The same object UA Cloud Publisher answers with. Its names differ from those of the
+        // published diagnostics.
+        private static string GetInfo(Publisher publisher)
         {
-            Publisher publisher = _publisher();
-            if (publisher == null)
-            {
-                return ["Publishing is not enabled."];
-            }
-
             PublisherDiagnostics diagnostics = publisher.Diagnostics;
-            string Line(string name, IFormattable value) => $"{name}: {value.ToString(null, CultureInfo.InvariantCulture)}";
-            return
-            [
-                Line("PublisherStartTime", diagnostics.StartedAt),
-                Line("PublishedNodes", publisher.WriterCount),
-                Line("PausedNodes", _paused.Count),
-                Line("QueueCount", publisher.QueueCount),
-                Line("EnqueueCount", diagnostics.Enqueued),
-                Line("EnqueueFailureCount", diagnostics.EnqueueFailures),
-                Line("NumberOfEvents", diagnostics.Events),
-                Line("SentMessages", diagnostics.SentMessages),
-                Line("SentBytes", diagnostics.SentBytes),
-                Line("BrokerMessageLatency", diagnostics.AverageLatency),
-                Line("BrokerMessageSendFailures", diagnostics.SendFailures),
-                Line("StoredMessagesLeftToSend", publisher.Store.Count),
-                Line("TooLargeCount", diagnostics.TooLarge),
-                Line("MissedSendIntervalCount", diagnostics.MissedSendIntervals)
-            ];
+            PublishedSources sources = publisher.CountSources();
+            return JsonSerializer.Serialize(new
+            {
+                PublisherStartTime = diagnostics.StartedAt,
+                publisher.ConnectedToBroker,
+                publisher.ConnectedToAltBroker,
+                ConnectedToCloudStorage = false,
+                NumberOfOpcSessionsConnected = sources.Assets,
+                NumberOfOpcSubscriptionsConnected = sources.PollingGroups,
+                NumberOfOpcMonitoredItemsMonitored = sources.Nodes,
+                MonitoredItemsQueueCount = publisher.QueueCount,
+                EnqueueCount = diagnostics.Enqueued,
+                EnqueueFailureCount = diagnostics.EnqueueFailures,
+                NumberOfEvents = diagnostics.Events,
+                MissedSendIntervalCount = diagnostics.MissedSendIntervals,
+                TooLargeCount = diagnostics.TooLarge,
+                diagnostics.SentBytes,
+                diagnostics.SentMessages,
+                SentLastTime = diagnostics.LastSentAt ?? diagnostics.StartedAt,
+                FailedMessages = diagnostics.SendFailures,
+                AverageMessageLatency = (long)diagnostics.AverageLatency,
+                AverageNotificationsInBrokerMessage = (long)diagnostics.AverageValuesPerMessage,
+                StoredMessagesCount = publisher.Store.Count
+            });
         }
     }
 }

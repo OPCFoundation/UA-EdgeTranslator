@@ -289,6 +289,23 @@ namespace Opc.Ua.Edge.Translator.Tests
         }
 
         [Fact]
+        public async Task A_browsed_structure_form_still_matches_the_live_template()
+        {
+            _plc.AddStructure("Recipe1", RecipeId, [.. Le(7, 0, 4, 0, 3, 0)]);
+            RockwellProtocolDriver driver = new();
+            ThingDescription td = await driver.BrowseAndGenerateTDAsync("Line1", _plc.BaseUri);
+            AssetConnection connection = await driver.CreateAndConnectAssetAsync(td);
+
+            AssetTag tag = driver.CreateTag(td, JsonConvert.SerializeObject(td.Properties["Recipe1"].Forms[0]), "Line1", 1, "Recipe1", null, null);
+
+            Dictionary<string, object> recipe = Assert.IsType<Dictionary<string, object>>(await connection.Asset.ReadAsync(tag));
+            Assert.Equal(7, recipe["Count"]);
+            Assert.Equal(true, recipe["Run"]);
+            Assert.Equal(3, Assert.IsType<Dictionary<string, object>>(recipe["Current"])["Number"]);
+            await connection.Asset.DisposeAsync();
+        }
+
+        [Fact]
         public async Task An_invalid_form_is_rejected()
         {
             RockwellProtocolDriver driver = new();

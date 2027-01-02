@@ -13,6 +13,7 @@ namespace Opc.Ua.Edge.Translator.Models
         public string Href { get; set; }
 
         [JsonProperty("op", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonConverter(typeof(SingleOrArrayConverter<Op>))]
         public Op[] Op { get; set; }
 
         /// <summary>The type of the value; a form with a <see cref="StructureDefinition"/> has none.</summary>

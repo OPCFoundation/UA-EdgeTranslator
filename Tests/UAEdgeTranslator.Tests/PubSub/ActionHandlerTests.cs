@@ -116,6 +116,18 @@ namespace Opc.Ua.Edge.Translator.Tests.PubSub
             Assert.Equal([new Variant(3), new Variant("fast")], arguments);
         }
 
+        // UA Cloud Action sends null or an empty text when no object is configured.
+        [Theory]
+        [InlineData("")]
+        [InlineData("\"ParentNodeId\":null,")]
+        [InlineData("\"ParentNodeId\":\"\",")]
+        public async Task Methods_can_be_called_without_naming_their_object(string parentNodeId)
+        {
+            Assert.Equal("started,7", Result(await HandleAsync(Request(4, $$"""{{{parentNodeId}}"MethodNodeId":"nsu={{FakeDataSource.Namespace}};s=start"}"""))));
+
+            Assert.True(Assert.Single(_source.Calls).Object.IsNull);
+        }
+
         [Theory]
         [InlineData(1, "{}", "The NodeId is missing.")]
         [InlineData(1, """{"NodeId":"nsu=http://unknown/;s=x"}""", "is not a node of this translator")]

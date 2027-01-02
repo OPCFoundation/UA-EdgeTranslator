@@ -38,6 +38,7 @@ namespace Opc.Ua.Edge.Translator.Models
         public string Href { get; set; }
 
         [JsonProperty("op")]
+        [JsonConverter(typeof(SingleOrArrayConverter<Op>))]
         public Op[] Op { get; set; }
 
         /// <summary>Media type of the payload; the binding requires <c>application/octet-stream</c>.</summary>

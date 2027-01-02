@@ -45,6 +45,7 @@ namespace Opc.Ua.Edge.Translator.WotCon
         private readonly IAsyncDisposable _runtime;
         private readonly IWotBindingExecutor _executor;
         private readonly IReadOnlyList<RegistryThing> _things;
+        private readonly ConcurrentDictionary<RegistryThing, int> _pollingGroups = new(ReferenceEqualityComparer.Instance);
         private readonly CancellationTokenSource _stopping = new();
         private readonly Task _publishing;
 
@@ -64,6 +65,9 @@ namespace Opc.Ua.Edge.Translator.WotCon
                 .Where(thing => !IsAsset(thing))
                 .SelectMany(thing => thing.Properties.Select(p => p.NodeId).Concat(thing.Constants.Select(c => c.NodeId)).Concat(thing.Events.Select(e => e.NodeId)))
                 .Select(PublishedIdOf);
+
+        /// <summary>For each connected Thing that is published here, the number of groups its properties are polled in.</summary>
+        public static IEnumerable<int> CountPollingGroups() => s_running.Keys.SelectMany(running => running._pollingGroups.Values);
 
         public static IEnumerable<PublishedDataSet> GetConstants() =>
             s_running.Keys
@@ -125,7 +129,7 @@ namespace Opc.Ua.Edge.Translator.WotCon
                 return null;
             }
 
-            if (action.ObjectId != objectId)
+            if (!objectId.IsNull && action.ObjectId != objectId)
             {
                 throw new ServiceResultException(StatusCodes.BadMethodInvalid, "The method does not belong to this object.");
             }
@@ -198,6 +202,7 @@ namespace Opc.Ua.Edge.Translator.WotCon
                     Publisher publisher = PubSubService.Current?.Publisher;
                     if (publisher == null || IsAsset(thing))
                     {
+                        _pollingGroups.TryRemove(thing, out _);
                         await CloseAsync(open).ConfigureAwait(false);
                         retryAt.Clear();
                         current = null;
@@ -237,6 +242,16 @@ namespace Opc.Ua.Edge.Translator.WotCon
 
                             retryAt[form] = DateTime.UtcNow + s_retryDelay;
                         }
+                    }
+
+                    List<DriverWotBindingChannel> channels = open.Values.Select(o => o.Channel).OfType<DriverWotBindingChannel>().ToList();
+                    if (channels.Any(channel => channel.IsAssetConnected))
+                    {
+                        _pollingGroups[thing] = channels.Select(channel => channel.PollingInterval).OfType<int>().Distinct().Count();
+                    }
+                    else
+                    {
+                        _pollingGroups.TryRemove(thing, out _);
                     }
                 }
                 while (await timer.WaitForNextTickAsync(_stopping.Token).ConfigureAwait(false));

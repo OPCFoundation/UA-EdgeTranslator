@@ -144,6 +144,8 @@ namespace Opc.Ua.Edge.Translator.Tests.PubSub
 
         public IReadOnlyList<string> GetPublishableNodes() => Nodes;
 
+        public (int Assets, int PollingGroups) CountConnections() => (2, 3);
+
         public IEnumerable<PublishedDataSet> GetConstants() => Constants;
 
         public Task<DataValue> ReadAsync(NodeId nodeId, CancellationToken cancellationToken) => Read(nodeId, cancellationToken);

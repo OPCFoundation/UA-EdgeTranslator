@@ -263,6 +263,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
 
             if ((form.Alias is null)
                 && (form.PresentWhen is null)
+                && (form.Addend is null)
                 && (form.ValueMap is null)
                 && (form.Derived is null)
                 && !hasGrouping)
@@ -290,6 +291,7 @@ namespace Opc.Ua.Edge.Translator.ProtocolDrivers
                 {
                     Alias = form.Alias,
                     PresentWhen = form.PresentWhen,
+                    Addend = form.Addend ?? 0,
                     ValueMap = form.ValueMap,
                     DiscriminatorOffset = discriminatorOffset,
                     DiscriminatorLength = discriminatorLength,

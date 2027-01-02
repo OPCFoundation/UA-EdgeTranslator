@@ -20,7 +20,7 @@ namespace UAEdgeTranslator.Tests
     /// <summary>
     /// The Beckhoff driver, an implementation of the W3C WoT ADS binding, run against a simulated TwinCAT ADS device.
     /// </summary>
-    public class BeckhoffAssetTests
+    public partial class BeckhoffAssetTests
     {
         private const string Base = "ads://192.168.0.2/192.168.0.2.1.1:851/";
 
@@ -1900,7 +1900,7 @@ namespace UAEdgeTranslator.Tests
                 return Task.CompletedTask;
             }
 
-            private byte[] Respond(byte[] request)
+            internal byte[] Respond(byte[] request)
             {
                 ushort command = BitConverter.ToUInt16(request, AmsHeader + 16);
                 uint indexGroup = BitConverter.ToUInt32(request, Data);

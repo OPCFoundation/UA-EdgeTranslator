@@ -45,6 +45,7 @@
   - [Brokers and topics](#brokers-and-topics)
   - [Publishing asset data](#publishing-asset-data)
   - [Format of published messages](#format-of-published-messages)
+  - [Diagnostics messages](#diagnostics-messages)
   - [Store and forward](#store-and-forward)
   - [Controlling assets](#controlling-assets)
     - [Action requests](#action-requests)
@@ -618,7 +619,7 @@ Values are polled at the interval in the WoT file (for example `modv:pollingTime
 | `PUBLISHING_CLOUDEVENTS` | `0` | Sends metadata messages as [CloudEvents](https://cloudevents.io/). |
 | `PUBLISHING_STATUS_MESSAGES` | `0` | Sends status messages at the diagnostics interval. |
 | `PUBLISHING_CONNECTION_MESSAGES` | `0` | Sends a connection message whenever something new is published. |
-| `PUBLISHING_DIAGNOSTICS_MESSAGES` | `1` | Publishes the publisher's own counters along with the data. |
+| `PUBLISHING_DIAGNOSTICS_MESSAGES` | `1` | Publishes the publisher's own counters along with the data, see [Diagnostics messages](#diagnostics-messages). |
 | `PUBLISHING_DIAGNOSTICS_INTERVAL` | `30` | Seconds between diagnostics and status messages; `0` turns both off. |
 
 While the server is in [provisioning mode](#provisioning), no asset data is published.
@@ -647,6 +648,27 @@ A data message (`ua-data`) holds one entry per value. The `DataSetWriterId` iden
 The metadata message (`ua-metadata`) of the same `DataSetWriterId` names the variable, for example `nsu=http://opcfoundation.org/UA/Pump1/;s=Speed`, and its DataType. It is sent when a variable is first published and then repeated.
 
 With `PUBLISHING_CLOUDEVENTS=1`, the header of a metadata message becomes CloudEvents attributes: `ce_` headers for Kafka, `ce-` headers for NATS and user properties for MQTT, which requires MQTT 5.
+
+### Diagnostics messages
+
+With `PUBLISHING_DIAGNOSTICS_MESSAGES=1`, the publisher's own counters are published every `PUBLISHING_DIAGNOSTICS_INTERVAL` seconds as data messages. The nodes (`nsu=http://opcfoundation.org/UA/CloudPublisher/;s=<name>`), names and DataTypes are those of UA Cloud Publisher, so its dashboards work with the translator as well. As the translator reads the assets without an OPC UA client, the OPC UA counters describe the assets instead:
+
+| Name | DataType | Value |
+| --- | --- | --- |
+| `ConnectedToBroker` | Boolean | Whether the data broker is connected. |
+| `ConnectedToAltBroker` | Boolean | Whether the metadata broker is connected; false if it is the same as the data broker. |
+| `NumOpcSessions` | Int32 | Connected assets. |
+| `NumOpcSubscriptions` | Int32 | Groups of nodes of a connected asset that are polled at the same interval, at least one per asset. |
+| `NumOpcMonitoredItems` | Int32 | Published nodes, without the paused ones. |
+| `QueueCapacity`, `QueueCount` | Int32, Int64 | Values the queue can hold, and holds. |
+| `EnqueueFailures` | Int64 | Values dropped because the queue was full. |
+| `SentMessages` | Int64 | Messages sent since the start. |
+| `BrokerMessageSize` | Int64 | Average size of these messages in bytes. |
+| `BrokerMessageLatency` | Int64 | Average milliseconds the broker took to accept the last 100 messages. |
+| `BrokerMessagesSecond`, `NumOpcMonitoredItemsSecond` | Float | Messages and values sent per second. |
+| `BrokerMessageSendFailures` | Int64 | Messages that could not be sent. |
+| `StoredMessagesLeftToSend` | Int64 | Messages on disk that wait for the broker. |
+| `CurrentWorkingSetMBs` | Int64 | Memory the translator uses, in megabytes. |
 
 ### Store and forward
 
@@ -701,9 +723,11 @@ A command is a `ua-action-request` message. `ActionTargetId` selects the operati
 | 1 | Read | `NodeId` |
 | 2 | Read history | `NodeId`, `StartTime`, `EndTime` |
 | 3 | Write | `NodeId`, `ValueToWrite` |
-| 4 | Call an action | `ParentNodeId`, `MethodNodeId`, `Arguments` (a list of values) |
+| 4 | Call an action | `MethodNodeId`, `Arguments` (a list of values), `ParentNodeId` (optional) |
 
 Values are written as `{"UaType": 8, "Value": "3"}` or in the older form `{"Type": 8, "Body": 3}`; the numbers are those of the [OPC UA built-in types](https://reference.opcfoundation.org/Core/Part6/v105/docs/5.1.2). `TimeoutHint` is in milliseconds and defaults to 15 seconds. The `Endpoint` that UA Cloud Commander requires is ignored.
+
+An action is called on the asset it belongs to, so `ParentNodeId` can be left out or empty. Leave it out for the actions of an asset: the NodeId of the asset's object is numbered in the order in which assets are onboarded and can change with a restart, while `MethodNodeId` stays the same. To acknowledge an alarm with a Method of its type (e.g. `i=9111`), `ParentNodeId` must name the alarm.
 
 #### Action responses
 
@@ -741,7 +765,7 @@ The command topic also accepts the commands of UA Cloud Publisher, such as `{"Co
 | `UnpublishAllNodes` | Pauses all nodes. |
 | `PublishNodes` | Resumes the named nodes, or all when none is named. |
 | `GetPublishedNodes` | Returns the published nodes. |
-| `GetInfo` | Returns the publisher's counters. |
+| `GetInfo` | Returns the publisher's counters in `Status`, as the same JSON object (`PublisherStartTime`, `ConnectedToBroker`, `SentMessages`, ...) that UA Cloud Publisher returns. |
 
 Paused nodes stay paused after a restart (`settings/paused-nodes.json`); the [Publishing](#publishing) page shows their number and can resume them. Commands older than 15 seconds are discarded.
 
@@ -915,6 +939,8 @@ Every environment variable of UA Edge Translator itself, grouped by area, with i
 > **Note**: A gated LoRaWAN field whose `lorav:presentWhen` condition is not met reads as `null` rather than zero, so "absent from this uplink" stays distinguishable from "present and zero". A gate names its discriminator by event name, or by `lorav:alias` when the two differ.
 >
 > For the `tlv` and `ctv` layouts, a value is located by scanning the uplink for its `lorav:tag` bytes rather than at a fixed offset, so a device may omit or reorder measurements between uplinks. Declare the tag composition once at thing level with `lorav:tagFields` and give each form its `lorav:tag`, as [Samples/MilesightEM300-TH.td.jsonld](Samples/MilesightEM300-TH.td.jsonld) does. A tag whose length disagrees with `lorav:tagFields` is rejected, since it would otherwise never match and the field would silently never appear. Several values may share one locator: order them with `lorav:slot` and reserve bytes between them with `lorav:padBefore`.
+>
+> A numeric value is scaled with `lorav:multiplier` (or `lorav:divisor`), then `lorav:addend` is added. `lorav:valueMap` is matched before the addend, and a mapped value gets no addend. A `lorav:derived` transform runs last.
 
 > **Note**: LoRaWAN OTAA keys are never stored in Thing Descriptions. The binding states that root keys "are secrets and MUST NOT be embedded in `base`, `href`, or URI query strings" — they are declared as an `apikey` security scheme (conventionally named `appKey`, plus `nwkKey` for LoRaWAN 1.1.x) and their values injected at runtime. UA Edge Translator reads the key from the environment as `LORAWAN_APPKEY_<devEUI>` (or `LORAWAN_APPKEY` for a single-device deployment), and **rejects** any Thing Description that embeds a key in its base URI.
 

@@ -21,7 +21,7 @@ namespace UAEdgeTranslator.Tests
     /// services ReadProperty, WriteProperty, SubscribeCOV, AddListElement, RemoveListElement, GetEventInformation and
     /// AcknowledgeAlarm, and the confirmed COV and event notifications of the device.
     /// </summary>
-    public class BACnetAssetTests
+    public partial class BACnetAssetTests
     {
         private const uint Device = 1005;
 

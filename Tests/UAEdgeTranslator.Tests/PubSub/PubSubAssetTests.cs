@@ -180,6 +180,30 @@ namespace Opc.Ua.Edge.Translator.Tests.PubSub
         }
 
         [Fact]
+        public async Task Connected_assets_and_their_polling_groups_are_counted()
+        {
+            await StartAsync();
+            Assert.Equal(default, PubSubService.Current.Publisher.CountSources());
+            MockAsset line = await OnboardAsync("line", """
+                "properties": {
+                  "speed": { "type": "integer", "forms": [ { "href": "1", "pollingTime": 1000 } ] },
+                  "force": { "type": "integer", "forms": [ { "href": "2", "pollingTime": 1000 } ] },
+                  "level": { "type": "integer", "forms": [ { "href": "3", "pollingTime": 5000 } ] }
+                }
+                """);
+            await OnboardAsync("plate", """ "properties": { "maker": { "type": "string", "const": "Contoso" } } """);
+            Assert.Equal(new PublishedSources(2, 3, 4), PubSubService.Current.Publisher.CountSources());
+
+            PubSubService.Current.Paused.Pause([Id(Variable("line:speed").NodeId)]);
+            Assert.Equal(new PublishedSources(2, 3, 3), PubSubService.Current.Publisher.CountSources());
+            PubSubService.Current.Paused.ResumeAll();
+
+            // Both assets have the same address, so they share a connection.
+            await line.DisconnectAsync();
+            Assert.Equal(new PublishedSources(0, 0, 4), PubSubService.Current.Publisher.CountSources());
+        }
+
+        [Fact]
         public async Task The_asset_name_can_be_part_of_the_field_name()
         {
             Environment.SetEnvironmentVariable("PUBLISHING_INCLUDE_ASSET_NAME", "1");
@@ -257,6 +281,9 @@ namespace Opc.Ua.Edge.Translator.Tests.PubSub
             try
             {
                 Assert.Equal((0u, "started,5", null), await CallAsync(parent.NodeId, start.NodeId, """{"UaType":8,"Value":5}"""));
+                Assert.Equal(
+                    (0u, "started,6", null),
+                    await CommandAsync(4, $$"""{"MethodNodeId":"{{Id(start.NodeId)}}","Arguments":[{"UaType":8,"Value":6}]}"""));
             }
             finally
             {

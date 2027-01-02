@@ -20,7 +20,7 @@ namespace UAEdgeTranslator.Tests
     /// The KNX asset and its KNXnet/IP client against an in-memory KNXnet/IP gateway that answers tunnelling
     /// connections, acknowledges and confirms tunnelling requests and plays the devices on the bus.
     /// </summary>
-    public class KnxAssetTests
+    public partial class KnxAssetTests
     {
         private static readonly KnxEndpoint Gateway = new("192.168.1.10", 3671);
         private static readonly KnxEndpoint Routing = new(KnxEndpoint.RoutingMulticastAddress, 3671);
@@ -625,6 +625,8 @@ namespace UAEdgeTranslator.Tests
 
             public bool AnswerConnectionState { get; init; } = true;
 
+            public byte ConnectionStateStatus { get; init; }
+
             public bool AckTunnelling { get; init; } = true;
 
             public byte AckStatus { get; init; }
@@ -689,7 +691,7 @@ namespace UAEdgeTranslator.Tests
                     case KnxServices.ConnectionStateRequest:
                         if (AnswerConnectionState)
                         {
-                            Push(Frame(KnxServices.ConnectionStateResponse, Channel, 0x00));
+                            Push(Frame(KnxServices.ConnectionStateResponse, Channel, ConnectionStateStatus));
                         }
 
                         break;

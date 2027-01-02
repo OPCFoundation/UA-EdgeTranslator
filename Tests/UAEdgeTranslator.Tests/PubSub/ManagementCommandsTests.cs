@@ -27,7 +27,11 @@ namespace Opc.Ua.Edge.Translator.Tests.PubSub
             _paused = new PausedNodes(_folder.File("paused.json"));
             var settings = new PubSubSettings();
             var broker = new FakeBrokerClient();
-            _publisher = new Publisher(settings, new PubSubEncoder(_source.MessageContext, settings), broker, broker, new MessageStore(_folder.File("store"), 1000));
+            _publisher = new Publisher(settings, new PubSubEncoder(_source.MessageContext, settings), broker, broker, new MessageStore(_folder.File("store"), 1000))
+            {
+                CountSources = () => new PublishedSources(2, 3, 40)
+            };
+
         }
 
         public Task InitializeAsync() => Task.CompletedTask;
@@ -89,9 +93,26 @@ namespace Opc.Ua.Edge.Translator.Tests.PubSub
         }
 
         [Fact]
-        public void Info_lists_the_diagnostics_of_the_publisher()
+        public void Info_is_the_diagnostics_object_of_ua_cloud_publisher()
         {
-            Assert.Contains("QueueCount: 0", Execute("GetInfo").Status);
+            var commands = new ManagementCommands(_source, _paused, () => _publisher, _diagnostics);
+            (string response, bool success) = commands.Handle("getinfo", Json("{}"), null).Value;
+            Assert.True(success);
+            JsonElement info = Json(Json(response).GetProperty("Status").GetString());
+
+            Assert.Equal(
+                [
+                    "PublisherStartTime", "ConnectedToBroker", "ConnectedToAltBroker", "ConnectedToCloudStorage",
+                    "NumberOfOpcSessionsConnected", "NumberOfOpcSubscriptionsConnected", "NumberOfOpcMonitoredItemsMonitored",
+                    "MonitoredItemsQueueCount", "EnqueueCount", "EnqueueFailureCount", "NumberOfEvents", "MissedSendIntervalCount",
+                    "TooLargeCount", "SentBytes", "SentMessages", "SentLastTime", "FailedMessages", "AverageMessageLatency",
+                    "AverageNotificationsInBrokerMessage", "StoredMessagesCount"
+                ],
+                info.EnumerateObject().Select(p => p.Name));
+            Assert.Equal(40, info.GetProperty("NumberOfOpcMonitoredItemsMonitored").GetInt32());
+            Assert.True(info.GetProperty("ConnectedToBroker").GetBoolean());
+            Assert.Equal(info.GetProperty("PublisherStartTime").GetDateTime(), info.GetProperty("SentLastTime").GetDateTime());
+
             Assert.Equal(["Publishing is not enabled."], Execute("GetInfo", publishing: false).Status);
             Assert.Empty(Execute("GetPublishedNodes", publishing: false).Status);
         }

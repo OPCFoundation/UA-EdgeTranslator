@@ -17,7 +17,7 @@ namespace Opc.Ua.Edge.Translator.Tests.Integration
     /// and Retain/Time/ReceiveTime behavior.
     /// </summary>
     [Collection(WorkingDirectoryCollection.Name)]
-    public sealed class OpcUaServerAlarmProjectionIntegrationTests : IAsyncLifetime
+    public sealed partial class OpcUaServerAlarmProjectionIntegrationTests : IAsyncLifetime
     {
         private static readonly Type _sut = typeof(UANodeManager);
 

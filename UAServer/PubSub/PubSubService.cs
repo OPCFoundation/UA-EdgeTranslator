@@ -199,7 +199,12 @@ namespace Opc.Ua.Edge.Translator.PubSub
                     new MessageStore(_storeFolder, settings.StoreLimitBytes))
                 {
                     Constants = source.GetConstants,
-                    IsPaused = Paused.Contains
+                    IsPaused = Paused.Contains,
+                    CountSources = () =>
+                    {
+                        (int assets, int pollingGroups) = source.CountConnections();
+                        return new PublishedSources(assets, pollingGroups, source.GetPublishableNodes().Count(n => !Paused.Contains(n)));
+                    }
                 };
             }
 

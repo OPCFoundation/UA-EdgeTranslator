@@ -82,11 +82,19 @@ namespace Opc.Ua.Edge.Translator.PubSub
 
         public int WriterCount => _writers.Values.Count(w => w.Latest?.AssetName != null);
 
+        public bool ConnectedToBroker => _dataBroker.IsConnected;
+
+        /// <summary>Whether a broker of its own for the metadata, if there is one, is connected.</summary>
+        public bool ConnectedToAltBroker => !ReferenceEquals(_dataBroker, _metadataBroker) && _metadataBroker.IsConnected;
+
         /// <summary>Hands over the values that never change; called again each time they are to be repeated.</summary>
         public Func<IEnumerable<PublishedDataSet>> Constants { get; init; } = () => [];
 
         /// <summary>Tells whether publishing a node was paused with a command.</summary>
         public Func<string, bool> IsPaused { get; init; } = _ => false;
+
+        /// <summary>Counts what the published values come from.</summary>
+        public Func<PublishedSources> CountSources { get; init; } = () => default;
 
         /// <summary>How long the broker may take to accept a message, also when stopping.</summary>
         internal TimeSpan SendTimeout { get; init; } = TimeSpan.FromSeconds(15);
@@ -373,6 +381,8 @@ namespace Opc.Ua.Edge.Translator.PubSub
             }
         }
 
+        // The names, DataTypes and meaning are those of UA Cloud Publisher, so that what evaluates
+        // its diagnostics works with the translator too.
         private void PublishDiagnostics(DateTime now)
         {
             void Report(string name, Variant value) => Publish(
@@ -385,25 +395,24 @@ namespace Opc.Ua.Edge.Translator.PubSub
                     now),
                 PublishReason.Always);
 
-            Report("ConnectedToBroker", _dataBroker.IsConnected);
+            PublishedSources sources = CountSources();
+            long sentMessages = Diagnostics.SentMessages;
+            Report("ConnectedToBroker", ConnectedToBroker);
+            Report("ConnectedToAltBroker", ConnectedToAltBroker);
+            Report("NumOpcSessions", sources.Assets);
+            Report("NumOpcSubscriptions", sources.PollingGroups);
+            Report("NumOpcMonitoredItems", sources.Nodes);
             Report("QueueCapacity", _settings.QueueCapacity);
-            Report("QueueCount", QueueCount);
-            Report("EnqueueCount", Diagnostics.Enqueued);
-            Report("EnqueueFailureCount", Diagnostics.EnqueueFailures);
-            Report("NumberOfEvents", Diagnostics.Events);
-            Report("SentMessages", Diagnostics.SentMessages);
-            Report("SentBytes", Diagnostics.SentBytes);
-            Report("SentLastTime", Diagnostics.LastSentAt?.ToString("o", CultureInfo.InvariantCulture) ?? string.Empty);
-            Report("BrokerMessageSize", _settings.MessageSize);
-            Report("BrokerMessageLatency", Diagnostics.AverageLatency);
-            Report("BrokerMessagesSecond", Diagnostics.MessagesPerSecond);
-            Report("NumberOfItemsSecond", Diagnostics.ValuesPerSecond);
+            Report("QueueCount", (long)QueueCount);
+            Report("EnqueueFailures", Diagnostics.EnqueueFailures);
+            Report("SentMessages", sentMessages);
+            Report("BrokerMessageSize", Diagnostics.SentBytes / Math.Max(1, sentMessages));
+            Report("BrokerMessageLatency", (long)Diagnostics.AverageLatency);
+            Report("BrokerMessagesSecond", (float)Diagnostics.MessagesPerSecond);
+            Report("NumOpcMonitoredItemsSecond", (float)Diagnostics.ValuesPerSecond);
             Report("BrokerMessageSendFailures", Diagnostics.SendFailures);
-            Report("StoredMessagesLeftToSend", _store.Count);
-            Report("TooLargeCount", Diagnostics.TooLarge);
-            Report("MissedSendIntervalCount", Diagnostics.MissedSendIntervals);
-            Report("AverageNotificationsInBrokerMessage", Diagnostics.AverageValuesPerMessage);
-            Report("CurrentWorkingSetMB", Environment.WorkingSet / (1024 * 1024));
+            Report("StoredMessagesLeftToSend", (long)_store.Count);
+            Report("CurrentWorkingSetMBs", Environment.WorkingSet / (1024 * 1024));
         }
 
         // Describes what is new, or everything when it is time to repeat the metadata.

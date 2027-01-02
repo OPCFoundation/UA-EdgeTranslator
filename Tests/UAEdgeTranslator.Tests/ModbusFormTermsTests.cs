@@ -31,7 +31,7 @@ namespace Opc.Ua.Edge.Translator.Tests
         public void A_read_only_form_may_read_125_holding_registers_and_2000_coils(string scheme)
         {
             AssetTag registers = CreateTag(scheme, ArrayForm("HoldingRegister", "xsd:unsignedShort", 125, "[\"readproperty\", \"observeproperty\"]"));
-            AssetTag coils = CreateTag(scheme, ArrayForm("Coil", "xsd:boolean", 2000, "[\"readproperty\"]"));
+            AssetTag coils = CreateTag(scheme, ArrayForm("Coil", "xsd:boolean", 2000, "\"readproperty\""));
 
             Assert.True(registers.IsReadOnly);
             Assert.True(coils.IsReadOnly);

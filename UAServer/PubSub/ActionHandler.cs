@@ -253,8 +253,9 @@ namespace Opc.Ua.Edge.Translator.PubSub
                     return string.Empty;
 
                 case ActionTarget.MethodCall:
+                    string parent = parameters.ReadString("ParentNodeId");
                     IReadOnlyList<Variant> outputs = await _source.CallAsync(
-                        Resolve(parameters.ReadString("ParentNodeId")),
+                        string.IsNullOrWhiteSpace(parent) ? NodeId.Null : Resolve(parent),
                         Resolve(target),
                         parameters.ReadVariantArray("Arguments").ToArray() ?? [],
                         cancellationToken).ConfigureAwait(false);
