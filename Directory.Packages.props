@@ -66,6 +66,6 @@
     <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
     <PackageVersion Include="coverlet.collector" Version="10.1.1" />
     <!-- Blazor component testing for the diagnostics dashboard pages. -->
-    <PackageVersion Include="bunit" Version="2.15.2" />
+    <PackageVersion Include="bunit" Version="2.16.3" />
   </ItemGroup>
 </Project>
