@@ -1,23 +1,23 @@
 Summary
-  Generated on: 01/02/2027 - 16:31:41
-  Coverage date: 01/02/2027 - 16:31:38
+  Generated on: 01/02/2027 - 20:57:03
+  Coverage date: 01/02/2027 - 20:57:01
   Parser: Cobertura
   Assemblies: 18
   Classes: 271
   Files: 194
   Line coverage: 92.3%
-  Covered lines: 27939
-  Uncovered lines: 2304
-  Coverable lines: 30243
-  Total lines: 73512
-  Branch coverage: 84.4% (18068 of 21406)
-  Covered branches: 18068
-  Total branches: 21406
-  Method coverage: 96.6% (2972 of 3074)
-  Full method coverage: 77.8% (2393 of 3074)
-  Covered methods: 2972
-  Fully covered methods: 2393
-  Total methods: 3074
+  Covered lines: 27953
+  Uncovered lines: 2306
+  Coverable lines: 30259
+  Total lines: 73553
+  Branch coverage: 84.4% (18081 of 21418)
+  Covered branches: 18081
+  Total branches: 21418
+  Method coverage: 96.6% (2974 of 3076)
+  Full method coverage: 77.8% (2394 of 3076)
+  Covered methods: 2974
+  Fully covered methods: 2394
+  Total methods: 3076
 
 BACNetDriver                                                           94.9%
   Opc.Ua.Edge.Translator.ProtocolDrivers.BACNetAsset                   93.2%
@@ -268,7 +268,7 @@ UAEdgeTranslator                                                       89.9%
   Opc.Ua.Edge.Translator.NodeFactory                                    100%
   Opc.Ua.Edge.Translator.NodesetUpload                                   98%
   Opc.Ua.Edge.Translator.OpcUaHosting                                  68.9%
-  Opc.Ua.Edge.Translator.Program                                       34.7%
+  Opc.Ua.Edge.Translator.Program                                       37.3%
   Opc.Ua.Edge.Translator.ProtocolDrivers.ProtocolDriverRegistry         100%
   Opc.Ua.Edge.Translator.PubSub.ActionHandler                           100%
   Opc.Ua.Edge.Translator.PubSub.BrokerClient                            100%
@@ -280,7 +280,7 @@ UAEdgeTranslator                                                       89.9%
   Opc.Ua.Edge.Translator.PubSub.ManagementCommands                      100%
   Opc.Ua.Edge.Translator.PubSub.MessageStore                           95.5%
   Opc.Ua.Edge.Translator.PubSub.MqttBrokerClient                        100%
-  Opc.Ua.Edge.Translator.PubSub.NatsBrokerClient                         99%
+  Opc.Ua.Edge.Translator.PubSub.NatsBrokerClient                         98%
   Opc.Ua.Edge.Translator.PubSub.PausedNodes                             100%
   Opc.Ua.Edge.Translator.PubSub.PublishedDataSet                        100%
   Opc.Ua.Edge.Translator.PubSub.PublishedNodeId                         100%
@@ -302,7 +302,7 @@ UAEdgeTranslator                                                       89.9%
   Opc.Ua.Edge.Translator.UACloudLibraryClient                          89.8%
   Opc.Ua.Edge.Translator.UANodeManager                                 92.9%
   Opc.Ua.Edge.Translator.UANodeManagerFactory                           100%
-  Opc.Ua.Edge.Translator.UAServer                                      97.4%
+  Opc.Ua.Edge.Translator.UAServer                                      97.7%
   Opc.Ua.Edge.Translator.VariantConversion                              100%
   Opc.Ua.Edge.Translator.WindowsServiceHost                            18.7%
   Opc.Ua.Edge.Translator.WotCon.AssetEndpointPolicy                    90.3%
@@ -322,6 +322,6 @@ UAEdgeTranslator                                                       89.9%
   Opc.Ua.Edge.Translator.WotCon.WotAssetReconnector                    80.6%
   Opc.Ua.Edge.Translator.WotCon.WotImportNormalizer                    99.3%
   Opc.Ua.Edge.Translator.WotCon.WotMappingTypeModel                    58.7%
-  Opc.Ua.Edge.Translator.WotCon.WotRegistryHost                        88.3%
+  Opc.Ua.Edge.Translator.WotCon.WotRegistryHost                          88%
   Opc.Ua.Edge.Translator.WotRegistryHostedService                         0%
   Opc.Ua.Edge.Translator.WotTypeMapping                                98.8%
