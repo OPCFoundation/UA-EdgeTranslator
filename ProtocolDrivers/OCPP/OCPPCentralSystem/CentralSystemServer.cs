@@ -32,6 +32,9 @@ namespace OCPPCentralSystem
                                      : [FormattableString.Invariant($"http://0.0.0.0:19520")])
                 .UseKestrel(config =>
                 {
+                    // Only counts connections that are not a WebSocket yet, so that idle ones cannot add up either.
+                    config.Limits.MaxConcurrentConnections = DeviceConnectionLimit.GetMaxConnections(WebsocketJsonMiddlewareOCPP.MaxConnectionsVariable);
+
                     if (secureComms)
                     {
                         DeviceCertificateStore store = ChargePointCertificates.OpenStore();

@@ -120,10 +120,7 @@
                             OCPPCentralSystemAsset.ChargePoints[cpId].ID = cpId;
                         }
 
-                        if (!OCPPCentralSystemAsset.ChargePoints[cpId].Connectors.ContainsKey(meterValuesRequest.ConnectorId))
-                        {
-                            OCPPCentralSystemAsset.ChargePoints[cpId].Connectors.TryAdd(meterValuesRequest.ConnectorId, new Connector(meterValuesRequest.ConnectorId));
-                        }
+                        Connector meterConnector = OCPPCentralSystemAsset.ChargePoints[cpId].GetOrAddConnector(meterValuesRequest.ConnectorId);
 
                         foreach (MeterValue meterValue in meterValuesRequest.MeterValue)
                         {
@@ -142,12 +139,7 @@
                                     }
 
                                     reading.Timestamp = meterValue.Timestamp;
-                                    OCPPCentralSystemAsset.ChargePoints[cpId].Connectors[meterValuesRequest.ConnectorId].MeterReadings.Add(reading);
-
-                                    if (OCPPCentralSystemAsset.ChargePoints[cpId].Connectors[meterValuesRequest.ConnectorId].MeterReadings.Count > 10)
-                                    {
-                                        OCPPCentralSystemAsset.ChargePoints[cpId].Connectors[meterValuesRequest.ConnectorId].MeterReadings.RemoveAt(0);
-                                    }
+                                    meterConnector.AddMeterReading(reading);
                                 }
                             }
                         }
@@ -168,10 +160,7 @@
                             OCPPCentralSystemAsset.ChargePoints[cpId].ID = cpId;
                         }
 
-                        if (!OCPPCentralSystemAsset.ChargePoints[cpId].Connectors.ContainsKey(startTransactionRequest.ConnectorId))
-                        {
-                            OCPPCentralSystemAsset.ChargePoints[cpId].Connectors.TryAdd(startTransactionRequest.ConnectorId, new Connector(startTransactionRequest.ConnectorId));
-                        }
+                        Connector transactionConnector = OCPPCentralSystemAsset.ChargePoints[cpId].GetOrAddConnector(startTransactionRequest.ConnectorId);
 
                         _transactionNumber++;
 
@@ -183,20 +172,7 @@
                             MeterValueStart = startTransactionRequest.MeterStart
                         };
 
-                        if (!OCPPCentralSystemAsset.ChargePoints[cpId].Connectors[startTransactionRequest.ConnectorId].CurrentTransactions.ContainsKey(_transactionNumber))
-                        {
-                            OCPPCentralSystemAsset.ChargePoints[cpId].Connectors[startTransactionRequest.ConnectorId].CurrentTransactions.TryAdd(_transactionNumber, transaction);
-                        }
-
-                        // housekeeping: Remove transactions that are older than 1 day
-                        KeyValuePair<int, ChargePointTransaction>[] transactionsArray = OCPPCentralSystemAsset.ChargePoints[cpId].Connectors[startTransactionRequest.ConnectorId].CurrentTransactions.ToArray();
-                        for (int i = 0; i < transactionsArray.Length; i++)
-                        {
-                            if ((transactionsArray[i].Value.StopTime != DateTime.MinValue) && (transactionsArray[i].Value.StopTime < DateTime.UtcNow.Subtract(TimeSpan.FromDays(1))))
-                            {
-                                OCPPCentralSystemAsset.ChargePoints[cpId].Connectors[startTransactionRequest.ConnectorId].CurrentTransactions.TryRemove(transactionsArray[i].Key, out _);
-                            }
-                        }
+                        transactionConnector.AddTransaction(_transactionNumber, transaction);
 
                         IdTagInfo taginfo = new IdTagInfo
                         {
@@ -261,13 +237,10 @@
                             OCPPCentralSystemAsset.ChargePoints[cpId].ID = cpId;
                         }
 
-                        if (!OCPPCentralSystemAsset.ChargePoints[cpId].Connectors.ContainsKey(statusNotificationRequest.ConnectorId))
-                        {
-                            OCPPCentralSystemAsset.ChargePoints[cpId].Connectors.TryAdd(statusNotificationRequest.ConnectorId, new Connector(statusNotificationRequest.ConnectorId));
-                        }
+                        Connector statusConnector = OCPPCentralSystemAsset.ChargePoints[cpId].GetOrAddConnector(statusNotificationRequest.ConnectorId);
 
                         OCPPCentralSystemAsset.ChargePoints[cpId].ID = cpId;
-                        OCPPCentralSystemAsset.ChargePoints[cpId].Connectors[statusNotificationRequest.ConnectorId].Status = statusNotificationRequest.Status.ToString();
+                        statusConnector.Status = statusNotificationRequest.Status.ToString();
 
                         responsePayload = JsonConvert.SerializeObject(new StatusNotificationResponse());
 

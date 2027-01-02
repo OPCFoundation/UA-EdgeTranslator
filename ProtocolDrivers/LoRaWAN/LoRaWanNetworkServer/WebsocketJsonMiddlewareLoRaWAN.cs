@@ -7,7 +7,10 @@ namespace LoRaWan.NetworkServer
     using LoRaWANContainer.LoRaWan.NetworkServer.Models;
     using Microsoft.AspNetCore.Http;
     using Microsoft.AspNetCore.Http.Features;
+    using Microsoft.Extensions.DependencyInjection;
+    using Microsoft.Extensions.Hosting;
     using Newtonsoft.Json;
+    using Opc.Ua.Edge.Translator;
     using Opc.Ua.Edge.Translator.ProtocolDrivers;
     using Opc.Ua.Edge.Translator.ProtocolDrivers.LoRaWanNetworkServer.Models;
     using Serilog;
@@ -19,7 +22,6 @@ namespace LoRaWan.NetworkServer
     using System.Net.NetworkInformation;
     using System.Net.WebSockets;
     using System.Runtime.CompilerServices;
-    using System.Text;
     using System.Threading;
     using System.Threading.Tasks;
     using static LoRaWANContainer.LoRaWan.NetworkServer.Models.LnsData;
@@ -32,6 +34,27 @@ namespace LoRaWan.NetworkServer
 
             public string Payload { get; set; }
         }
+
+        /// <summary>The largest message accepted from a gateway, in bytes.</summary>
+        public const string MaxMessageBytesVariable = "LORAWAN_MAX_MESSAGE_BYTES";
+
+        public const int DefaultMaxMessageBytes = 64 * 1024;
+
+        /// <summary>The number of gateways that can be connected at the same time.</summary>
+        public const string MaxConnectionsVariable = "LORAWAN_MAX_CONNECTIONS";
+
+        // A discovery request only has the EUI of the gateway.
+        private const int MaxDiscoveryMessageBytes = 1024;
+
+        private readonly DeviceConnectionLimit _connectionLimit = new(MaxConnectionsVariable);
+
+        // A gateway first asks for the address to connect to, and only names itself in that request.
+        // These connections are counted separately, as it could not be told otherwise that a gateway
+        // that connects again already has a place.
+        private readonly DeviceConnectionLimit _discoveryLimit = new(MaxConnectionsVariable);
+
+        /// <summary>The time a discovery connection may stay open, so that it does not block others.</summary>
+        internal static TimeSpan DiscoveryTimeout { get; set; } = TimeSpan.FromSeconds(30);
 
         public static ConcurrentQueue<QueuedMessage> PendingMessages { get; } = new();
 
@@ -82,12 +105,7 @@ namespace LoRaWan.NetworkServer
                         {
                             try
                             {
-                                await ConnectedGateways[gatewayName].WebSocket.SendAsync(
-                                    Encoding.UTF8.GetBytes(message.Payload),
-                                    WebSocketMessageType.Text,
-                                    true,
-                                    CancellationToken.None).ConfigureAwait(false);
-
+                                await DeviceWebSocket.SendAsync(ConnectedGateways[gatewayName].WebSocket, message.Payload).ConfigureAwait(false);
                             }
                             catch (Exception ex)
                             {
@@ -167,6 +185,41 @@ namespace LoRaWan.NetworkServer
                     return;
                 }
 
+                DeviceConnectionLimit limit = _discoveryLimit;
+                WebSocket previous = null;
+                if (gatewayName != "router-info")
+                {
+                    limit = _connectionLimit;
+                    previous = ConnectedGateways.TryGetValue(StationEui.Parse(gatewayName), out GatewayConnection connection) ? connection.WebSocket : null;
+                }
+
+                if (!await limit.TryEnterAsync(previous).ConfigureAwait(false))
+                {
+                    Log.Logger.Warning("Refusing gateway connection {Gateway}, as too many gateways are connected. The limit can be changed with {Variable}.", gatewayName, MaxConnectionsVariable);
+                    httpContext.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+                    return;
+                }
+
+                try
+                {
+                    await RunWebSocketAsync(httpContext, gatewayName).ConfigureAwait(false);
+                }
+                finally
+                {
+                    limit.Leave();
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Logger.Error("Exception: " + ex.Message);
+            }
+        }
+
+        /// <summary>Accepts the connection of a gateway and serves it until it is closed.</summary>
+        private async Task RunWebSocketAsync(HttpContext httpContext, string gatewayName)
+        {
+            try
+            {
                 WebSocket socket = await httpContext.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false);
                 if (socket == null || socket.State != WebSocketState.Open)
                 {
@@ -197,7 +250,7 @@ namespace LoRaWan.NetworkServer
                                 {
                                     Log.Logger.Information($"Closing old websocket for {stationEui}");
 
-                                    await oldSocket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "Client sent new websocket request", CancellationToken.None).ConfigureAwait(false);
+                                    await DeviceWebSocket.CloseReplacedAsync(oldSocket).ConfigureAwait(false);
                                 }
                             }
 
@@ -235,32 +288,37 @@ namespace LoRaWan.NetworkServer
             return (tls == null) || StationCertificates.IsAllowed(StationCertificates.OpenStore(), tls.ClientCertificate, gatewayName);
         }
 
-        private async Task RemoveWebSocketAsync(string gatewayName, WebSocket webSocket)
+        private static void RemoveGateway(string gatewayName, WebSocket webSocket)
+        {
+            if (gatewayName != "router-info")
+            {
+                StationEui stationEui = StationEui.Parse(gatewayName);
+
+                // Only remove the entry if it still refers to this socket. A
+                // station that reconnects replaces the socket first, so
+                // removing unconditionally here would delete the live
+                // connection when the superseded one is torn down.
+                if (ConnectedGateways.TryGetValue(stationEui, out GatewayConnection existing)
+                    && !ReferenceEquals(existing.WebSocket, webSocket))
+                {
+                    Log.Logger.Information($"Ignoring close of superseded websocket for {gatewayName}");
+                }
+                else if (ConnectedGateways.TryRemove(stationEui, out GatewayConnection gateway))
+                {
+                    Log.Logger.Information($"Removed gateway {gatewayName}");
+                }
+                else
+                {
+                    Log.Logger.Error($"Cannot remove gateway {gatewayName}");
+                }
+            }
+        }
+
+        private static async Task RemoveWebSocketAsync(string gatewayName, WebSocket webSocket)
         {
             try
             {
-                if (gatewayName != "router-info")
-                {
-                    StationEui stationEui = StationEui.Parse(gatewayName);
-
-                    // Only remove the entry if it still refers to this socket. A
-                    // station that reconnects replaces the socket first, so
-                    // removing unconditionally here would delete the live
-                    // connection when the superseded one is torn down.
-                    if (ConnectedGateways.TryGetValue(stationEui, out GatewayConnection existing)
-                        && !ReferenceEquals(existing.WebSocket, webSocket))
-                    {
-                        Log.Logger.Information($"Ignoring close of superseded websocket for {gatewayName}");
-                    }
-                    else if (ConnectedGateways.TryRemove(stationEui, out GatewayConnection gateway))
-                    {
-                        Log.Logger.Information($"Removed gateway {gatewayName}");
-                    }
-                    else
-                    {
-                        Log.Logger.Error($"Cannot remove gateway {gatewayName}");
-                    }
-                }
+                RemoveGateway(gatewayName, webSocket);
 
                 await webSocket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "Client requested closed", CancellationToken.None).ConfigureAwait(false);
                 Log.Logger.Information($"Closed websocket for gateway {gatewayName}. Remaining active gateways : {ConnectedGateways.Count}");
@@ -273,13 +331,21 @@ namespace LoRaWan.NetworkServer
 
         private async Task SendAndReceiveAsync(string gatewayName, WebSocket webSocket, HttpContext context)
         {
+            using CancellationTokenSource ending = CancellationTokenSource.CreateLinkedTokenSource(context.RequestServices.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping);
+            int maxMessageBytes = DeviceWebSocket.GetLimit(MaxMessageBytesVariable, DefaultMaxMessageBytes);
+            if (gatewayName == "router-info")
+            {
+                maxMessageBytes = Math.Min(maxMessageBytes, MaxDiscoveryMessageBytes);
+                ending.CancelAfter(DiscoveryTimeout);
+            }
+
             while (webSocket.State == WebSocketState.Open)
             {
                 try
                 {
                     CancellationToken cancellationToken = CancellationToken.None;
 
-                    string payloadString = await ReceiveDataFromWebSocketAsync(webSocket, gatewayName).ConfigureAwait(false);
+                    string payloadString = await ReceiveDataFromWebSocketAsync(webSocket, gatewayName, maxMessageBytes, ending.Token).ConfigureAwait(false);
                     if (payloadString != null)
                     {
                         if (gatewayName == "router-info")
@@ -299,7 +365,7 @@ namespace LoRaWan.NetworkServer
                                     Error = "The certificate does not belong to this gateway."
                                 });
 
-                                await webSocket.SendAsync(Encoding.UTF8.GetBytes(refusal), WebSocketMessageType.Text, true, cancellationToken).ConfigureAwait(false);
+                                await DeviceWebSocket.SendAsync(webSocket, refusal).ConfigureAwait(false);
                                 await webSocket.CloseOutputAsync(WebSocketCloseStatus.PolicyViolation, "Certificate refused", cancellationToken).ConfigureAwait(false);
                                 return;
                             }
@@ -323,7 +389,7 @@ namespace LoRaWan.NetworkServer
                                         {
                                             Log.Logger.Information($"Closing old websocket for {stationEui}");
 
-                                            await oldSocket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "Client sent new websocket request", CancellationToken.None).ConfigureAwait(false);
+                                            await DeviceWebSocket.CloseReplacedAsync(oldSocket).ConfigureAwait(false);
                                         }
                                     }
 
@@ -363,7 +429,7 @@ namespace LoRaWan.NetworkServer
                                     Uri = dataEnpoint.ToString()
                                 });
 
-                                PendingMessages.Enqueue(new QueuedMessage { Destination = stationEui.ToString(), Payload = response });
+                                await DeviceWebSocket.SendAsync(webSocket, response).ConfigureAwait(false);
                             }
                             catch (Exception ex)
                             {
@@ -375,7 +441,7 @@ namespace LoRaWan.NetworkServer
                                     Error = ex.Message
                                 });
 
-                                PendingMessages.Enqueue(new QueuedMessage { Destination = stationEui.ToString(), Payload = response });
+                                await DeviceWebSocket.SendAsync(webSocket, response).ConfigureAwait(false);
                                 throw;
                             }
                         }
@@ -403,11 +469,7 @@ namespace LoRaWan.NetworkServer
                                     {
                                         string routerConfig = _basicsStationConfigurationService.GetRouterConfigMessage(gatewayName);
 
-                                        await webSocket.SendAsync(
-                                            Encoding.UTF8.GetBytes(routerConfig),
-                                            WebSocketMessageType.Text,
-                                            true,
-                                            cancellationToken).ConfigureAwait(false);
+                                        await DeviceWebSocket.SendAsync(webSocket, routerConfig).ConfigureAwait(false);
 
                                         Log.Logger.Information("Sent 'router_config' to station {GatewayName}.", gatewayName);
                                     }
@@ -528,7 +590,7 @@ namespace LoRaWan.NetworkServer
                                     Log.Logger.Information($"Received TimeSync message: '{payloadString}'.", payloadString);
 
                                     timeSyncData.GpsTime = (ulong)DateTime.UtcNow.Subtract(new DateTime(1980, 1, 6, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds * 1000; // to microseconds
-                                    PendingMessages.Enqueue(new QueuedMessage { Destination = gatewayName, Payload = JsonConvert.SerializeObject(timeSyncData) });
+                                    await DeviceWebSocket.SendAsync(webSocket, JsonConvert.SerializeObject(timeSyncData)).ConfigureAwait(false);
 
                                     break;
 
@@ -554,42 +616,36 @@ namespace LoRaWan.NetworkServer
             }
         }
 
-        private async Task<string> ReceiveDataFromWebSocketAsync(WebSocket webSocket, string gatewayName)
+        private static async Task<string> ReceiveDataFromWebSocketAsync(WebSocket webSocket, string gatewayName, int maxMessageBytes, CancellationToken cancellationToken)
         {
             try
             {
-                ArraySegment<byte> data = new ArraySegment<byte>(new byte[1024]);
-                WebSocketReceiveResult result;
-                string payloadString = string.Empty;
+                DeviceMessage message = await DeviceWebSocket.ReceiveAsync(webSocket, maxMessageBytes, cancellationToken).ConfigureAwait(false);
 
-                do
+                if (message.Status == DeviceMessageStatus.TooLarge)
                 {
-                    result = await webSocket.ReceiveAsync(data, CancellationToken.None).ConfigureAwait(false);
+                    Log.Logger.Warning("Disconnecting gateway {Gateway}, as it sent a message of more than {MaxBytes} bytes.", gatewayName, maxMessageBytes);
+                    RemoveGateway(gatewayName, webSocket);
+                    await DeviceWebSocket.CloseTooLargeAsync(webSocket, maxMessageBytes).ConfigureAwait(false);
+                }
 
-                    // client sent close frame
-                    if (result.CloseStatus.HasValue)
+                // client sent close frame
+                if (message.Status == DeviceMessageStatus.Closed)
+                {
+                    if ((gatewayName != "router-info") && (webSocket != ConnectedGateways[StationEui.Parse(gatewayName)].WebSocket))
                     {
-                        if ((gatewayName != "router-info") && (webSocket != ConnectedGateways[StationEui.Parse(gatewayName)].WebSocket))
+                        if (webSocket.State != WebSocketState.CloseReceived)
                         {
-                            if (webSocket.State != WebSocketState.CloseReceived)
-                            {
-                                await webSocket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "New websocket request received for this gateway", CancellationToken.None).ConfigureAwait(false);
-                            }
+                            await webSocket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "New websocket request received for this gateway", CancellationToken.None).ConfigureAwait(false);
                         }
-                        else
-                        {
-                            await RemoveWebSocketAsync(gatewayName, webSocket).ConfigureAwait(false);
-                        }
-
-                        return null;
                     }
+                    else
+                    {
+                        await RemoveWebSocketAsync(gatewayName, webSocket).ConfigureAwait(false);
+                    }
+                }
 
-                    // append received data
-                    payloadString += Encoding.UTF8.GetString(data.Array, 0, result.Count);
-
-                } while (!result.EndOfMessage);
-
-                return payloadString;
+                return message.Text;
             }
             catch (WebSocketException websocex)
             {

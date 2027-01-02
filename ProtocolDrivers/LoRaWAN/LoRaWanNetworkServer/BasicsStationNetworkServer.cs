@@ -41,6 +41,9 @@ namespace LoRaWan.NetworkServer.BasicsStation
                                      : [FormattableString.Invariant($"http://0.0.0.0:{LnsPort}")])
                 .UseKestrel(config =>
                 {
+                    // Only counts connections that are not a WebSocket yet, so that idle ones cannot add up either.
+                    config.Limits.MaxConcurrentConnections = DeviceConnectionLimit.GetMaxConnections(WebsocketJsonMiddlewareLoRaWAN.MaxConnectionsVariable);
+
                     if (secureComms)
                     {
                         DeviceCertificateStore store = StationCertificates.OpenStore();

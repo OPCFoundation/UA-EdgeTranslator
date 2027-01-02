@@ -7,9 +7,12 @@ namespace OCPPCentralSystem
 {
     using Microsoft.AspNetCore.Http;
     using Microsoft.AspNetCore.Http.Features;
+    using Microsoft.Extensions.DependencyInjection;
+    using Microsoft.Extensions.Hosting;
     using Newtonsoft.Json;
     using Newtonsoft.Json.Linq;
     using OCPPCentralSystem.Models;
+    using Opc.Ua.Edge.Translator;
     using Opc.Ua.Edge.Translator.ProtocolDrivers;
     using Serilog;
     using System;
@@ -18,25 +21,11 @@ namespace OCPPCentralSystem
     using System.IO;
     using System.Linq;
     using System.Net.WebSockets;
-    using System.Text;
     using System.Threading;
     using System.Threading.Tasks;
 
     public class WebsocketJsonMiddlewareOCPP
     {
-        public class QueuedMessage
-        {
-            public string Destination { get; set; }
-
-            public string Payload { get; set; }
-
-            /// <summary>
-            /// The message ID of a CALL sent by the central system, so that the call fails at once
-            /// when the message cannot be sent; <c>null</c> for responses.
-            /// </summary>
-            public string CallId { get; set; }
-        }
-
         private sealed class PendingCall
         {
             public string ChargePoint { get; init; }
@@ -49,7 +38,15 @@ namespace OCPPCentralSystem
         /// </summary>
         public static readonly TimeSpan DefaultCallTimeout = TimeSpan.FromSeconds(30);
 
-        public static ConcurrentQueue<QueuedMessage> PendingMessages { get; } = new();
+        /// <summary>The largest message accepted from a charge point, in bytes.</summary>
+        public const string MaxMessageBytesVariable = "OCPP_MAX_MESSAGE_BYTES";
+
+        public const int DefaultMaxMessageBytes = 1024 * 1024;
+
+        /// <summary>The number of charge points that can be connected at the same time.</summary>
+        public const string MaxConnectionsVariable = "OCPP_MAX_CONNECTIONS";
+
+        private readonly DeviceConnectionLimit _connectionLimit = new(MaxConnectionsVariable);
 
         private readonly RequestDelegate _next;
 
@@ -63,63 +60,6 @@ namespace OCPPCentralSystem
         public WebsocketJsonMiddlewareOCPP(RequestDelegate next)
         {
             _next = next;
-
-            _ = Task.Run(ProcessPendingMessages);
-        }
-
-        private async Task ProcessPendingMessages()
-        {
-            while (true)
-            {
-                // process commands every 10ms
-                await Task.Delay(10).ConfigureAwait(false);
-
-                // handle commands initiated by the central system
-                while (PendingMessages.Count > 0)
-                {
-                    QueuedMessage message = PendingMessages.First();
-                    string chargePointName = message.Destination;
-
-                    try
-                    {
-                        if (!_connectedChargePoints.ContainsKey(chargePointName))
-                        {
-                            Log.Logger.Error($"Charge point {chargePointName} not found in the connected charge points list!");
-                            FailCall(message.CallId, $"Charge point {chargePointName} is not connected.");
-                            PendingMessages.TryDequeue(out _);
-                            continue;
-                        }
-
-                        if (_connectedChargePoints[chargePointName].WebSocket.State == WebSocketState.Open)
-                        {
-                            try
-                            {
-                                await _connectedChargePoints[chargePointName].WebSocket.SendAsync(
-                                    Encoding.UTF8.GetBytes(message.Payload),
-                                    WebSocketMessageType.Text,
-                                    true,
-                                    CancellationToken.None).ConfigureAwait(false);
-                            }
-                            catch (Exception ex)
-                            {
-                                Log.Logger.Error("Exception: " + ex.Message);
-                                FailCall(message.CallId, $"Sending to charge point {chargePointName} failed: {ex.Message}");
-                            }
-                        }
-                        else
-                        {
-                            Log.Logger.Error($"WebSocket for charge point {chargePointName} is not open. Cannot send request.");
-                            FailCall(message.CallId, $"Charge point {chargePointName} is not connected.");
-                        }
-
-                        PendingMessages.TryDequeue(out _);
-                    }
-                    catch (Exception ex)
-                    {
-                        Log.Logger.Error($"Exception while processing command for charge point {chargePointName}: {ex.Message}");
-                    }
-                }
-            }
         }
 
         public async Task Invoke(HttpContext httpContext)
@@ -212,12 +152,8 @@ namespace OCPPCentralSystem
 
             try
             {
-                PendingMessages.Enqueue(new QueuedMessage
-                {
-                    Destination = chargePointName,
-                    CallId = messageId,
-                    Payload = JsonConvert.SerializeObject(new JArray { 2, messageId, action, payload ?? new JObject() })
-                });
+                // Not awaited, as the timeout includes the time it takes to send the call.
+                _ = TransmitCallAsync(chargePointName, messageId, JsonConvert.SerializeObject(new JArray { 2, messageId, action, payload ?? new JObject() }));
 
                 try
                 {
@@ -232,6 +168,26 @@ namespace OCPPCentralSystem
             {
                 _pendingCalls.TryRemove(messageId, out _);
                 callLock.Release();
+            }
+        }
+
+        private static async Task TransmitCallAsync(string chargePointName, string messageId, string message)
+        {
+            try
+            {
+                if (!_connectedChargePoints.TryGetValue(chargePointName, out ChargePointConnection connection) || (connection.WebSocket.State != WebSocketState.Open))
+                {
+                    Log.Logger.Error($"Charge point {chargePointName} is not connected. Cannot send request.");
+                    FailCall(messageId, $"Charge point {chargePointName} is not connected.");
+                    return;
+                }
+
+                await DeviceWebSocket.SendAsync(connection.WebSocket, message).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                Log.Logger.Error("Exception: " + ex.Message);
+                FailCall(messageId, $"Sending to charge point {chargePointName} failed: {ex.Message}");
             }
         }
 
@@ -296,16 +252,43 @@ namespace OCPPCentralSystem
                     return;
                 }
 
-                WebSocket socket = null;
-                foreach (string protocol in chargerProtocols)
+                string protocol = chargerProtocols.FirstOrDefault(p => (p == "ocpp1.6") || IsOCPP2(p));
+                if (protocol == null)
                 {
-                    if ((protocol == "ocpp1.6") || (protocol == "ocpp2.0") || (protocol == "ocpp2.0.1") || (protocol == "ocpp2.1"))
-                    {
-                        socket = await httpContext.WebSockets.AcceptWebSocketAsync(protocol).ConfigureAwait(false);
-                        break;
-                    }
+                    Log.Logger.Error("Accepting websocket failed!");
+                    await _next(httpContext).ConfigureAwait(false);
+                    return;
                 }
 
+                _connectedChargePoints.TryGetValue(chargepointName, out ChargePointConnection previous);
+                if (!await _connectionLimit.TryEnterAsync(previous?.WebSocket).ConfigureAwait(false))
+                {
+                    Log.Logger.Warning("Refusing charge point {ChargePoint}, as too many charge points are connected. The limit can be changed with {Variable}.", chargepointName, MaxConnectionsVariable);
+                    httpContext.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+                    return;
+                }
+
+                try
+                {
+                    await RunWebSocketAsync(httpContext, chargepointName, protocol).ConfigureAwait(false);
+                }
+                finally
+                {
+                    _connectionLimit.Leave();
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Logger.Error("Exception: " + ex.Message);
+            }
+        }
+
+        /// <summary>Accepts the connection of a charge point and serves it until it is closed.</summary>
+        private async Task RunWebSocketAsync(HttpContext httpContext, string chargepointName, string protocol)
+        {
+            try
+            {
+                WebSocket socket = await httpContext.WebSockets.AcceptWebSocketAsync(protocol).ConfigureAwait(false);
                 if (socket == null || socket.State != WebSocketState.Open)
                 {
                     Log.Logger.Error("Accepting websocket failed!");
@@ -331,7 +314,7 @@ namespace OCPPCentralSystem
                             {
                                 Log.Logger.Information($"Closing old websocket for {chargepointName}");
 
-                                await oldSocket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "Client sent new websocket request", CancellationToken.None).ConfigureAwait(false);
+                                await DeviceWebSocket.CloseReplacedAsync(oldSocket).ConfigureAwait(false);
                             }
                         }
 
@@ -345,7 +328,8 @@ namespace OCPPCentralSystem
 
                 if (socket.State == WebSocketState.Open)
                 {
-                    await SendAndReceiveAsync(chargepointName, socket).ConfigureAwait(false);
+                    CancellationToken stopping = httpContext.RequestServices.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping;
+                    await SendAndReceiveAsync(chargepointName, socket, stopping).ConfigureAwait(false);
                 }
                 else
                 {
@@ -358,26 +342,31 @@ namespace OCPPCentralSystem
             }
         }
 
-        private async Task RemoveWebSocketAsync(string chargepointName, WebSocket webSocket)
+        private static void RemoveChargePoint(string chargepointName)
+        {
+            if (_connectedChargePoints.TryRemove(chargepointName, out ChargePointConnection charger))
+            {
+                Log.Logger.Information($"Removed charge points {chargepointName}");
+            }
+            else
+            {
+                Log.Logger.Error($"Cannot remove charge points {chargepointName}");
+            }
+
+            FailCallsOf(chargepointName);
+
+            // also remove from the OPC UA mapping
+            if (OCPPCentralSystemAsset.ChargePoints.ContainsKey(chargepointName))
+            {
+                OCPPCentralSystemAsset.ChargePoints.TryRemove(chargepointName, out ChargePoint cp);
+            }
+        }
+
+        private static async Task RemoveWebSocketAsync(string chargepointName, WebSocket webSocket)
         {
             try
             {
-                if (_connectedChargePoints.TryRemove(chargepointName, out ChargePointConnection charger))
-                {
-                    Log.Logger.Information($"Removed charge points {chargepointName}");
-                }
-                else
-                {
-                    Log.Logger.Error($"Cannot remove charge points {chargepointName}");
-                }
-
-                FailCallsOf(chargepointName);
-
-                // also remove from the OPC UA mapping
-                if (OCPPCentralSystemAsset.ChargePoints.ContainsKey(chargepointName))
-                {
-                    OCPPCentralSystemAsset.ChargePoints.TryRemove(chargepointName, out ChargePoint cp);
-                }
+                RemoveChargePoint(chargepointName);
 
                 await webSocket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "Client requested closed", CancellationToken.None).ConfigureAwait(false);
                 Log.Logger.Information($"Closed websocket for charge point {chargepointName}. Remaining active charge points : {_connectedChargePoints.Count}");
@@ -388,13 +377,15 @@ namespace OCPPCentralSystem
             }
         }
 
-        private async Task SendAndReceiveAsync(string chargepointName, WebSocket webSocket)
+        private static async Task SendAndReceiveAsync(string chargepointName, WebSocket webSocket, CancellationToken cancellationToken)
         {
+            int maxMessageBytes = DeviceWebSocket.GetLimit(MaxMessageBytesVariable, DefaultMaxMessageBytes);
+
             while (webSocket.State == WebSocketState.Open)
             {
                 try
                 {
-                    string payloadString = await ReceiveDataFromWebSocketAsync(webSocket, chargepointName).ConfigureAwait(false);
+                    string payloadString = await ReceiveDataFromWebSocketAsync(webSocket, chargepointName, maxMessageBytes, cancellationToken).ConfigureAwait(false);
                     if (payloadString != null)
                     {
                         // switching based on messageTypeId
@@ -402,7 +393,7 @@ namespace OCPPCentralSystem
                         string response = await ProcessMessageAsync(chargepointName, webSocket.SubProtocol, ocppMessage).ConfigureAwait(false);
                         if (response != null)
                         {
-                            PendingMessages.Enqueue(new QueuedMessage { Destination = chargepointName, Payload = response });
+                            await DeviceWebSocket.SendAsync(webSocket, response).ConfigureAwait(false);
                         }
                     }
                 }
@@ -483,42 +474,41 @@ namespace OCPPCentralSystem
             }
         }
 
-        private async Task<string> ReceiveDataFromWebSocketAsync(WebSocket webSocket, string chargepointName)
+        private static async Task<string> ReceiveDataFromWebSocketAsync(WebSocket webSocket, string chargepointName, int maxMessageBytes, CancellationToken cancellationToken)
         {
             try
             {
-                ArraySegment<byte> data = new ArraySegment<byte>(new byte[1024]);
-                WebSocketReceiveResult result;
-                string payloadString = string.Empty;
+                DeviceMessage message = await DeviceWebSocket.ReceiveAsync(webSocket, maxMessageBytes, cancellationToken).ConfigureAwait(false);
 
-                do
+                if (message.Status == DeviceMessageStatus.TooLarge)
                 {
-                    result = await webSocket.ReceiveAsync(data, CancellationToken.None).ConfigureAwait(false);
+                    Log.Logger.Warning("Disconnecting charge point {ChargePoint}, as it sent a message of more than {MaxBytes} bytes. The limit can be changed with {Variable}.", chargepointName, maxMessageBytes, MaxMessageBytesVariable);
 
-                    // client sent close frame
-                    if (result.CloseStatus.HasValue)
+                    if (_connectedChargePoints.TryGetValue(chargepointName, out ChargePointConnection connection) && (connection.WebSocket == webSocket))
                     {
-                        if (webSocket != _connectedChargePoints[chargepointName].WebSocket)
-                        {
-                            if (webSocket.State != WebSocketState.CloseReceived)
-                            {
-                                await webSocket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "New websocket request received for this charge point", CancellationToken.None).ConfigureAwait(false);
-                            }
-                        }
-                        else
-                        {
-                            await RemoveWebSocketAsync(chargepointName, webSocket).ConfigureAwait(false);
-                        }
-
-                        return null;
+                        RemoveChargePoint(chargepointName);
                     }
 
-                    // append received data
-                    payloadString += Encoding.UTF8.GetString(data.Array, 0, result.Count);
+                    await DeviceWebSocket.CloseTooLargeAsync(webSocket, maxMessageBytes).ConfigureAwait(false);
+                }
 
-                } while (!result.EndOfMessage);
+                // client sent close frame
+                if (message.Status == DeviceMessageStatus.Closed)
+                {
+                    if (webSocket != _connectedChargePoints[chargepointName].WebSocket)
+                    {
+                        if (webSocket.State != WebSocketState.CloseReceived)
+                        {
+                            await webSocket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "New websocket request received for this charge point", CancellationToken.None).ConfigureAwait(false);
+                        }
+                    }
+                    else
+                    {
+                        await RemoveWebSocketAsync(chargepointName, webSocket).ConfigureAwait(false);
+                    }
+                }
 
-                return payloadString;
+                return message.Text;
             }
             catch (WebSocketException websocex)
             {
